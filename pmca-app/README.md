@@ -50,6 +50,9 @@ pmca-app/
     monitor/                 CŒUR — Java pur (Phase 2.2) :
       LumaFrame.java           plan de luma (Y du live-view)
       Histogram.java  Zebra.java  FalseColor.java  Waveform.java
+      Level.java               horizon virtuel (roll/pitch depuis accéléromètre)
+      FramingGuides.java  Desqueeze.java   guides cinéma 2.39/1.85/9:16 + anamorphique
+      FocusPeaking.java        détection de contours nets (gradient luma)
     app/
       MainActivity.java      glue Android (serveur web + sync opt-in au démarrage)
       CameraExCapture.java   glue Scalar CameraEx (déclenchement réel) — à valider

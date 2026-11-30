@@ -24,8 +24,12 @@ import java.util.Map;
 import com.reva6000mp.sync.FtpClient;
 import com.reva6000mp.sync.NasSync;
 import com.reva6000mp.isp.GammaTable;
+import com.reva6000mp.monitor.Desqueeze;
 import com.reva6000mp.monitor.FalseColor;
+import com.reva6000mp.monitor.FocusPeaking;
+import com.reva6000mp.monitor.FramingGuides;
 import com.reva6000mp.monitor.Histogram;
+import com.reva6000mp.monitor.Level;
 import com.reva6000mp.monitor.LumaFrame;
 import com.reva6000mp.monitor.Waveform;
 import com.reva6000mp.monitor.Zebra;
@@ -60,6 +64,10 @@ public final class Tests {
         run("Zebra seuil/bande", new T() { public void go() throws Exception { testZebra(); } });
         run("FalseColor bandes", new T() { public void go() throws Exception { testFalseColor(); } });
         run("Waveform luma", new T() { public void go() throws Exception { testWaveform(); } });
+        run("Level (horizon virtuel)", new T() { public void go() throws Exception { testLevel(); } });
+        run("FramingGuides ratios", new T() { public void go() throws Exception { testFraming(); } });
+        run("Desqueeze anamorphique", new T() { public void go() throws Exception { testDesqueeze(); } });
+        run("FocusPeaking contours", new T() { public void go() throws Exception { testPeaking(); } });
         if (failures > 0) {
             System.out.println("\n" + failures + " test(s) en échec.");
             System.exit(1);
@@ -409,6 +417,57 @@ public final class Tests {
         assertTrue(w.counts[10][10] == 1, "diagonale remplie");
         assertTrue(w.counts[10][20] == 0, "hors diagonale vide");
         assertTrue(w.intensity(100, 100) == 1.0, "intensité normalisée");
+    }
+
+    private static void testLevel() throws Exception {
+        // Au repos à plat : gravité vers le bas (y haut +) -> (0,-1,0) -> roll/pitch = 0.
+        Level flat = Level.fromGravity(0, -1, 0);
+        assertTrue(Math.abs(flat.rollDeg) < 1e-6 && Math.abs(flat.pitchDeg) < 1e-6, "à plat = 0/0");
+        assertTrue(flat.isLevel(0.5) && flat.isHorizontal(0.5), "détecté droit+horizontal");
+        // Inclinaison : g=(1,-1,0) -> roll = atan2(1,1) = 45°
+        Level roll45 = Level.fromGravity(1, -1, 0);
+        assertTrue(Math.abs(roll45.rollDeg - 45.0) < 1e-6, "roll 45° (eu " + roll45.rollDeg + ")");
+        assertTrue(!roll45.isLevel(5.0), "pas droit à 5° près");
+        // Plongée : g=(0,-1,1) -> pitch = atan2(1,1) = 45°
+        Level pitch45 = Level.fromGravity(0, -1, 1);
+        assertTrue(Math.abs(pitch45.pitchDeg - 45.0) < 1e-6, "pitch 45° (eu " + pitch45.pitchDeg + ")");
+    }
+
+    private static void testFraming() throws Exception {
+        // 1920x1080 (16:9), cible 2.39 -> bandes haut/bas, pleine largeur
+        FramingGuides.Rect r = FramingGuides.fit(1920, 1080, FramingGuides.R_239);
+        assertTrue(r.x == 0 && r.w == 1920, "scope : pleine largeur");
+        assertTrue(r.h == 803, "hauteur scope ~803 (eu " + r.h + ")");  // round(1920/2.39)
+        assertTrue(r.y == (1080 - r.h) / 2, "centré verticalement");
+        // cible 9:16 verticale -> pillarbox
+        FramingGuides.Rect v = FramingGuides.fit(1920, 1080, FramingGuides.R_916);
+        assertTrue(v.h == 1080 && v.w == 608, "9:16 : pleine hauteur, w=608 (eu " + v.w + ")"); // round(1080*0.5625)
+        assertTrue(v.y == 0, "pas de bande haut/bas");
+    }
+
+    private static void testDesqueeze() throws Exception {
+        Desqueeze d = new Desqueeze(Desqueeze.X133);
+        assertTrue(d.displayedWidth(1920) == 2554, "1920*1.33 = 2554 (eu " + d.displayedWidth(1920) + ")");
+        double eff = d.effectiveAspect(1920, 1080);
+        assertTrue(Math.abs(eff - (16.0 / 9.0) * 1.33) < 1e-9, "ratio effectif 16:9 x1.33");
+        Desqueeze d15 = new Desqueeze(Desqueeze.X150);
+        assertTrue(d15.displayedWidth(1000) == 1500, "1000*1.5 = 1500");
+    }
+
+    private static void testPeaking() throws Exception {
+        // Image 8x4 : moitié gauche 0, moitié droite 255 -> bord vertical au milieu
+        int w = 8, h = 4;
+        byte[] b = new byte[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                b[y * w + x] = (byte) (x < w / 2 ? 0 : 255);
+        LumaFrame edge = new LumaFrame(w, h, b);
+        FocusPeaking fp = new FocusPeaking(200);
+        int c = fp.count(edge);
+        assertTrue(c > 0, "contour détecté (eu " + c + ")");
+        // frame plate : aucun contour
+        FocusPeaking fp2 = new FocusPeaking(50);
+        assertTrue(fp2.count(flat(8, 4, 128)) == 0, "aucun contour sur frame plate");
     }
 
     // --------------------------------------------------- serveur FTP factice

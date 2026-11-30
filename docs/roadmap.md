@@ -55,8 +55,9 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
 ### 2.2 Outils d'exposition & cadrage (overlay graphique) 🟡
 - ✅ **Monitoring** : `com.reva6000mp.monitor` — `Histogram`, `Zebra` (seuil 100+ / bande peau),
   `FalseColor` (échelle 10 bandes), `Waveform`. Cœurs Java purs **testés** sur buffers synthétiques.
-- 🟡 **Guides cinéma / horizon / desqueeze** et **Focus Peaking** : cœurs de calcul en cours
-  (voir lot suivant). Le hook live-view + dessin overlay = glue à valider dans `a6000-qemu`.
+- ✅ **Horizon virtuel** (`Level`), **guides cinéma** (`FramingGuides` 2.39/1.85/9:16),
+  **desqueeze** anamorphique (`Desqueeze` 1.33x/1.5x), **Focus Peaking** (`FocusPeaking`) :
+  cœurs Java purs **testés**. Le hook live-view + dessin overlay = glue à valider dans `a6000-qemu`.
 - ⬜ Loupe de MAP **pendant** l'enregistrement : à investiguer (live-view).
 
 ---
