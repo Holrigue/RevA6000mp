@@ -55,10 +55,12 @@ bin/
 gen/
 obj/
 build/
+out/
 .gradle/
 local.properties
 *.iml
 .idea/
+*.keystore
 
 # --- Python (outils / scripts) --------------------------------------------
 __pycache__/

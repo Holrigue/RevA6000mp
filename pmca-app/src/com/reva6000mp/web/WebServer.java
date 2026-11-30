@@ -1,0 +1,328 @@
+/*
+ * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
+ * Conception (boucle d'acceptation, streaming par morceaux, anti-traversée,
+ * Range) adaptée de LinkServer.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
+ *
+ * Cœur Java pur, sans dépendance android.* : il tourne tel quel sous une JVM de
+ * bureau (tests) comme sous le Dalvik Android 2.3 du boîtier A6000.
+ *
+ * Routes :
+ *   GET/HEAD /                      la page navigateur (galerie HTML)
+ *   GET/HEAD /api/files             toutes les photos (JSON), plus récentes d'abord
+ *   GET/HEAD /files/REL  (+ Range)  le fichier lui-même (RAW ou JPEG), reprise possible
+ */
+package com.reva6000mp.web;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.FilterOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Semaphore;
+
+public final class WebServer {
+    public static final int MAX_CONNECTIONS = 6;
+    public static final int BUFFER_SIZE = 32 * 1024;
+    private static final int READ_TIMEOUT_MS = 20000;
+
+    /** Journal minimal, pour découpler le cœur d'Android (android.util.Log). */
+    public interface Logger {
+        void info(String msg);
+        void error(String msg, Throwable t);
+    }
+
+    /** Logger silencieux par défaut. */
+    public static final Logger SILENT = new Logger() {
+        public void info(String msg) {}
+        public void error(String msg, Throwable t) {}
+    };
+
+    private final StorageRoot root;
+    private final String cameraName;
+    private final Logger log;
+    private final Semaphore slots = new Semaphore(MAX_CONNECTIONS);
+    private final Set<Socket> open = new HashSet<Socket>();
+    private ServerSocket serverSocket;
+    private Thread acceptThread;
+    private volatile boolean running;
+
+    public WebServer(StorageRoot root, String cameraName, Logger log) {
+        this.root = root;
+        this.cameraName = cameraName == null ? "A6000" : cameraName;
+        this.log = log == null ? SILENT : log;
+    }
+
+    /** Écoute sur toutes les interfaces, port donné (0 = port libre). Retourne le port lié. */
+    public synchronized int start(int port) throws IOException {
+        if (running) return serverSocket.getLocalPort();
+        final ServerSocket ss = new ServerSocket();
+        ss.setReuseAddress(true);
+        ss.bind(new InetSocketAddress(port), 16);
+        serverSocket = ss;
+        running = true;
+        acceptThread = new Thread(new Runnable() {
+            public void run() { acceptLoop(ss); }
+        }, "reva-web-accept");
+        acceptThread.setDaemon(true);
+        acceptThread.start();
+        log.info("serving " + root.dir() + " on port " + ss.getLocalPort());
+        return ss.getLocalPort();
+    }
+
+    public synchronized boolean isRunning() {
+        return running;
+    }
+
+    public synchronized void stop() {
+        if (!running) return;
+        running = false;
+        closeQuietly(serverSocket);
+        if (acceptThread != null) acceptThread.interrupt();
+        synchronized (open) {
+            for (Iterator<Socket> it = open.iterator(); it.hasNext(); ) closeQuietly(it.next());
+            open.clear();
+        }
+        serverSocket = null;
+        acceptThread = null;
+        log.info("server stopped");
+    }
+
+    private void acceptLoop(ServerSocket ss) {
+        while (running) {
+            try {
+                slots.acquire();
+            } catch (InterruptedException e) {
+                return;
+            }
+            final Socket s;
+            try {
+                s = ss.accept();
+            } catch (IOException e) {
+                slots.release();
+                if (running) log.error("accept failed", e);
+                if (ss.isClosed()) return;
+                continue;
+            }
+            synchronized (open) { open.add(s); }
+            Thread t = new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        serve(s);
+                    } finally {
+                        synchronized (open) { open.remove(s); }
+                        closeQuietly(s);
+                        slots.release();
+                    }
+                }
+            }, "reva-web-conn");
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    private void serve(Socket s) {
+        CountingOutputStream out = null;
+        try {
+            s.setSoTimeout(READ_TIMEOUT_MS);
+            InputStream in = new BufferedInputStream(s.getInputStream(), 4096);
+            out = new CountingOutputStream(s.getOutputStream());
+            HttpRequest req;
+            try {
+                req = HttpRequest.read(in);
+            } catch (HttpException e) {
+                writeError(out, e, false);
+                return;
+            }
+            if (req == null) return;
+            handleOrError(req, out);
+        } catch (SocketException e) {
+            // client parti, ou stop() a fermé la socket
+        } catch (IOException e) {
+            log.info("connection dropped: " + e);
+        } finally {
+            if (out != null) {
+                try { out.flush(); } catch (IOException ignored) {}
+            }
+            try { s.shutdownOutput(); } catch (IOException ignored) {}
+        }
+    }
+
+    int handleOrError(HttpRequest req, CountingOutputStream out) throws IOException {
+        boolean head = "HEAD".equals(req.method);
+        try {
+            return handle(req, out, head);
+        } catch (HttpException e) {
+            if (out.count() > 0) throw new IOException("failed after response started: " + e.getMessage());
+            writeError(out, e, head);
+            return e.status;
+        } catch (RuntimeException e) {
+            log.error("internal error on " + req.target, e);
+            if (out.count() > 0) throw new IOException("failed after response started: " + e);
+            writeError(out, new HttpException(500, "internal error"), head);
+            return 500;
+        }
+    }
+
+    private int handle(HttpRequest req, OutputStream out, boolean head) throws IOException, HttpException {
+        if (!head && !"GET".equals(req.method))
+            throw new HttpException(405, "method not allowed", "Allow", "GET, HEAD");
+        String p = req.path;
+        if (p.equals("/")) {
+            List<MediaIndex.Entry> entries = MediaIndex.scan(root);
+            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.page(cameraName, entries)), head);
+        }
+        if (p.equals("/api/files")) {
+            byte[] b = Utf8.bytes(MediaIndex.toJson(MediaIndex.scan(root)));
+            return send(out, 200, "application/json; charset=utf-8", b, head);
+        }
+        if (p.startsWith("/files/")) {
+            return file(req, p.substring("/files/".length()), out, head);
+        }
+        throw new HttpException(404, "not found");
+    }
+
+    private int send(OutputStream out, int status, String type, byte[] body, boolean head) throws IOException {
+        writeHead(out, status, type, body.length);
+        if (!head) out.write(body);
+        return status;
+    }
+
+    private int file(HttpRequest req, String rel, OutputStream out, boolean head) throws IOException, HttpException {
+        File f = root.resolve(rel);
+        if (!f.isFile()) throw new HttpException(404, "not found");
+        String leaf = rel.substring(rel.lastIndexOf('/') + 1);
+        String type = Mime.forName(leaf);
+        long total = f.length();
+        ByteRange range = ByteRange.parse(req.header("Range"), total);
+        switch (range.kind) {
+            case UNSATISFIABLE:
+                throw new HttpException(416, "range not satisfiable",
+                        "Content-Range", "bytes */" + total, "Accept-Ranges", "bytes");
+            case PARTIAL:
+                writeHead(out, 206, type, range.length(),
+                        "Accept-Ranges", "bytes", "Content-Range", range.contentRange());
+                if (!head) copy(f, range.first, range.length(), out);
+                return 206;
+            default:
+                writeHead(out, 200, type, total, "Accept-Ranges", "bytes");
+                if (!head) copy(f, 0, total, out);
+                return 200;
+        }
+    }
+
+    /** Diffuse {@code length} octets de {@code f} depuis {@code offset} par petits morceaux. */
+    static void copy(File f, long offset, long length, OutputStream out) throws IOException {
+        RandomAccessFile raf = new RandomAccessFile(f, "r");
+        try {
+            raf.seek(offset);
+            byte[] buf = new byte[BUFFER_SIZE];
+            long left = length;
+            while (left > 0) {
+                int n = raf.read(buf, 0, (int) Math.min(buf.length, left));
+                if (n < 0) throw new IOException("file shrank while sending");
+                out.write(buf, 0, n);
+                left -= n;
+            }
+            out.flush();
+        } finally {
+            raf.close();
+        }
+    }
+
+    static void writeHead(OutputStream out, int status, String contentType, long length, String... headers)
+            throws IOException {
+        StringBuilder sb = new StringBuilder(256);
+        sb.append("HTTP/1.1 ").append(status).append(' ').append(reason(status)).append("\r\n");
+        sb.append("Content-Type: ").append(contentType).append("\r\n");
+        sb.append("Content-Length: ").append(length).append("\r\n");
+        for (int i = 0; i + 1 < headers.length; i += 2) {
+            sb.append(headers[i]).append(": ").append(headers[i + 1]).append("\r\n");
+        }
+        sb.append("Connection: close\r\n\r\n");
+        out.write(Utf8.bytes(sb.toString()));
+    }
+
+    static void writeError(OutputStream out, HttpException e, boolean head) throws IOException {
+        StringBuilder j = new StringBuilder();
+        j.append("{\"error\":");
+        MediaIndex.jsonQuote(j, String.valueOf(e.getMessage()));
+        j.append('}');
+        byte[] body = Utf8.bytes(j.toString());
+        writeHead(out, e.status, "application/json; charset=utf-8", body.length, e.headers);
+        if (!head) out.write(body);
+        out.flush();
+    }
+
+    static String reason(int status) {
+        switch (status) {
+            case 200: return "OK";
+            case 206: return "Partial Content";
+            case 400: return "Bad Request";
+            case 403: return "Forbidden";
+            case 404: return "Not Found";
+            case 405: return "Method Not Allowed";
+            case 416: return "Range Not Satisfiable";
+            case 500: return "Internal Server Error";
+            default: return "Status";
+        }
+    }
+
+    private static void closeQuietly(Socket s) {
+        try { if (s != null) s.close(); } catch (IOException ignored) {}
+    }
+
+    private static void closeQuietly(ServerSocket s) {
+        try { if (s != null) s.close(); } catch (IOException ignored) {}
+    }
+
+    /** Compte les octets envoyés : sert à savoir si une réponse a déjà commencé. */
+    static final class CountingOutputStream extends FilterOutputStream {
+        private long count;
+
+        CountingOutputStream(OutputStream out) {
+            super(out);
+        }
+
+        long count() {
+            return count;
+        }
+
+        public void write(int b) throws IOException {
+            out.write(b);
+            count++;
+        }
+
+        public void write(byte[] b, int off, int len) throws IOException {
+            out.write(b, off, len);
+            count += len;
+        }
+    }
+
+    /** Point d'entrée hors-boîtier pour tester : {@code java … WebServer <dossier> [port]}. */
+    public static void main(String[] args) throws Exception {
+        if (args.length < 1) {
+            System.err.println("usage: WebServer <dossier> [port]");
+            System.exit(2);
+        }
+        int port = args.length >= 2 ? Integer.parseInt(args[1]) : 8080;
+        StorageRoot root = new StorageRoot(new File(args[0]));
+        WebServer srv = new WebServer(root, "A6000 (test local)", new Logger() {
+            public void info(String m) { System.out.println("[web] " + m); }
+            public void error(String m, Throwable t) { System.out.println("[web!] " + m + ": " + t); }
+        });
+        int bound = srv.start(port);
+        System.out.println("RevA6000mp web test sur http://localhost:" + bound + "/  (Ctrl-C pour quitter)");
+        Thread.sleep(Long.MAX_VALUE);
+    }
+}

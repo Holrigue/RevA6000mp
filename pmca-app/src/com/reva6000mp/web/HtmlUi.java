@@ -1,0 +1,134 @@
+/*
+ * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
+ *
+ * La page navigateur : liste les photos de la carte, newest-first, avec aperçu
+ * inline pour les JPEG et lien de téléchargement pour les .ARW. C'est l'apport
+ * propre de RevA6000mp au-dessus de l'API JSON (recipe-lab n'exposait qu'une API
+ * pour son app « Studio »). Page autonome, aucune dépendance externe.
+ */
+package com.reva6000mp.web;
+
+import java.util.List;
+
+public final class HtmlUi {
+    private HtmlUi() {}
+
+    /** Page HTML complète : galerie des entrées fournies. */
+    public static String page(String cameraName, List<MediaIndex.Entry> entries) {
+        StringBuilder sb = new StringBuilder(2048 + entries.size() * 200);
+        sb.append("<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">");
+        sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        sb.append("<title>RevA6000mp — ").append(esc(cameraName)).append("</title>");
+        sb.append("<style>");
+        sb.append("body{font:15px/1.4 system-ui,Arial,sans-serif;margin:0;background:#111;color:#eee}");
+        sb.append("header{padding:12px 16px;background:#1b1b1b;position:sticky;top:0;border-bottom:1px solid #333}");
+        sb.append("h1{font-size:16px;margin:0}small{color:#9aa}");
+        sb.append(".bar{padding:8px 16px;background:#161616;border-bottom:1px solid #2a2a2a}");
+        sb.append("input{background:#222;border:1px solid #444;color:#eee;padding:6px 8px;border-radius:6px;width:60%}");
+        sb.append(".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:16px}");
+        sb.append(".card{background:#1c1c1c;border:1px solid #2c2c2c;border-radius:8px;overflow:hidden;display:flex;flex-direction:column}");
+        sb.append(".card img{width:100%;height:120px;object-fit:cover;background:#000;display:block}");
+        sb.append(".raw{height:120px;display:flex;align-items:center;justify-content:center;background:#202833;color:#79b;font-weight:bold}");
+        sb.append(".meta{padding:8px;font-size:12px}");
+        sb.append(".meta a{color:#8cf;text-decoration:none;word-break:break-all}");
+        sb.append(".sz{color:#889;display:block;margin-top:3px}");
+        sb.append(".empty{padding:40px 16px;text-align:center;color:#889}");
+        sb.append("</style></head><body>");
+        sb.append("<header><h1>RevA6000mp — ").append(esc(cameraName)).append("</h1>");
+        sb.append("<small>").append(entries.size()).append(" fichier(s) · RAW + JPEG · plus récents d'abord</small></header>");
+        sb.append("<div class=\"bar\"><input id=\"q\" placeholder=\"Filtrer par nom…\" oninput=\"filt()\"></div>");
+
+        if (entries.isEmpty()) {
+            sb.append("<div class=\"empty\">Aucune photo trouvée sur la carte.</div>");
+        } else {
+            sb.append("<div class=\"grid\" id=\"g\">");
+            for (int i = 0; i < entries.size(); i++) {
+                MediaIndex.Entry e = entries.get(i);
+                String enc = urlPath(e.path);
+                String leaf = leaf(e.path);
+                boolean jpg = MediaIndex.TYPE_JPG.equals(e.type);
+                sb.append("<div class=\"card\" data-n=\"").append(esc(leaf.toLowerCase())).append("\">");
+                if (jpg) {
+                    // Aperçu = le JPEG lui-même (le navigateur le redimensionne). Chargement différé.
+                    sb.append("<a href=\"/files/").append(enc).append("\"><img loading=\"lazy\" src=\"/files/")
+                      .append(enc).append("\" alt=\"").append(esc(leaf)).append("\"></a>");
+                } else {
+                    sb.append("<div class=\"raw\">RAW</div>");
+                }
+                sb.append("<div class=\"meta\"><a href=\"/files/").append(enc).append("\" download>").append(esc(leaf)).append("</a>");
+                sb.append("<span class=\"sz\">").append(humanSize(e.size)).append("</span></div></div>");
+            }
+            sb.append("</div>");
+        }
+        sb.append("<script>function filt(){var q=document.getElementById('q').value.toLowerCase();");
+        sb.append("var c=document.querySelectorAll('.card');for(var i=0;i<c.length;i++){");
+        sb.append("c[i].style.display=c[i].getAttribute('data-n').indexOf(q)<0?'none':'';}}</script>");
+        sb.append("</body></html>");
+        return sb.toString();
+    }
+
+    private static String leaf(String path) {
+        int s = path.lastIndexOf('/');
+        return s < 0 ? path : path.substring(s + 1);
+    }
+
+    /** Encode chaque segment d'un chemin pour une URL, en gardant les '/'. */
+    static String urlPath(String rel) {
+        String[] seg = rel.split("/", -1);
+        StringBuilder sb = new StringBuilder(rel.length() + 8);
+        for (int i = 0; i < seg.length; i++) {
+            if (i > 0) sb.append('/');
+            sb.append(urlEncode(seg[i]));
+        }
+        return sb.toString();
+    }
+
+    /** Percent-encoding d'un segment (RFC 3986, non-réservés conservés). */
+    static String urlEncode(String s) {
+        StringBuilder sb = new StringBuilder(s.length() + 8);
+        byte[] bytes = Utf8.bytes(s);
+        for (int i = 0; i < bytes.length; i++) {
+            int b = bytes[i] & 0xff;
+            boolean unreserved = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+                    || b == '-' || b == '_' || b == '.' || b == '~';
+            if (unreserved) sb.append((char) b);
+            else sb.append('%').append(hex(b >> 4)).append(hex(b & 0xf));
+        }
+        return sb.toString();
+    }
+
+    private static char hex(int n) {
+        return (char) (n < 10 ? '0' + n : 'A' + (n - 10));
+    }
+
+    /** Échappement HTML d'un texte affiché. */
+    static String esc(String s) {
+        StringBuilder sb = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '&': sb.append("&amp;"); break;
+                case '<': sb.append("&lt;"); break;
+                case '>': sb.append("&gt;"); break;
+                case '"': sb.append("&quot;"); break;
+                case '\'': sb.append("&#39;"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    static String humanSize(long n) {
+        if (n < 1024) return n + " o";
+        double k = n / 1024.0;
+        if (k < 1024) return round1(k) + " Ko";
+        double m = k / 1024.0;
+        if (m < 1024) return round1(m) + " Mo";
+        return round1(m / 1024.0) + " Go";
+    }
+
+    private static String round1(double v) {
+        long r = Math.round(v * 10);
+        return (r / 10) + "." + (r % 10);
+    }
+}
