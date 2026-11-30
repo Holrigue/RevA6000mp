@@ -31,6 +31,9 @@ import com.reva6000mp.monitor.FramingGuides;
 import com.reva6000mp.monitor.Histogram;
 import com.reva6000mp.monitor.Level;
 import com.reva6000mp.monitor.LumaFrame;
+import com.reva6000mp.monitor.Parade;
+import com.reva6000mp.monitor.RgbFrame;
+import com.reva6000mp.monitor.RgbHistogram;
 import com.reva6000mp.monitor.Waveform;
 import com.reva6000mp.monitor.Zebra;
 import com.reva6000mp.photo.Capture;
@@ -71,6 +74,8 @@ public final class Tests {
         run("FocusPeaking contours", new T() { public void go() throws Exception { testPeaking(); } });
         run("ArwPreview (TIFF fabriqué)", new T() { public void go() throws Exception { testArwPreview(); } });
         run("VuMeter audio", new T() { public void go() throws Exception { testVuMeter(); } });
+        run("RgbHistogram + luma601", new T() { public void go() throws Exception { testRgbHistogram(); } });
+        run("Parade RGB", new T() { public void go() throws Exception { testParade(); } });
         if (failures > 0) {
             System.out.println("\n" + failures + " test(s) en échec.");
             System.exit(1);
@@ -471,6 +476,39 @@ public final class Tests {
         // frame plate : aucun contour
         FocusPeaking fp2 = new FocusPeaking(50);
         assertTrue(fp2.count(flat(8, 4, 128)) == 0, "aucun contour sur frame plate");
+    }
+
+    // ----------------------------------------------------------- RGB monitoring
+
+    private static void testRgbHistogram() throws Exception {
+        // 2x2 : rouge pur, vert pur, bleu pur, blanc.
+        int[] px = { 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF };
+        RgbFrame f = new RgbFrame(2, 2, px);
+        RgbHistogram h = RgbHistogram.of(f);
+        assertTrue(h.total == 4, "4 pixels");
+        // rouge=255 sur rouge pur et blanc -> bin 255 = 2 ; bin 0 = 2 (vert, bleu)
+        assertTrue(h.red[255] == 2 && h.red[0] == 2, "canal R (eu 255:" + h.red[255] + " 0:" + h.red[0] + ")");
+        assertTrue(h.green[255] == 2 && h.blue[255] == 2, "canaux G/B");
+        // luma601 : blanc = 255, rouge pur = 76
+        assertTrue(RgbFrame.luma601(0xFFFFFF) == 255, "luma blanc 255");
+        assertTrue(RgbFrame.luma601(0xFF0000) == 76, "luma rouge pur 76 (eu " + RgbFrame.luma601(0xFF0000) + ")");
+        // toLuma cohérent
+        LumaFrame lf = f.toLuma();
+        assertTrue(lf.at(0, 0) == 76 && lf.at(1, 1) == 255, "toLuma");
+    }
+
+    private static void testParade() throws Exception {
+        // 2x1 : rouge pur puis bleu pur.
+        int[] px = { 0xFF0000, 0x0000FF };
+        RgbFrame f = new RgbFrame(2, 1, px);
+        Parade p = Parade.of(f, 2, 256, 1);
+        // colonne 0 (rouge) : R au niveau max, B à 0
+        assertTrue(p.counts[0][0][255] == 1, "R colonne0 au max");
+        assertTrue(p.counts[2][0][0] == 1, "B colonne0 à 0");
+        // colonne 1 (bleu) : B au max, R à 0
+        assertTrue(p.counts[2][1][255] == 1, "B colonne1 au max");
+        assertTrue(p.counts[0][1][0] == 1, "R colonne1 à 0");
+        assertTrue(p.maxCount == 1, "max 1");
     }
 
     // --------------------------------------------------------------- audio

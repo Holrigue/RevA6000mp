@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# ==========================================================================
+# RevA6000mp — build-emulator.sh
+# Pré-construit le binaire QEMU d'a6000-qemu (sans dump NAND) pour qu'il soit prêt
+# à démarrer dès que l'utilisateur fournit son dump + l'updater 3.21.
+#
+# Étapes : references/a6000-qemu/setup-qemu.sh (clone QEMU v10.1.0 + overlay + patch),
+# puis configure (arm-softmmu, gtk/sdl/slirp) + ninja qemu-system-arm.
+#
+# Dépendances (Ubuntu/Debian) : ninja-build pkg-config libglib2.0-dev libpixman-1-dev
+#   libsdl2-dev libgtk-3-dev libslirp-dev flex bison python3-venv python3-tomli
+#   gcc-arm-none-eabi
+#
+# NE télécharge aucun binaire propriétaire. Le dump NAND reste fourni séparément
+# au lancement (voir scripts/run-emulator.sh).
+# ==========================================================================
+set -euo pipefail
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+QEMU_DIR="${REPO_ROOT}/references/a6000-qemu"
+
+if [ ! -d "${QEMU_DIR}" ]; then
+  echo "ERREUR : ${QEMU_DIR} absent. Lance d'abord : scripts/fetch-references.sh" >&2
+  exit 1
+fi
+
+echo "==> setup-qemu.sh (clone v10.1.0 + overlay + patch)"
+bash "${QEMU_DIR}/setup-qemu.sh"
+
+echo "==> configure + ninja (arm-softmmu)"
+cd "${QEMU_DIR}/qemu/build"
+if [ ! -f build.ninja ]; then
+  ../configure --target-list=arm-softmmu --enable-gtk --enable-sdl --enable-slirp
+fi
+ninja qemu-system-arm
+
+echo
+echo "==> OK : $(pwd)/qemu-system-arm"
+echo "Lancement (avec TON dump) : A6K_NAND_DUMP=/chemin/nflasha.bin scripts/run-emulator.sh"
