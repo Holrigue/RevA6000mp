@@ -1,0 +1,83 @@
+# ==========================================================================
+# RevA6000mp - .gitignore
+# Objectif : ne JAMAIS versionner de binaires Sony propriétaires, de dumps
+# NAND, de firmwares déchiffrés ni de données personnelles de l'utilisateur.
+# ==========================================================================
+
+# --- Dépôts de référence clonés localement (ne pas re-versionner) ---------
+/references/
+references/
+
+# --- Dumps NAND / partitions / firmwares (propriétaire Sony) --------------
+# Toute image mémoire ou binaire issu du boîtier reste strictement local.
+*.bin
+*.img
+*.dump
+*.fdat
+*.dat
+nflasha*
+nflashb*
+backup.bin
+Backup.bin
+*.nand
+*.rom
+*.raw
+
+# --- Firmwares déchiffrés / extraits --------------------------------------
+*FW*.tar
+firmware/*.enc
+*.decrypted
+/firmware-extracted/
+
+# --- Clés, identifiants, données personnelles -----------------------------
+*.key
+*.pem
+*.p12
+secrets.*
+.env
+.env.*
+credentials*
+*serial*.txt
+
+# --- Médias de test potentiellement issus du boîtier ----------------------
+*.ARW
+*.arw
+*.MP4
+# (garder la possibilité de committer des captures docs : voir docs/assets)
+!docs/assets/**/*.png
+
+# --- Artefacts de build Android (PMCA app) --------------------------------
+*.apk
+*.ap_
+*.dex
+*.class
+bin/
+gen/
+obj/
+build/
+.gradle/
+local.properties
+*.iml
+.idea/
+
+# --- Python (outils / scripts) --------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+
+# --- QEMU / émulation : sorties de run (pas les configs) ------------------
+*.qcow2
+*.snapshot
+/emulation-out/
+
+# --- Système ---------------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.swp
+*~
