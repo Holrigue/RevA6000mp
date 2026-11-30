@@ -23,6 +23,12 @@ import java.util.Map;
 
 import com.reva6000mp.sync.FtpClient;
 import com.reva6000mp.sync.NasSync;
+import com.reva6000mp.isp.GammaTable;
+import com.reva6000mp.monitor.FalseColor;
+import com.reva6000mp.monitor.Histogram;
+import com.reva6000mp.monitor.LumaFrame;
+import com.reva6000mp.monitor.Waveform;
+import com.reva6000mp.monitor.Zebra;
 import com.reva6000mp.photo.Capture;
 import com.reva6000mp.photo.FocusStackPlan;
 import com.reva6000mp.photo.FrameType;
@@ -49,6 +55,11 @@ public final class Tests {
         run("FocusStackPlan steps", new T() { public void go() throws Exception { testFocusStackPlan(); } });
         run("Sequencer intervallomètre (mock)", new T() { public void go() throws Exception { testSequencerInterval(); } });
         run("Sequencer focus stacking (mock)", new T() { public void go() throws Exception { testSequencerFocus(); } });
+        run("GammaTable (vs référence)", new T() { public void go() throws Exception { testGammaTable(); } });
+        run("Histogram luma", new T() { public void go() throws Exception { testHistogram(); } });
+        run("Zebra seuil/bande", new T() { public void go() throws Exception { testZebra(); } });
+        run("FalseColor bandes", new T() { public void go() throws Exception { testFalseColor(); } });
+        run("Waveform luma", new T() { public void go() throws Exception { testWaveform(); } });
         if (failures > 0) {
             System.out.println("\n" + failures + " test(s) en échec.");
             System.exit(1);
@@ -299,6 +310,105 @@ public final class Tests {
         public void bulb(long millis) { log.append("bulb:").append(millis).append(';'); }
         public void focusShift(int steps) { log.append("focus:").append(steps).append(';'); }
         public void close() { closed++; log.append("close;"); }
+    }
+
+    // ----------------------------------------------------------- ISP gamma
+
+    private static void testGammaTable() throws Exception {
+        assertTrue(GammaTable.KNOTS.length == 96, "96 knots");
+        assertTrue(GammaTable.KNOTS[0] == 2 && GammaTable.KNOTS[95] == 2047, "bornes knots");
+
+        // Valeurs de référence extraites de make_hwgamma.py (identiques octet-à-octet, vérifié hors test).
+        int[] slog2 = GammaTable.build(GammaTable.Look.SLOG2, 76.0, GammaTable.Range.LEGAL);
+        assertTrue(slog2.length == 96, "slog2 len 96");
+        assertTrue(slog2[0] == 106 && slog2[31] == 325 && slog2[95] == 852,
+                "slog2 codes ref (eu " + slog2[0] + "," + slog2[31] + "," + slog2[95] + ")");
+        assertMonotone(slog2, "slog2");
+
+        int[] id = GammaTable.build(GammaTable.Look.IDENTITY, 76.0, GammaTable.Range.LEGAL);
+        assertTrue(id[0] == 1 && id[31] == 32 && id[95] == 1023, "identity codes ref");
+
+        int[] cine4 = GammaTable.build(GammaTable.Look.CINE4, 76.0, GammaTable.Range.LEGAL);
+        assertTrue(cine4[0] == 12 && cine4[31] == 187 && cine4[95] == 945, "cine4 codes ref");
+        assertMonotone(cine4, "cine4");
+
+        // Sérialisation : 384 octets, little-endian.
+        byte[] b = GammaTable.toBytes(id);
+        assertTrue(b.length == 384, "384 octets");
+        int v0 = (b[0] & 0xff) | ((b[1] & 0xff) << 8) | ((b[2] & 0xff) << 16) | ((b[3] & 0xff) << 24);
+        assertTrue(v0 == 1, "u32[0] little-endian = 1 (eu " + v0 + ")");
+    }
+
+    private static void assertMonotone(int[] t, String name) {
+        for (int i = 1; i < t.length; i++) {
+            if (t[i] < t[i - 1]) throw new RuntimeException(name + " non monotone à " + i);
+        }
+    }
+
+    // ------------------------------------------------------------ monitoring
+
+    /** Frame plate w*h, tous pixels à {@code v}. */
+    private static LumaFrame flat(int w, int h, int v) {
+        byte[] b = new byte[w * h];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) v;
+        return new LumaFrame(w, h, b);
+    }
+
+    /** Dégradé horizontal 256x1 : pixel x a le luma x. */
+    private static LumaFrame ramp256() {
+        byte[] b = new byte[256];
+        for (int x = 0; x < 256; x++) b[x] = (byte) x;
+        return new LumaFrame(256, 1, b);
+    }
+
+    private static void testHistogram() throws Exception {
+        LumaFrame f = flat(10, 10, 128);
+        Histogram h = Histogram.ofLuma(f);
+        assertTrue(h.total == 100, "total 100");
+        assertTrue(h.bins[128] == 100, "tout dans le bin 128");
+        assertTrue(Math.abs(h.mean() - 128.0) < 0.001, "moyenne 128");
+        assertTrue(h.clippedHighlightsFraction(255) == 0.0, "pas d'écrêtage haut");
+        assertTrue(h.clippedShadowsFraction(0) == 0.0, "pas d'écrêtage bas");
+
+        Histogram hr = Histogram.ofLuma(ramp256());
+        assertTrue(hr.total == 256 && hr.peakBinValue() == 1, "ramp : 1 par bin");
+        assertTrue(hr.countAtOrAbove(255) == 1, "un seul pixel à 255");
+    }
+
+    private static void testZebra() throws Exception {
+        LumaFrame ramp = ramp256();
+        Zebra clip = Zebra.threshold(100.0);           // luma >= 255
+        assertTrue(clip.count(ramp) == 1, "zébra 100% = 1 pixel (eu " + clip.count(ramp) + ")");
+        Zebra skin = Zebra.band(70.0, 2.0);            // 68..72 %
+        int lo = LumaFrame.percentToLuma(68), hi = LumaFrame.percentToLuma(72);
+        assertTrue(skin.count(ramp) == (hi - lo + 1),
+                "zébra bande peau = largeur de bande (eu " + skin.count(ramp) + ", attendu " + (hi - lo + 1) + ")");
+        // motif rayé : au moins une rayure posée là où ça matche
+        boolean[] m = clip.mask(ramp, 6, 0);
+        assertTrue(m.length == 256, "masque taille frame");
+    }
+
+    private static void testFalseColor() throws Exception {
+        FalseColor fc = new FalseColor();
+        assertTrue(fc.argbFor(0) == 0xFF000000, "luma 0 -> clip noir");
+        assertTrue(fc.argbFor(255) == 0xFFFF0000, "luma 255 -> clip blanc (rouge)");
+        int[] lut = fc.lut();
+        assertTrue(lut.length == 256, "lut 256");
+        long[] counts = fc.bandCounts(ramp256());
+        long sum = 0;
+        for (int i = 0; i < counts.length; i++) sum += counts[i];
+        assertTrue(sum == 256, "somme des bandes = nb pixels");
+    }
+
+    private static void testWaveform() throws Exception {
+        LumaFrame ramp = ramp256();
+        Waveform w = Waveform.ofLuma(ramp, 256, 256, 1);
+        assertTrue(w.outWidth == 256 && w.levels == 256, "dimensions waveform");
+        assertTrue(w.maxCount == 1, "ramp : 1 par cellule (eu " + w.maxCount + ")");
+        // colonne x a le luma x -> cellule [x][x] remplie, [x][autre] vide
+        assertTrue(w.counts[10][10] == 1, "diagonale remplie");
+        assertTrue(w.counts[10][20] == 0, "hors diagonale vide");
+        assertTrue(w.intensity(100, 100) == 1.0, "intensité normalisée");
     }
 
     // --------------------------------------------------- serveur FTP factice

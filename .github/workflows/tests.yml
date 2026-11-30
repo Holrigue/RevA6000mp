@@ -1,0 +1,27 @@
+name: tests
+
+# Lance la suite de tests du cœur Java (pur, sans SDK Android) à chaque push/PR.
+# Garde-fou de régression pour pmca-app/src/com/reva6000mp/{web,sync,photo,isp,monitor}.
+
+on:
+  push:
+    branches: [ main, "claude/**" ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run core test suite
+        run: bash pmca-app/tests/run-tests.sh

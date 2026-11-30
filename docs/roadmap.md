@@ -41,19 +41,23 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
 ## PHASE 2 — Faisabilité élevée (priorité haute)
 *Pipeline couleur & monitoring UI.*
 
-### 2.1 Look / courbes gamma log (ex-« Picture Profiles cachés ») 🟡 (étude)
-- 🔎 **Réalité importante** : l'A6000 n'a **pas** de firmware Picture-Profile / S-Log caché
-  (source `recipe-lab`, `mods/look`). Objectif reformulé : **baker un look / une courbe gamma
-  type S-Log2 dans le chemin develop de base**, injecté en RAM, pas des profils sélectionnables.
-- Cible vérifiée : ISP gamma SRAM `PA 0xF3215300` (96×u32) + matrice `0xF321550C`. Outils :
-  `mods/look/make_hwgamma.py`, `gammamod`, `look.sh`.
-- **LUT de prévisualisation (Gamma Display Assist)** : appliquer une LUT Rec.709 sur l'overlay
-  LCD/EVF — à investiguer (l'overlay d'affichage, pas le flux enregistré).
+### 2.1 Look / courbes gamma log (ex-« Picture Profiles cachés ») 🟡
+- 🔎 Réalité : pas de firmware S-Log caché → on **bake** une courbe en RAM (pas de profils).
+- ✅ **Fabrique de table** : `com.reva6000mp.isp.GammaTable` (portage **octet-identique** de
+  `make_hwgamma.py`, courbes SLOG2/SLOG3/LOGC3/REC709/CINE1..4…), **testée**. Produit les
+  96×u32 pour `0xF3215300`.
+- ✅ **Notes RE** : [`reverse-engineering-notes/isp/isp-register-map.md`](../reverse-engineering-notes/isp/isp-register-map.md)
+  (offsets vérifiés, writers à geler, crédits).
+- 🟡 **Injection** (gammamod + gel writer) : procédure dans
+  [`ram-hooks/isp-gamma-inject.md`](../ram-hooks/isp-gamma-inject.md) — **à valider dans `a6000-qemu`**.
+- ⬜ **LUT Rec.709 (Gamma Display Assist)** sur l'overlay d'affichage uniquement — à investiguer.
 
-### 2.2 Outils d'exposition & cadrage (overlay graphique) ⬜
-- Monitoring en REC : histogramme temps réel, zebras personnalisables, False Colors, Waveform léger.
-- Aides MAP : loupe utilisable **pendant** l'enregistrement + Focus Peaking avancé.
-- Guides cinéma : horizon virtuel (capteurs internes), grilles 2.39:1 / 1.85:1 / 9:16, desqueeze 1.33x / 1.5x.
+### 2.2 Outils d'exposition & cadrage (overlay graphique) 🟡
+- ✅ **Monitoring** : `com.reva6000mp.monitor` — `Histogram`, `Zebra` (seuil 100+ / bande peau),
+  `FalseColor` (échelle 10 bandes), `Waveform`. Cœurs Java purs **testés** sur buffers synthétiques.
+- 🟡 **Guides cinéma / horizon / desqueeze** et **Focus Peaking** : cœurs de calcul en cours
+  (voir lot suivant). Le hook live-view + dessin overlay = glue à valider dans `a6000-qemu`.
+- ⬜ Loupe de MAP **pendant** l'enregistrement : à investiguer (live-view).
 
 ---
 

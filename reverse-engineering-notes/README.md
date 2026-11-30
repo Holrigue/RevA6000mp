@@ -11,6 +11,13 @@ Sony, et cartographie des adresses utiles pour l'injection RAM.
   de firmware) et son **statut de validation** (théorique / vérifié dans `a6000-qemu`).
 - Classement par sous-système : `isp/`, `encoder/`, `shutter/`, `thermal/`, `partitions/`.
 
+## Contenu actuel
+- `isp/isp-register-map.md` — carte des registres ISP (gamma `0xF3215300`, matrice
+  `0xF321550C`, netteté, 3D-LUT, writers à geler), distillée et créditée depuis
+  `a6000-qemu` et `ivica00/bionz-x-research`. Base de la Phase 2.1.
+- *(à venir, nécessite dump NAND + `a6000-qemu`)* : `encoder/` (bitrate/GOP — Phase 3.1),
+  `shutter/` (obturateur électronique — Phase 3.2), `thermal/` (seuils — Phase 3.3).
+
 ## Sources principales
 - `CliffVale/sony-a6000-firmware-research` — déchiffrement FW 3.21, dump `nflasha`.
 - `RafalB82/sony-a6000-re` — partitionnement, CRC32, registres DSP, contrôle objectif.

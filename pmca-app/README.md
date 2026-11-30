@@ -44,6 +44,12 @@ pmca-app/
       FocusStackPlan.java      plan focus stacking (pas de MAP, sens)
       Sequencer.java           exécute un plan contre Capture (cadence, dérive min)
       Capture.java  FrameType.java   abstraction de déclenchement + types d'image
+    isp/                     CŒUR — Java pur (Phase 2.1) :
+      GammaTable.java          fabrique la table gamma ISP 96xu32 (portage octet-
+                               identique de make_hwgamma.py) — S-Log2/Cine4/Rec709…
+    monitor/                 CŒUR — Java pur (Phase 2.2) :
+      LumaFrame.java           plan de luma (Y du live-view)
+      Histogram.java  Zebra.java  FalseColor.java  Waveform.java
     app/
       MainActivity.java      glue Android (serveur web + sync opt-in au démarrage)
       CameraExCapture.java   glue Scalar CameraEx (déclenchement réel) — à valider
