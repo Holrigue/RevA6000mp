@@ -14,6 +14,7 @@ echo "==> compilation (web + sync + tests)"
 javac -encoding UTF-8 -d "$OUT" \
   src/com/reva6000mp/web/*.java \
   src/com/reva6000mp/sync/*.java \
+  src/com/reva6000mp/photo/*.java \
   tests/com/reva6000mp/test/*.java
 
 echo "==> exécution"

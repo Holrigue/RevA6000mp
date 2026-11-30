@@ -23,6 +23,11 @@ import java.util.Map;
 
 import com.reva6000mp.sync.FtpClient;
 import com.reva6000mp.sync.NasSync;
+import com.reva6000mp.photo.Capture;
+import com.reva6000mp.photo.FocusStackPlan;
+import com.reva6000mp.photo.FrameType;
+import com.reva6000mp.photo.IntervalPlan;
+import com.reva6000mp.photo.Sequencer;
 import com.reva6000mp.sync.Sntp;
 import com.reva6000mp.sync.SyncConfig;
 import com.reva6000mp.sync.UploadState;
@@ -40,6 +45,10 @@ public final class Tests {
         run("FTP + NasSync bout-en-bout", new T() { public void go() throws Exception { testFtpNasSync(); } });
         run("NasSync saute le déjà-transféré", new T() { public void go() throws Exception { testNasSyncSkip(); } });
         run("SyncConfig parse", new T() { public void go() throws Exception { testSyncConfig(); } });
+        run("IntervalPlan astro schedule", new T() { public void go() throws Exception { testIntervalPlan(); } });
+        run("FocusStackPlan steps", new T() { public void go() throws Exception { testFocusStackPlan(); } });
+        run("Sequencer intervallomètre (mock)", new T() { public void go() throws Exception { testSequencerInterval(); } });
+        run("Sequencer focus stacking (mock)", new T() { public void go() throws Exception { testSequencerFocus(); } });
         if (failures > 0) {
             System.out.println("\n" + failures + " test(s) en échec.");
             System.exit(1);
@@ -210,6 +219,86 @@ public final class Tests {
 
         SyncConfig def = SyncConfig.fromString("");
         assertTrue(!def.auto && !def.hasFtp() && def.ftpPort == 21, "valeurs par défaut");
+    }
+
+    // ------------------------------------------------------------ outils photo
+
+    private static void testIntervalPlan() throws Exception {
+        java.util.List<IntervalPlan.Phase> phases = new java.util.ArrayList<IntervalPlan.Phase>();
+        phases.add(new IntervalPlan.Phase(FrameType.LIGHT, 3, 2.0, 5000)); // 3 poses 2s, cadence 5s
+        phases.add(new IntervalPlan.Phase(FrameType.DARK, 2, 2.0, 5000));  // 2 darks
+        IntervalPlan plan = new IntervalPlan(phases, 1000, 500);           // 1s de délai, 0.5s de stab
+
+        assertTrue(plan.totalFrames() == 5, "5 images au total");
+        java.util.List<IntervalPlan.ScheduledShot> s = plan.schedule();
+        assertTrue(s.size() == 5, "5 images planifiées");
+        // offsets : départ 1000, puis +5000 par cycle
+        assertTrue(s.get(0).startOffsetMs == 1000, "1re image à t=1000 (eu " + s.get(0).startOffsetMs + ")");
+        assertTrue(s.get(1).startOffsetMs == 6000, "2e image à t=6000 (eu " + s.get(1).startOffsetMs + ")");
+        assertTrue(s.get(2).startOffsetMs == 11000, "3e image à t=11000");
+        assertTrue(s.get(3).type == FrameType.DARK, "4e image = DARK");
+        assertTrue(s.get(4).startOffsetMs == 21000, "dernière image à t=21000");
+        assertTrue(plan.warnings().isEmpty(), "pas d'avertissement (cadence suffisante)");
+
+        // Cadence trop courte : pose 4s + stab 0.5s > intervalle 3s -> avertissement
+        java.util.List<IntervalPlan.Phase> bad = new java.util.ArrayList<IntervalPlan.Phase>();
+        bad.add(new IntervalPlan.Phase(FrameType.LIGHT, 3, 4.0, 3000));
+        IntervalPlan p2 = new IntervalPlan(bad, 0, 500);
+        assertTrue(p2.warnings().size() == 1, "un avertissement de cadence");
+        assertTrue(p2.schedule().get(1).startOffsetMs == 4500, "cadence relevée à pose+stab=4500 (eu "
+                + p2.schedule().get(1).startOffsetMs + ")");
+    }
+
+    private static void testFocusStackPlan() throws Exception {
+        FocusStackPlan plan = new FocusStackPlan(4, 10, 1, 200);
+        java.util.List<FocusStackPlan.Step> steps = plan.steps();
+        assertTrue(steps.size() == 4, "4 étapes");
+        assertTrue(steps.get(0).focusDeltaAfter == 10, "delta +10 après img 1");
+        assertTrue(steps.get(2).focusDeltaAfter == 10, "delta +10 après img 3");
+        assertTrue(steps.get(3).focusDeltaAfter == 0, "pas de delta après la dernière");
+        assertTrue(plan.totalFocusTravel() == 30, "course MAP = 30");
+        FocusStackPlan rev = new FocusStackPlan(3, 7, -1, 0);
+        assertTrue(rev.signedStep() == -7, "pas signé -7");
+    }
+
+    private static void testSequencerInterval() throws Exception {
+        java.util.List<IntervalPlan.Phase> phases = new java.util.ArrayList<IntervalPlan.Phase>();
+        phases.add(new IntervalPlan.Phase(FrameType.LIGHT, 2, 3.0, 4000)); // 2 BULB 3s
+        phases.add(new IntervalPlan.Phase(FrameType.LIGHT, 1, 0.0, 0));    // 1 pose normale
+        IntervalPlan plan = new IntervalPlan(phases, 0, 100);
+        MockCapture cap = new MockCapture();
+        Sequencer seq = new Sequencer();
+        int taken = seq.run(plan, cap, INSTANT, null);
+        assertTrue(taken == 3, "3 images prises (eu " + taken + ")");
+        assertTrue(cap.opened == 1 && cap.closed == 1, "open/close une fois");
+        // 2 bulb de 3000 ms puis 1 takePicture
+        assertTrue(cap.log.toString().equals("open;bulb:3000;bulb:3000;take;close;"),
+                "séquence attendue, eu : " + cap.log);
+    }
+
+    private static void testSequencerFocus() throws Exception {
+        FocusStackPlan plan = new FocusStackPlan(3, 5, 1, 0);
+        MockCapture cap = new MockCapture();
+        Sequencer seq = new Sequencer();
+        int taken = seq.run(plan, cap, INSTANT, null);
+        assertTrue(taken == 3, "3 images (eu " + taken + ")");
+        assertTrue(cap.log.toString().equals("open;take;focus:5;take;focus:5;take;close;"),
+                "séquence focus attendue, eu : " + cap.log);
+    }
+
+    private static final Sequencer.Sleeper INSTANT = new Sequencer.Sleeper() {
+        public void sleep(long millis) { /* instantané en test */ }
+    };
+
+    /** Faux Capture : journalise les appels, ne touche aucun matériel. */
+    static final class MockCapture implements Capture {
+        final StringBuilder log = new StringBuilder();
+        int opened, closed;
+        public void open() { opened++; log.append("open;"); }
+        public void takePicture() { log.append("take;"); }
+        public void bulb(long millis) { log.append("bulb:").append(millis).append(';'); }
+        public void focusShift(int steps) { log.append("focus:").append(steps).append(';'); }
+        public void close() { closed++; log.append("close;"); }
     }
 
     // --------------------------------------------------- serveur FTP factice

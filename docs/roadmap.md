@@ -20,13 +20,14 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
   et `scripts/deploy-app.sh -i`. Ce guide décrit aussi le `dd` de `nflasha` pour
   alimenter `a6000-qemu`.
 
-### 1.2 Photographie — outils créatifs & automatisation (app PMCA) ⬜
-- **Simulations de pellicule** : courbes, décalage WB, contraste, saturation ; sauvegarde
-  locale + export/import QR. 🔎 `recipe-lab` fait déjà ça (76 recettes, QR via zxing/nayuki) :
-  partir de son architecture.
-- **Intervallomètre & astro** : timelapse, poses BULB > 30 s sans télécommande,
-  séries Lights / Darks / Bias.
-- **Focus stacking** : bracketing MAP pas-à-pas via `com.sony.scalar.hardware.CameraEx`.
+### 1.2 Photographie — outils créatifs & automatisation (app PMCA) 🟡
+- **Simulations de pellicule** : 🔎 déjà complet dans `recipe-lab` (76 recettes, QR) →
+  **on recommande recipe-lab**, pas de duplication. Détails : [`outils-photo-phase1.md`](outils-photo-phase1.md).
+- ✅ **Intervallomètre & astro** : `IntervalPlan` + `Sequencer` (phases Lights/Darks/Bias,
+  poses BULB > 30 s via `startDirectShutter`/`stopDirectShutter`), cœur Java pur **testé**.
+- ✅ **Focus stacking** : `FocusStackPlan` + `Sequencer` (pas MAP via `shiftFocusPosition`),
+  **testé**. 🟡 Glue `CameraExCapture` (déclenchement réel) : **à valider dans `a6000-qemu`**.
+  UI de réglage sur boîtier : à câbler.
 
 ### 1.3 Connectivité & flux moderne 🟡
 - ✅ **Serveur web embarqué** (HTTP léger) : parcours/téléchargement RAW `.ARW` + JPEG en Wi-Fi.

@@ -10,7 +10,12 @@ patron d'architecture : `recipe-lab-sony-pmca`. **Licence GPLv3** (voir `../LICE
   calcul du décalage d'horloge NTP. Cœur Java pur, **testé** (serveurs factices en-process).
   **SMB** : différé (une pile SMB complète dépasse un premier module sûr ; `Uploader` est
   l'interface d'extension prévue).
-- ⬜ Débridage (Phase 1.1), outils photo (Phase 1.2).
+- ✅ **Débridage (Phase 1.1)** — guide + `scripts/deploy-app.sh` autour d'OpenMemories-Tweak
+  (voir `../docs/debridage-phase1.md`).
+- ✅ **Outils photo (Phase 1.2)** — intervallomètre/BULB/astro + focus stacking :
+  cœurs Java purs **testés** (`com.reva6000mp.photo`). Déclenchement réel via glue
+  `CameraExCapture` (API Scalar) **à valider dans `a6000-qemu`**. Recettes pellicule :
+  on recommande `recipe-lab`. Voir `../docs/outils-photo-phase1.md`.
 
 ## Structure
 ```
@@ -34,8 +39,14 @@ pmca-app/
       NasSync.java             orchestration : scan carte -> transfert du nouveau
       Sntp.java                client NTP (offset d'horloge ; ne règle pas l'heure)
       SyncConfig.java          lecture de REVA/sync.conf (clé = valeur)
+    photo/                   CŒUR — Java pur (Phase 1.2) :
+      IntervalPlan.java        plan intervallomètre/astro (phases, cadence, BULB)
+      FocusStackPlan.java      plan focus stacking (pas de MAP, sens)
+      Sequencer.java           exécute un plan contre Capture (cadence, dérive min)
+      Capture.java  FrameType.java   abstraction de déclenchement + types d'image
     app/
       MainActivity.java      glue Android (serveur web + sync opt-in au démarrage)
+      CameraExCapture.java   glue Scalar CameraEx (déclenchement réel) — à valider
   tests/                     suite de tests du cœur (hors boîtier) : run-tests.sh
   sync.conf.example          modèle à copier en REVA/sync.conf sur la carte
 ```
