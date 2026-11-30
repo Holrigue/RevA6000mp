@@ -11,12 +11,14 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
 ## PHASE 1 — Faisabilité très élevée (priorité critique)
 *API Scalar / Android PMCA + `Backup.bin`, sans modifier le binaire firmware.*
 
-### 1.1 Débridage système de base ⬜
+### 1.1 Débridage système de base ✅ (documenté + outillé)
 - Suppression de la limite d'enregistrement vidéo 29 min 59 s.
 - Désactivation de l'avertissement NTSC/PAL au démarrage.
 - Déblocage de toutes les langues + accès développeur permanent (ADB / Telnet Wi-Fi).
-- 🔎 Réalité : couvert par `OpenMemories-Tweak`. S'appuyer dessus, ne pas réimplémenter
-  l'écriture `Backup.bin` à la main.
+- 🔎 Réalité : couvert par `OpenMemories-Tweak`. On s'appuie dessus (pas de
+  réécriture `Backup.bin`). Guide + déploiement : [`debridage-phase1.md`](debridage-phase1.md)
+  et `scripts/deploy-app.sh -i`. Ce guide décrit aussi le `dd` de `nflasha` pour
+  alimenter `a6000-qemu`.
 
 ### 1.2 Photographie — outils créatifs & automatisation (app PMCA) ⬜
 - **Simulations de pellicule** : courbes, décalage WB, contraste, saturation ; sauvegarde
