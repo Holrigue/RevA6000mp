@@ -1,0 +1,366 @@
+/*
+ * RevA6000mp — suite de tests du cœur Java (Phase 1). GPLv3. Voir LICENSE.
+ *
+ * Tests autonomes, sans framework : serveurs FTP et NTP factices en-process,
+ * dossier temporaire jouant la carte. Lancer via pmca-app/tests/run-tests.sh.
+ * Sortie non nulle si un test échoue.
+ */
+package com.reva6000mp.test;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.HashMap;
+import java.util.Map;
+
+import com.reva6000mp.sync.FtpClient;
+import com.reva6000mp.sync.NasSync;
+import com.reva6000mp.sync.Sntp;
+import com.reva6000mp.sync.SyncConfig;
+import com.reva6000mp.sync.UploadState;
+import com.reva6000mp.web.MediaIndex;
+import com.reva6000mp.web.StorageRoot;
+
+public final class Tests {
+    private static int failures = 0;
+
+    public static void main(String[] args) throws Exception {
+        run("UploadState load/save", new T() { public void go() throws Exception { testUploadState(); } });
+        run("Sntp timestamp codec", new T() { public void go() throws Exception { testSntpCodec(); } });
+        run("Sntp vs serveur factice", new T() { public void go() throws Exception { testSntpAgainstMock(); } });
+        run("FtpClient.parsePasv", new T() { public void go() throws Exception { testParsePasv(); } });
+        run("FTP + NasSync bout-en-bout", new T() { public void go() throws Exception { testFtpNasSync(); } });
+        run("NasSync saute le déjà-transféré", new T() { public void go() throws Exception { testNasSyncSkip(); } });
+        run("SyncConfig parse", new T() { public void go() throws Exception { testSyncConfig(); } });
+        if (failures > 0) {
+            System.out.println("\n" + failures + " test(s) en échec.");
+            System.exit(1);
+        }
+        System.out.println("\nTous les tests OK.");
+    }
+
+    // ----------------------------------------------------------- UploadState
+
+    private static void testUploadState() throws Exception {
+        File dir = tmpDir("state");
+        File f = new File(dir, "sync.state");
+        UploadState s = new UploadState(f);
+        s.load();
+        assertTrue(s.size() == 0, "état initial vide");
+        String sig = UploadState.signature("DCIM/100/A.ARW", 1234, 999000);
+        assertTrue(!s.contains(sig), "signature absente");
+        s.add(sig);
+        s.save();
+        UploadState s2 = new UploadState(f);
+        s2.load();
+        assertTrue(s2.contains(sig), "signature persistée et relue");
+        assertTrue(s2.size() == 1, "une seule entrée");
+    }
+
+    // ------------------------------------------------------------------ SNTP
+
+    private static void testSntpCodec() throws Exception {
+        byte[] b = new byte[48];
+        long when = 1800000000123L; // epoch ms arbitraire
+        Sntp.writeTimestamp(b, 40, when);
+        long back = Sntp.readTimestamp(b, 40);
+        long diff = Math.abs(back - when);
+        assertTrue(diff <= 1, "codec timestamp inverse (diff=" + diff + "ms)");
+    }
+
+    private static void testSntpAgainstMock() throws Exception {
+        final long serverAheadMs = 60000L; // le « serveur » est 60 s en avance
+        DatagramSocket server = new DatagramSocket(0);
+        final int port = server.getLocalPort();
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    DatagramPacket req = new DatagramPacket(new byte[48], 48);
+                    server.receive(req);
+                    byte[] resp = new byte[48];
+                    resp[0] = (byte) 0x1C;      // LI=0 VN=3 Mode=4 (serveur)
+                    resp[1] = 2;                // stratum 2
+                    long now = System.currentTimeMillis() + serverAheadMs;
+                    writeTs(resp, 32, now);     // receive timestamp
+                    writeTs(resp, 40, now);     // transmit timestamp
+                    server.send(new DatagramPacket(resp, 48, req.getAddress(), req.getPort()));
+                } catch (Exception ignored) {
+                } finally {
+                    server.close();
+                }
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+
+        Sntp.TimeResult r = Sntp.request("127.0.0.1", port, 3000);
+        assertTrue(r.stratum == 2, "strate lue = 2 (eu " + r.stratum + ")");
+        assertTrue(r.offsetMillis > 58000 && r.offsetMillis < 62000,
+                "décalage ~ +60 s (eu " + r.offsetMillis + "ms)");
+        long nowLocal = System.currentTimeMillis();
+        assertTrue(Math.abs(r.ntpTimeMillis - (nowLocal + serverAheadMs)) < 3000,
+                "heure corrigée ~ locale+60s");
+    }
+
+    /** Même codage que Sntp.writeTimestamp, recopié pour piloter le serveur factice. */
+    private static void writeTs(byte[] b, int off, long unixMillis) {
+        long sec = unixMillis / 1000L + 2208988800L;
+        long frac = ((unixMillis % 1000L) << 32) / 1000L;
+        b[off] = (byte) (sec >>> 24); b[off + 1] = (byte) (sec >>> 16);
+        b[off + 2] = (byte) (sec >>> 8); b[off + 3] = (byte) sec;
+        b[off + 4] = (byte) (frac >>> 24); b[off + 5] = (byte) (frac >>> 16);
+        b[off + 6] = (byte) (frac >>> 8); b[off + 7] = (byte) frac;
+    }
+
+    // ------------------------------------------------------------------- FTP
+
+    private static void testParsePasv() throws Exception {
+        int[] v = FtpClient.parsePasv("227 Entering Passive Mode (127,0,0,1,195,80)");
+        assertTrue(v[0] == 127 && v[3] == 1 && v[4] == 195 && v[5] == 80, "tuple PASV");
+        int dport = (v[4] << 8) | v[5];
+        assertTrue(dport == 50000, "port passif = 50000 (eu " + dport + ")");
+    }
+
+    private static void testFtpNasSync() throws Exception {
+        // Carte factice : deux photos dans DCIM, une à ignorer dans PRIVATE.
+        File card = tmpDir("card");
+        File dcim = new File(card, "DCIM/100MSDCF"); dcim.mkdirs();
+        new File(card, "PRIVATE").mkdirs();
+        writeFile(new File(dcim, "DSC00001.JPG"), "jpeg-contenu");
+        writeFile(new File(dcim, "DSC00002.ARW"), "raw-contenu-plus-long-0123456789");
+        writeFile(new File(card, "PRIVATE/skip.JPG"), "a-ignorer");
+
+        MockFtp ftp = new MockFtp();
+        ftp.start();
+        try {
+            StorageRoot root = new StorageRoot(card);
+            UploadState state = new UploadState(new File(card, "reva-sync.state"));
+            NasSync sync = new NasSync(root, state);
+            FtpClient client = new FtpClient("127.0.0.1", ftp.port(), "user", "pass", "A6000", 3000, 3000);
+            NasSync.Result res = sync.run(client, null);
+
+            assertTrue(res.scanned == 2, "2 photos scannées (PRIVATE ignoré) — eu " + res.scanned);
+            assertTrue(res.uploaded == 2, "2 transférées — eu " + res.uploaded);
+            assertTrue(res.failed == 0, "aucun échec — eu " + res.failed);
+
+            Map<String, byte[]> stored = ftp.stored();
+            assertTrue(stored.containsKey("A6000/DCIM/100MSDCF/DSC00001.JPG"), "JPEG rangé au bon chemin");
+            assertTrue(stored.containsKey("A6000/DCIM/100MSDCF/DSC00002.ARW"), "ARW rangé au bon chemin");
+            assertTrue(!stored.containsKey("A6000/PRIVATE/skip.JPG"), "PRIVATE non transféré");
+            String arw = new String(stored.get("A6000/DCIM/100MSDCF/DSC00002.ARW"), "UTF-8");
+            assertTrue(arw.equals("raw-contenu-plus-long-0123456789"), "contenu ARW intact");
+        } finally {
+            ftp.stop();
+        }
+    }
+
+    private static void testNasSyncSkip() throws Exception {
+        File card = tmpDir("card2");
+        File dcim = new File(card, "DCIM/100MSDCF"); dcim.mkdirs();
+        writeFile(new File(dcim, "DSC00010.JPG"), "x");
+        StorageRoot root = new StorageRoot(card);
+        File stateFile = new File(card, "reva-sync.state");
+
+        MockFtp ftp1 = new MockFtp(); ftp1.start();
+        try {
+            NasSync s = new NasSync(root, new UploadState(stateFile));
+            NasSync.Result r = s.run(new FtpClient("127.0.0.1", ftp1.port(), "u", "p", "", 3000, 3000), null);
+            assertTrue(r.uploaded == 1, "1er passage : 1 transféré");
+        } finally { ftp1.stop(); }
+
+        MockFtp ftp2 = new MockFtp(); ftp2.start();
+        try {
+            NasSync s = new NasSync(root, new UploadState(stateFile));
+            NasSync.Result r = s.run(new FtpClient("127.0.0.1", ftp2.port(), "u", "p", "", 3000, 3000), null);
+            assertTrue(r.uploaded == 0, "2e passage : 0 transféré (eu " + r.uploaded + ")");
+            assertTrue(r.skipped == 1, "2e passage : 1 ignoré (eu " + r.skipped + ")");
+            assertTrue(ftp2.stored().isEmpty(), "rien renvoyé au serveur au 2e passage");
+        } finally { ftp2.stop(); }
+    }
+
+    // ------------------------------------------------------------ SyncConfig
+
+    private static void testSyncConfig() throws Exception {
+        String conf = "# commentaire\n"
+                + "ftp.host = 192.168.1.20\n"
+                + "ftp.port = 2121\n"
+                + "ftp.user = cam\n"
+                + "ftp.pass = s3cr3t\n"
+                + "remote.dir = A6000/photos\n"
+                + "ntp.server = pool.ntp.org\n"
+                + "auto = true\n"
+                + "ligne-sans-egal-ignoree\n";
+        SyncConfig c = SyncConfig.fromString(conf);
+        assertTrue(c.ftpHost.equals("192.168.1.20"), "host");
+        assertTrue(c.ftpPort == 2121, "port (eu " + c.ftpPort + ")");
+        assertTrue(c.ftpUser.equals("cam"), "user");
+        assertTrue(c.ftpPass.equals("s3cr3t"), "pass");
+        assertTrue(c.remoteDir.equals("A6000/photos"), "dir");
+        assertTrue(c.ntpServer.equals("pool.ntp.org"), "ntp");
+        assertTrue(c.auto, "auto=true");
+        assertTrue(c.hasFtp() && c.hasNtp(), "hasFtp/hasNtp");
+
+        SyncConfig def = SyncConfig.fromString("");
+        assertTrue(!def.auto && !def.hasFtp() && def.ftpPort == 21, "valeurs par défaut");
+    }
+
+    // --------------------------------------------------- serveur FTP factice
+
+    /** Serveur FTP passif minimal pour les tests : un client à la fois. */
+    static final class MockFtp {
+        private ServerSocket control;
+        private Thread thread;
+        private final Map<String, byte[]> files = new HashMap<String, byte[]>();
+        private volatile boolean running;
+
+        void start() throws IOException {
+            control = new ServerSocket(0);
+            running = true;
+            thread = new Thread(new Runnable() { public void run() { serveLoop(); } }, "mock-ftp");
+            thread.setDaemon(true);
+            thread.start();
+        }
+
+        int port() { return control.getLocalPort(); }
+        synchronized Map<String, byte[]> stored() { return new HashMap<String, byte[]>(files); }
+
+        void stop() {
+            running = false;
+            try { if (control != null) control.close(); } catch (IOException ignored) {}
+        }
+
+        private void serveLoop() {
+            while (running) {
+                Socket s = null;
+                try {
+                    s = control.accept();
+                    handle(s);
+                } catch (IOException e) {
+                    // control fermé à l'arrêt
+                } finally {
+                    try { if (s != null) s.close(); } catch (IOException ignored) {}
+                }
+            }
+        }
+
+        private void handle(Socket s) throws IOException {
+            BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), "ISO-8859-1"));
+            OutputStream rawOut = s.getOutputStream();
+            reply(rawOut, "220 mock ready");
+            String cwd = "";
+            String rnfr = null;
+            ServerSocket passive = null;
+            String line;
+            while ((line = in.readLine()) != null) {
+                String cmd = line;
+                String arg = "";
+                int sp = line.indexOf(' ');
+                if (sp >= 0) { cmd = line.substring(0, sp); arg = line.substring(sp + 1); }
+                cmd = cmd.toUpperCase();
+                if (cmd.equals("USER")) { reply(rawOut, "331 need pass"); }
+                else if (cmd.equals("PASS")) { reply(rawOut, "230 ok"); }
+                else if (cmd.equals("TYPE")) { reply(rawOut, "200 ok"); }
+                else if (cmd.equals("CWD")) { cwd = applyCwd(cwd, arg); reply(rawOut, "250 ok"); }
+                else if (cmd.equals("MKD")) { reply(rawOut, "257 \"" + arg + "\" created"); }
+                else if (cmd.equals("DELE")) { files.remove(join(cwd, arg)); reply(rawOut, "250 ok"); }
+                else if (cmd.equals("RNFR")) { rnfr = join(cwd, arg); reply(rawOut, "350 ok"); }
+                else if (cmd.equals("RNTO")) {
+                    byte[] data = files.remove(rnfr);
+                    if (data != null) files.put(join(cwd, arg), data);
+                    reply(rawOut, "250 ok");
+                }
+                else if (cmd.equals("PASV")) {
+                    passive = new ServerSocket(0);
+                    int p = passive.getLocalPort();
+                    reply(rawOut, "227 Entering Passive Mode (127,0,0,1," + (p >> 8) + "," + (p & 0xff) + ")");
+                }
+                else if (cmd.equals("STOR")) {
+                    reply(rawOut, "150 ok");
+                    Socket d = passive.accept();
+                    byte[] data = readAll(d.getInputStream());
+                    d.close();
+                    passive.close();
+                    passive = null;
+                    synchronized (this) { files.put(join(cwd, arg), data); }
+                    reply(rawOut, "226 done");
+                }
+                else if (cmd.equals("QUIT")) { reply(rawOut, "221 bye"); break; }
+                else { reply(rawOut, "502 not implemented"); }
+            }
+        }
+
+        private static String applyCwd(String cwd, String arg) {
+            if (arg.startsWith("/")) {
+                String a = arg.substring(1);
+                return stripSlashes(a);
+            }
+            return cwd.length() == 0 ? arg : cwd + "/" + arg;
+        }
+
+        private static String stripSlashes(String s) {
+            while (s.startsWith("/")) s = s.substring(1);
+            while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+            return s;
+        }
+
+        private static String join(String a, String b) {
+            return a.length() == 0 ? b : a + "/" + b;
+        }
+
+        private static void reply(OutputStream out, String msg) throws IOException {
+            out.write((msg + "\r\n").getBytes("ISO-8859-1"));
+            out.flush();
+        }
+
+        private static byte[] readAll(InputStream in) throws IOException {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            return bos.toByteArray();
+        }
+    }
+
+    // ---------------------------------------------------------------- outils
+
+    private interface T { void go() throws Exception; }
+
+    private static void run(String name, T t) {
+        try {
+            t.go();
+            System.out.println("  OK   " + name);
+        } catch (Throwable e) {
+            failures++;
+            System.out.println("  FAIL " + name + " : " + e);
+        }
+    }
+
+    private static void assertTrue(boolean c, String msg) {
+        if (!c) throw new RuntimeException("assertion: " + msg);
+    }
+
+    private static File tmpDir(String prefix) throws IOException {
+        File d = File.createTempFile("reva-" + prefix, "");
+        if (!d.delete() || !d.mkdirs()) throw new IOException("cannot make temp dir");
+        d.deleteOnExit();
+        return d;
+    }
+
+    private static void writeFile(File f, String content) throws IOException {
+        f.getParentFile().mkdirs();
+        FileOutputStream fos = new FileOutputStream(f);
+        try {
+            fos.write(content.getBytes("UTF-8"));
+        } finally {
+            fos.close();
+        }
+    }
+}

@@ -26,9 +26,12 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
   séries Lights / Darks / Bias.
 - **Focus stacking** : bracketing MAP pas-à-pas via `com.sony.scalar.hardware.CameraEx`.
 
-### 1.3 Connectivité & flux moderne ⬜
-- **Serveur web embarqué** (HTTP léger) : parcours/téléchargement RAW `.ARW` + JPEG en Wi-Fi.
-- **Sync auto** : client FTP/SMB léger en arrière-plan vers NAS + sync horloge NTP.
+### 1.3 Connectivité & flux moderne 🟡
+- ✅ **Serveur web embarqué** (HTTP léger) : parcours/téléchargement RAW `.ARW` + JPEG en Wi-Fi.
+  Implémenté dans `pmca-app` (`com.reva6000mp.web`), cœur Java pur testé hors boîtier.
+- 🟡 **Sync auto** : client **FTP** léger + sync horloge **NTP** faits et testés
+  (`com.reva6000mp.sync`, opt-in via `REVA/sync.conf`). **SMB différé** (interface `Uploader`
+  prête). Réglage effectif de l'heure boîtier (root/Scalar) : à câbler.
 
 ---
 

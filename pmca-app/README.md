@@ -6,7 +6,11 @@ patron d'architecture : `recipe-lab-sony-pmca`. **Licence GPLv3** (voir `../LICE
 ## État (Phase 1)
 - ✅ **Serveur web embarqué (Phase 1.3)** — parcours/téléchargement RAW `.ARW` + JPEG
   en Wi-Fi depuis un navigateur. Cœur en Java pur, **testé hors boîtier**.
-- ⬜ Débridage (Phase 1.1), outils photo (Phase 1.2), sync FTP/SMB+NTP (Phase 1.3).
+- ✅ **Sync FTP + NTP (Phase 1.3)** — transfert des photos vers un NAS en FTP +
+  calcul du décalage d'horloge NTP. Cœur Java pur, **testé** (serveurs factices en-process).
+  **SMB** : différé (une pile SMB complète dépasse un premier module sûr ; `Uploader` est
+  l'interface d'extension prévue).
+- ⬜ Débridage (Phase 1.1), outils photo (Phase 1.2).
 
 ## Structure
 ```
@@ -23,9 +27,33 @@ pmca-app/
       MediaIndex.java          scan ARW/JPEG newest-first + JSON
       HtmlUi.java              page galerie navigateur (apport propre)
       ByteRange.java  Mime.java  NetUtil.java  Utf8.java  HttpException.java
+    sync/                    CŒUR — Java pur (Phase 1.3 sync) :
+      FtpClient.java           client FTP passif (login, MKD, STOR temp+rename)
+      Uploader.java            interface de destination (FTP ; SMB à venir)
+      UploadState.java         mémoire des fichiers déjà transférés (reprise)
+      NasSync.java             orchestration : scan carte -> transfert du nouveau
+      Sntp.java                client NTP (offset d'horloge ; ne règle pas l'heure)
+      SyncConfig.java          lecture de REVA/sync.conf (clé = valeur)
     app/
-      MainActivity.java      glue Android (démarre le serveur, affiche l'URL)
+      MainActivity.java      glue Android (serveur web + sync opt-in au démarrage)
+  tests/                     suite de tests du cœur (hors boîtier) : run-tests.sh
+  sync.conf.example          modèle à copier en REVA/sync.conf sur la carte
 ```
+
+## Synchronisation NAS + NTP (Phase 1.3)
+Opt-in par fichier `REVA/sync.conf` sur la carte (voir `sync.conf.example`). Si absent,
+seul le serveur web tourne. Avec `auto = true`, l'app, au démarrage :
+1. interroge le serveur NTP et affiche le décalage d'horloge (le **réglage** effectif de
+   l'heure du boîtier nécessite root/Scalar — câblage à venir, non destructif) ;
+2. transfère en FTP vers le NAS les photos nouvelles (état dans `REVA/sync.state`,
+   reprise propre ; écriture distante en fichier temporaire puis renommage).
+
+## Tests du cœur (sans SDK)
+```bash
+bash pmca-app/tests/run-tests.sh
+```
+Serveurs FTP et NTP factices en-process ; couvre FTP+orchestration, reprise/skip,
+NTP, parsing config. (Le serveur web se teste aussi à la main : voir plus bas.)
 
 ## Routes du serveur
 | Méthode | Chemin | Effet |

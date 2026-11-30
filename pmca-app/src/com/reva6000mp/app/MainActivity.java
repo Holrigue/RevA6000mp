@@ -21,6 +21,11 @@ import android.util.Log;
 import android.view.Gravity;
 import android.widget.TextView;
 
+import com.reva6000mp.sync.FtpClient;
+import com.reva6000mp.sync.NasSync;
+import com.reva6000mp.sync.Sntp;
+import com.reva6000mp.sync.SyncConfig;
+import com.reva6000mp.sync.UploadState;
 import com.reva6000mp.web.NetUtil;
 import com.reva6000mp.web.StorageRoot;
 import com.reva6000mp.web.WebServer;
@@ -55,9 +60,64 @@ public class MainActivity extends Activity {
             });
             int port = server.start(PORT);
             show(buildUrls(port, dir));
+            maybeStartSync(root, dir);
         } catch (Throwable t) {
             Log.e(TAG, "cannot start web server", t);
             show("Erreur au démarrage du serveur :\n" + t);
+        }
+    }
+
+    /** Sync opt-in : ne fait rien sans REVA/sync.conf. 'auto=true' lance le transfert au démarrage. */
+    private void maybeStartSync(final StorageRoot root, File dir) {
+        File conf = new File(dir, "REVA/sync.conf");
+        if (!conf.isFile()) return;
+        final SyncConfig cfg;
+        try {
+            cfg = SyncConfig.fromFile(conf);
+        } catch (Throwable t) {
+            Log.e(TAG, "sync.conf illisible", t);
+            return;
+        }
+        if (!cfg.auto) {
+            appendLine("\nSync configurée (auto=false) : transfert manuel non encore câblé.");
+            return;
+        }
+        final File stateFile = new File(dir, "REVA/sync.state");
+        Thread worker = new Thread(new Runnable() {
+            public void run() { runSync(root, cfg, stateFile); }
+        }, "reva-sync");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void runSync(StorageRoot root, SyncConfig cfg, File stateFile) {
+        if (cfg.hasNtp()) {
+            try {
+                Sntp.TimeResult tr = Sntp.request(cfg.ntpServer, 5000);
+                Log.i(TAG, "NTP " + cfg.ntpServer + " offset=" + tr.offsetMillis + "ms stratum=" + tr.stratum);
+                appendLine("\nNTP : décalage horloge " + tr.offsetMillis + " ms."
+                        + " (réglage de l'heure boîtier : voir docs — nécessite root/Scalar)");
+                // TODO: régler l'horloge du boîtier (root 'date' ou API Scalar). Non destructif tant que non câblé.
+            } catch (Throwable t) {
+                Log.e(TAG, "NTP échec", t);
+                appendLine("\nNTP indisponible (" + cfg.ntpServer + ").");
+            }
+        }
+        if (cfg.hasFtp()) {
+            appendLine("\nSync FTP vers " + cfg.ftpHost + "…");
+            NasSync sync = new NasSync(root, new UploadState(stateFile));
+            FtpClient client = new FtpClient(cfg.ftpHost, cfg.ftpPort, cfg.ftpUser, cfg.ftpPass,
+                    cfg.remoteDir, 10000, 30000);
+            try {
+                NasSync.Result r = sync.run(client, new NasSync.Listener() {
+                    public void onFile(String rel, int i, int total) { appendLine("  " + i + "/" + total + " " + rel); }
+                    public void onError(String rel, Throwable t) { Log.e(TAG, "upload " + rel, t); }
+                });
+                appendLine("\nSync terminée : " + r);
+            } catch (Throwable t) {
+                Log.e(TAG, "sync FTP échec", t);
+                appendLine("\nSync FTP échouée : " + t);
+            }
         }
     }
 
@@ -86,7 +146,26 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    private final StringBuilder screen = new StringBuilder();
+
     private void show(final String msg) {
+        synchronized (screen) {
+            screen.setLength(0);
+            screen.append(msg);
+        }
+        render();
+    }
+
+    private void appendLine(String line) {
+        synchronized (screen) {
+            screen.append(line);
+        }
+        render();
+    }
+
+    private void render() {
+        final String msg;
+        synchronized (screen) { msg = screen.toString(); }
         runOnUiThread(new Runnable() {
             public void run() { if (text != null) text.setText(msg); }
         });
