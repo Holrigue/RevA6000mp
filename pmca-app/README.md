@@ -54,11 +54,16 @@ pmca-app/
       Level.java               horizon virtuel (roll/pitch depuis accéléromètre)
       FramingGuides.java  Desqueeze.java   guides cinéma 2.39/1.85/9:16 + anamorphique
       FocusPeaking.java        détection de contours nets (gradient luma)
+      RgbFrame.java  RgbHistogram.java  Parade.java   monitoring couleur (RGB + parade)
     audio/                   CŒUR — Java pur (Phase 3.3, moitié calculable) :
       VuMeter.java             niveaux crête/RMS en dBFS depuis du PCM 16 bits
-    app/
-      MainActivity.java      glue Android (serveur web + sync opt-in au démarrage)
-      CameraExCapture.java   glue Scalar CameraEx (déclenchement réel) — à valider
+    app/                     GLUE Android (android.* — NON compilée/testée ici, à valider) :
+      MainActivity.java        serveur web + sync opt-in au démarrage
+      CameraExCapture.java     Scalar CameraEx : déclenchement photo/BULB/focus
+      MonitorOverlayView.java  dessine les overlays (histo/zebra/waveform/horizon/guides/peaking)
+      LiveViewSource.java      abstraction du plan Y du live-view (hook incertain)
+      AudioVuSource.java       capture micro (AudioRecord) -> VuMeter
+      IspInjector.java         injecte la table gamma via gammamod (root requis)
   tests/                     suite de tests du cœur (hors boîtier) : run-tests.sh
   sync.conf.example          modèle à copier en REVA/sync.conf sur la carte
 ```
