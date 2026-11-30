@@ -17,6 +17,7 @@ javac -encoding UTF-8 -d "$OUT" \
   src/com/reva6000mp/photo/*.java \
   src/com/reva6000mp/isp/*.java \
   src/com/reva6000mp/monitor/*.java \
+  src/com/reva6000mp/audio/*.java \
   tests/com/reva6000mp/test/*.java
 
 echo "==> exécution"

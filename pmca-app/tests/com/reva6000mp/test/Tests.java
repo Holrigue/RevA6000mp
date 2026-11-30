@@ -41,6 +41,7 @@ import com.reva6000mp.photo.Sequencer;
 import com.reva6000mp.sync.Sntp;
 import com.reva6000mp.sync.SyncConfig;
 import com.reva6000mp.sync.UploadState;
+import com.reva6000mp.web.ArwPreview;
 import com.reva6000mp.web.MediaIndex;
 import com.reva6000mp.web.StorageRoot;
 
@@ -68,6 +69,8 @@ public final class Tests {
         run("FramingGuides ratios", new T() { public void go() throws Exception { testFraming(); } });
         run("Desqueeze anamorphique", new T() { public void go() throws Exception { testDesqueeze(); } });
         run("FocusPeaking contours", new T() { public void go() throws Exception { testPeaking(); } });
+        run("ArwPreview (TIFF fabriqué)", new T() { public void go() throws Exception { testArwPreview(); } });
+        run("VuMeter audio", new T() { public void go() throws Exception { testVuMeter(); } });
         if (failures > 0) {
             System.out.println("\n" + failures + " test(s) en échec.");
             System.exit(1);
@@ -468,6 +471,88 @@ public final class Tests {
         // frame plate : aucun contour
         FocusPeaking fp2 = new FocusPeaking(50);
         assertTrue(fp2.count(flat(8, 4, 128)) == 0, "aucun contour sur frame plate");
+    }
+
+    // --------------------------------------------------------------- audio
+
+    private static void testVuMeter() throws Exception {
+        // Silence -> plancher.
+        com.reva6000mp.audio.VuMeter.Levels sil = com.reva6000mp.audio.VuMeter.analyze(new short[1024], 1024);
+        assertTrue(sil.peakDb == com.reva6000mp.audio.VuMeter.FLOOR_DB, "silence -> plancher");
+        // Pleine échelle (carré ±32767) -> ~0 dBFS crête et RMS.
+        short[] full = new short[1000];
+        for (int i = 0; i < full.length; i++) full[i] = (short) (i % 2 == 0 ? 32767 : -32767);
+        com.reva6000mp.audio.VuMeter.Levels lv = com.reva6000mp.audio.VuMeter.analyze(full, full.length);
+        assertTrue(lv.peakDb > -0.1 && lv.peakDb <= 0.0, "crête ~0 dBFS (eu " + lv.peakDb + ")");
+        assertTrue(lv.rmsDb > -0.2 && lv.rmsDb <= 0.0, "RMS ~0 dBFS pour un carré (eu " + lv.rmsDb + ")");
+        // -6 dBFS environ à mi-amplitude.
+        short[] half = new short[1000];
+        for (int i = 0; i < half.length; i++) half[i] = (short) (i % 2 == 0 ? 16384 : -16384);
+        double p = com.reva6000mp.audio.VuMeter.analyze(half, half.length).peakDb;
+        assertTrue(Math.abs(p - (-6.02)) < 0.1, "mi-amplitude ~ -6 dBFS (eu " + p + ")");
+        // Extraction de canal entrelacé.
+        short[] inter = new short[] {10, 20, 30, 40};
+        short[] left = com.reva6000mp.audio.VuMeter.extractChannel(inter, 0, 2);
+        short[] right = com.reva6000mp.audio.VuMeter.extractChannel(inter, 1, 2);
+        assertTrue(left[0] == 10 && left[1] == 30, "canal gauche");
+        assertTrue(right[0] == 20 && right[1] == 40, "canal droit");
+    }
+
+    // ------------------------------------------------------------ ArwPreview
+
+    private static void testArwPreview() throws Exception {
+        // TIFF little-endian minimal : header + 1 IFD (JPEG_OFFSET/LENGTH) + JPEG embarqué 32x16.
+        byte[] jpeg = new byte[] {
+            (byte) 0xFF, (byte) 0xD8,                          // SOI
+            (byte) 0xFF, (byte) 0xC0, 0x00, 0x0B, 0x08,        // SOF0, len 11, precision 8
+            0x00, 0x10,                                        // height = 16
+            0x00, 0x20,                                        // width = 32
+            0x01, 0x01, 0x11, 0x00,                            // 1 composante
+            (byte) 0xFF, (byte) 0xD9                           // EOI
+        };
+        int jpegOffset = 40, jpegLen = jpeg.length;            // 17
+        byte[] tiff = new byte[jpegOffset + jpegLen];
+        // header
+        tiff[0] = 'I'; tiff[1] = 'I';
+        le16(tiff, 2, 42);
+        le32(tiff, 4, 8);                                      // IFD à l'offset 8
+        // IFD : 2 entrées
+        le16(tiff, 8, 2);
+        ifdEntry(tiff, 10, 0x0201, 4, 1, jpegOffset);         // JPEGInterchangeFormat
+        ifdEntry(tiff, 22, 0x0202, 4, 1, jpegLen);            // JPEGInterchangeFormatLength
+        le32(tiff, 34, 0);                                     // next IFD = 0
+        System.arraycopy(jpeg, 0, tiff, jpegOffset, jpegLen);
+
+        File dir = tmpDir("arw");
+        File f = new File(dir, "DSC09999.ARW");
+        FileOutputStream fos = new FileOutputStream(f);
+        try { fos.write(tiff); } finally { fos.close(); }
+
+        ArwPreview.Previews pv = ArwPreview.locate(f);
+        assertTrue(pv.large != null, "aperçu trouvé");
+        assertTrue(pv.large.width == 32 && pv.large.height == 16,
+                "dimensions 32x16 (eu " + pv.large.width + "x" + pv.large.height + ")");
+        assertTrue(pv.large.offset == jpegOffset && pv.large.length == jpegLen, "offset/longueur du JPEG embarqué");
+
+        // Un fichier non-TIFF -> aperçus vides, pas d'exception.
+        File bad = new File(dir, "bad.ARW");
+        FileOutputStream b2 = new FileOutputStream(bad);
+        try { b2.write(new byte[] {1, 2, 3, 4}); } finally { b2.close(); }
+        ArwPreview.Previews empty = ArwPreview.locate(bad);
+        assertTrue(empty.large == null && empty.small == null, "non-TIFF = vide");
+    }
+
+    private static void le16(byte[] b, int o, int v) {
+        b[o] = (byte) (v & 0xff); b[o + 1] = (byte) ((v >> 8) & 0xff);
+    }
+
+    private static void le32(byte[] b, int o, long v) {
+        b[o] = (byte) (v & 0xff); b[o + 1] = (byte) ((v >> 8) & 0xff);
+        b[o + 2] = (byte) ((v >> 16) & 0xff); b[o + 3] = (byte) ((v >> 24) & 0xff);
+    }
+
+    private static void ifdEntry(byte[] b, int o, int tag, int type, int count, int value) {
+        le16(b, o, tag); le16(b, o + 2, type); le32(b, o + 4, count); le32(b, o + 8, value);
     }
 
     // --------------------------------------------------- serveur FTP factice

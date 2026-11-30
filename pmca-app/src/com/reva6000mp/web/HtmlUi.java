@@ -53,14 +53,19 @@ public final class HtmlUi {
                     sb.append("<a href=\"/files/").append(enc).append("\"><img loading=\"lazy\" src=\"/files/")
                       .append(enc).append("\" alt=\"").append(esc(leaf)).append("\"></a>");
                 } else {
-                    sb.append("<div class=\"raw\">RAW</div>");
+                    // ARW : vignette = JPEG embarqué via /thumb ; repli « RAW » si absent.
+                    String q = urlEncode(e.path);
+                    sb.append("<a href=\"/files/").append(enc).append("\"><img loading=\"lazy\" src=\"/thumb?path=")
+                      .append(q).append("&amp;size=large\" alt=\"").append(esc(leaf))
+                      .append("\" onerror=\"raw(this)\"></a>");
                 }
                 sb.append("<div class=\"meta\"><a href=\"/files/").append(enc).append("\" download>").append(esc(leaf)).append("</a>");
                 sb.append("<span class=\"sz\">").append(humanSize(e.size)).append("</span></div></div>");
             }
             sb.append("</div>");
         }
-        sb.append("<script>function filt(){var q=document.getElementById('q').value.toLowerCase();");
+        sb.append("<script>function raw(e){e.outerHTML='<div class=\\'raw\\'>RAW</div>';}");
+        sb.append("function filt(){var q=document.getElementById('q').value.toLowerCase();");
         sb.append("var c=document.querySelectorAll('.card');for(var i=0;i<c.length;i++){");
         sb.append("c[i].style.display=c[i].getAttribute('data-n').indexOf(q)<0?'none':'';}}</script>");
         sb.append("</body></html>");

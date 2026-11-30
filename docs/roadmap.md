@@ -30,8 +30,9 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
   UI de réglage sur boîtier : à câbler.
 
 ### 1.3 Connectivité & flux moderne 🟡
-- ✅ **Serveur web embarqué** (HTTP léger) : parcours/téléchargement RAW `.ARW` + JPEG en Wi-Fi.
-  Implémenté dans `pmca-app` (`com.reva6000mp.web`), cœur Java pur testé hors boîtier.
+- ✅ **Serveur web embarqué** (HTTP léger) : parcours/téléchargement RAW `.ARW` + JPEG en Wi-Fi,
+  **vignettes RAW** (JPEG embarqué extrait par `ArwPreview`, route `/thumb`). `com.reva6000mp.web`,
+  cœur Java pur testé hors boîtier.
 - 🟡 **Sync auto** : client **FTP** léger + sync horloge **NTP** faits et testés
   (`com.reva6000mp.sync`, opt-in via `REVA/sync.conf`). **SMB différé** (interface `Uploader`
   prête). Réglage effectif de l'heure boîtier (root/Scalar) : à câbler.
@@ -76,7 +77,8 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
 
 ### 3.3 Ergonomie & thermique ⬜
 - Relèvement sécurisé des seuils d'alerte thermique.
-- Gain audio manuel (AGC off) + vumètre précis.
+- Gain audio manuel (AGC off) + vumètre précis. 🟡 **VU-mètre** fait et testé
+  (`com.reva6000mp.audio.VuMeter`, crête/RMS dBFS) ; capture audio + AGC off = glue/registre à valider.
 - Enregistrement simultané SD + sortie HDMI propre (OSD off sur HDMI, on sur LCD).
 
 ---

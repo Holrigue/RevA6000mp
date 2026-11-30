@@ -26,11 +26,12 @@ pmca-app/
   res/values/strings.xml
   src/com/reva6000mp/
     web/                     CŒUR — Java pur, aucune dépendance android.* :
-      WebServer.java           boucle d'acceptation, routage, Range, streaming
+      WebServer.java           boucle d'acceptation, routage, Range, streaming, /thumb
       HttpRequest.java         parse de la tête HTTP + query + %XX
       StorageRoot.java         barrière anti-traversée de répertoire
       MediaIndex.java          scan ARW/JPEG newest-first + JSON
-      HtmlUi.java              page galerie navigateur (apport propre)
+      HtmlUi.java              page galerie navigateur (vignettes RAW via /thumb)
+      ArwPreview.java          extrait le JPEG embarqué d'un .ARW (walker TIFF)
       ByteRange.java  Mime.java  NetUtil.java  Utf8.java  HttpException.java
     sync/                    CŒUR — Java pur (Phase 1.3 sync) :
       FtpClient.java           client FTP passif (login, MKD, STOR temp+rename)
@@ -53,6 +54,8 @@ pmca-app/
       Level.java               horizon virtuel (roll/pitch depuis accéléromètre)
       FramingGuides.java  Desqueeze.java   guides cinéma 2.39/1.85/9:16 + anamorphique
       FocusPeaking.java        détection de contours nets (gradient luma)
+    audio/                   CŒUR — Java pur (Phase 3.3, moitié calculable) :
+      VuMeter.java             niveaux crête/RMS en dBFS depuis du PCM 16 bits
     app/
       MainActivity.java      glue Android (serveur web + sync opt-in au démarrage)
       CameraExCapture.java   glue Scalar CameraEx (déclenchement réel) — à valider

@@ -186,10 +186,36 @@ public final class WebServer {
             byte[] b = Utf8.bytes(MediaIndex.toJson(MediaIndex.scan(root)));
             return send(out, 200, "application/json; charset=utf-8", b, head);
         }
+        if (p.equals("/thumb")) {
+            return thumb(req, out, head);
+        }
         if (p.startsWith("/files/")) {
             return file(req, p.substring("/files/".length()), out, head);
         }
         throw new HttpException(404, "not found");
+    }
+
+    /** Vignette : pour un JPEG, le fichier ; pour un ARW, son JPEG embarqué (large|small). */
+    private int thumb(HttpRequest req, OutputStream out, boolean head) throws IOException, HttpException {
+        String rel = req.queryParam("path");
+        if (rel == null || rel.length() == 0) throw new HttpException(400, "missing path");
+        File f = root.resolve(rel);
+        if (!f.isFile()) throw new HttpException(404, "not found");
+        String leaf = rel.substring(rel.lastIndexOf('/') + 1);
+        if (MediaIndex.isJpeg(leaf)) {
+            long total = f.length();
+            writeHead(out, 200, "image/jpeg", total, "Accept-Ranges", "bytes");
+            if (!head) copy(f, 0, total, out);
+            return 200;
+        }
+        if (!MediaIndex.isArw(leaf)) throw new HttpException(404, "no preview");
+        boolean small = "small".equals(req.queryParam("size"));
+        ArwPreview.Previews pv = ArwPreview.locate(f);
+        ArwPreview.Jpeg j = pv.pick(small);
+        if (j == null) throw new HttpException(404, "no embedded preview");
+        writeHead(out, 200, "image/jpeg", j.length, "X-Orientation", String.valueOf(pv.orientation));
+        if (!head) copy(f, j.offset, j.length, out);
+        return 200;
     }
 
     private int send(OutputStream out, int status, String type, byte[] body, boolean head) throws IOException {
