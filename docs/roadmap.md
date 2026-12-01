@@ -50,7 +50,11 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
 - ℹ️ `com.reva6000mp.isp.GammaTable` conservé comme **utilitaire** de génération de courbe
   (portage octet-identique de `make_hwgamma.py`), pas comme la solution PP.
 - ✅ **Notes RE** : [`reverse-engineering-notes/isp/isp-register-map.md`](../reverse-engineering-notes/isp/isp-register-map.md).
-- ⬜ **LUT Rec.709 (Gamma Display Assist)** overlay d'affichage — reste un apport possible côté RevA6000mp.
+- ✅/🟡 **Aide à la visée log (Gamma Display Assist)** — apport propre de RevA6000mp :
+  `LogDisplayAssist` inverse exactement les courbes S-Log2/S-Log3 écrites par recipe-lab et
+  affiche une vue Rec.709 (roll-off des hautes lumières) sur l'overlay uniquement ;
+  l'enregistrement reste en log. Cœur **testé** ; branché dans `MonitorOverlayView` (à valider
+  dans `a6000-qemu` : plage du plan Y live-view, disponibilité d'une image couleur).
 
 ### 2.2 Outils d'exposition & cadrage (overlay graphique) 🟡
 - ✅ **Monitoring** : `com.reva6000mp.monitor` — `Histogram`, `Zebra` (seuil 100+ / bande peau),

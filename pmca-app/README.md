@@ -55,6 +55,7 @@ pmca-app/
       Level.java               horizon virtuel (roll/pitch depuis accéléromètre)
       FramingGuides.java  Desqueeze.java   guides cinéma 2.39/1.85/9:16 + anamorphique
       FocusPeaking.java        détection de contours nets (gradient luma)
+      LogDisplayAssist.java    aide à la visée : vue Rec.709 d'une image S-Log2/S-Log3 (recipe-lab)
       RgbFrame.java  RgbHistogram.java  Parade.java   monitoring couleur (RGB + parade)
     audio/                   CŒUR — Java pur (Phase 3.3, moitié calculable) :
       VuMeter.java             niveaux crête/RMS en dBFS depuis du PCM 16 bits

@@ -79,6 +79,7 @@ public final class Tests {
         run("Web : seules les photos sont servies", new T() { public void go() throws Exception { testWebServable(); } });
         run("AccessControl PIN + verrouillage", new T() { public void go() throws Exception { testAccessControl(); } });
         run("Web : PIN exigé de bout en bout", new T() { public void go() throws Exception { testWebAuth(); } });
+        run("LogDisplayAssist S-Log2/S-Log3 -> Rec.709", new T() { public void go() throws Exception { testLogAssist(); } });
         run("Sntp rejette KoD / originate faux", new T() { public void go() throws Exception { testSntpRejects(); } });
         run("Sequencer sans dérive (horloge réelle)", new T() { public void go() throws Exception { testSequencerNoDrift(); } });
         if (failures > 0) {
@@ -252,6 +253,74 @@ public final class Tests {
 
         SyncConfig def = SyncConfig.fromString("");
         assertTrue(!def.auto && !def.hasFtp() && def.ftpPort == 21, "valeurs par défaut");
+    }
+
+    // ------------------------------------------------------ aide à la visée log
+
+    private static void testLogAssist() throws Exception {
+        com.reva6000mp.monitor.LogDisplayAssist.Curve[] curves = com.reva6000mp.monitor.LogDisplayAssist.Curve.values();
+        double[] refl = { 0.02, 0.18, 0.9, 2.0, 5.0 };
+        for (int c = 0; c < curves.length; c++) {
+            for (int i = 0; i < refl.length; i++) {
+                double code = com.reva6000mp.monitor.LogDisplayAssist.toCode10(curves[c], refl[i]);
+                double back = com.reva6000mp.monitor.LogDisplayAssist.toReflectance(curves[c], code);
+                assertTrue(Math.abs(back - refl[i]) / refl[i] < 1e-9,
+                        curves[c] + " aller-retour r=" + refl[i] + " (eu " + back + ")");
+            }
+        }
+        // Points de référence Sony : gris 18 % S-Log3 = code 420 ; S-Log2 gris ≈ 347 (legal).
+        double g3 = com.reva6000mp.monitor.LogDisplayAssist.toCode10(com.reva6000mp.monitor.LogDisplayAssist.Curve.SLOG3, 0.18);
+        assertTrue(Math.abs(g3 - 420.0) < 1e-9, "S-Log3 gris = 420 (eu " + g3 + ")");
+        double g2 = com.reva6000mp.monitor.LogDisplayAssist.toCode10(com.reva6000mp.monitor.LogDisplayAssist.Curve.SLOG2, 0.18);
+        assertTrue(Math.abs(g2 - 347.0) < 3.0, "S-Log2 gris ~347 (eu " + g2 + ")");
+
+        int expectedGrey = (int) Math.round((1.099 * Math.pow(0.18, 0.45) - 0.099) * 255.0); // ~104
+        for (int c = 0; c < curves.length; c++) {
+            com.reva6000mp.monitor.LogDisplayAssist a = new com.reva6000mp.monitor.LogDisplayAssist(
+                    curves[c], com.reva6000mp.monitor.LogDisplayAssist.InputRange.FULL, 0.0, false);
+            int[] lut = a.lut();
+            for (int v = 1; v < 256; v++) assertTrue(lut[v] >= lut[v - 1], curves[c] + " LUT monotone");
+            double code = com.reva6000mp.monitor.LogDisplayAssist.toCode10(curves[c], 0.18);
+            int v = (int) Math.round(code * 255.0 / 1023.0);
+            assertTrue(Math.abs(a.map(v) - expectedGrey) <= 3,
+                    curves[c] + " gris -> ~" + expectedGrey + " (eu " + a.map(v) + ")");
+            assertTrue(lut[0] <= 5, curves[c] + " noir reste noir (eu " + lut[0] + ")");
+        }
+        com.reva6000mp.monitor.LogDisplayAssist soft = com.reva6000mp.monitor.LogDisplayAssist.of(
+                com.reva6000mp.monitor.LogDisplayAssist.Curve.SLOG2);
+        assertTrue(soft.map(255) >= 254, "max enregistrable -> blanc (eu " + soft.map(255) + ")");
+        // Roll-off : hautes lumières +2.5 / +3.5 / +5.5 stops au-dessus du gris restent DISTINCTES
+        // (pas de plateau écrêté), alors qu'une Rec.709 brute les écrêterait toutes à 255.
+        com.reva6000mp.monitor.LogDisplayAssist hard = new com.reva6000mp.monitor.LogDisplayAssist(
+                com.reva6000mp.monitor.LogDisplayAssist.Curve.SLOG2, com.reva6000mp.monitor.LogDisplayAssist.InputRange.FULL, 0.0, false);
+        double[] hi = { 1.0, 2.0, 8.0 };
+        int prev = -1;
+        for (int i = 0; i < hi.length; i++) {
+            int vv = (int) Math.round(com.reva6000mp.monitor.LogDisplayAssist.toCode10(
+                    com.reva6000mp.monitor.LogDisplayAssist.Curve.SLOG2, hi[i]) * 255.0 / 1023.0);
+            int m = soft.map(vv);
+            assertTrue(m > prev && m < 255, "roll-off r=" + hi[i] + " -> " + m + " (doit croître, < 255)");
+            prev = m;
+            if (hi[i] > 1.0) assertTrue(hard.map(vv) == 255, "sans roll-off r=" + hi[i] + " écrêté");
+        }
+        // Les tons moyens ne bougent pas avec le roll-off.
+        int vg = (int) Math.round(g2 * 255.0 / 1023.0);
+        assertTrue(soft.map(vg) == hard.map(vg), "gris identique avec/sans roll-off");
+
+        com.reva6000mp.monitor.LogDisplayAssist bright = new com.reva6000mp.monitor.LogDisplayAssist(
+                com.reva6000mp.monitor.LogDisplayAssist.Curve.SLOG2, com.reva6000mp.monitor.LogDisplayAssist.InputRange.FULL, 1.0, false);
+        int vGrey = (int) Math.round(g2 * 255.0 / 1023.0);
+        assertTrue(bright.map(vGrey) > soft.map(vGrey) + 10, "+1 stop éclaircit le gris");
+
+        com.reva6000mp.monitor.LogDisplayAssist video = new com.reva6000mp.monitor.LogDisplayAssist(
+                com.reva6000mp.monitor.LogDisplayAssist.Curve.SLOG3, com.reva6000mp.monitor.LogDisplayAssist.InputRange.VIDEO, 0.0, false);
+        assertTrue(video.map(0) == video.map(16), "plage vidéo : <16 = noir");
+
+        // Application couleur canal par canal.
+        RgbFrame f = new RgbFrame(1, 1, new int[] { (vGrey << 16) | (vGrey << 8) | vGrey });
+        RgbFrame o = soft.apply(f);
+        int p = o.pixels[0];
+        assertTrue(((p >> 16) & 0xff) == soft.map(vGrey) && (p & 0xff) == soft.map(vGrey), "RGB par canal");
     }
 
     // ------------------------------------------------------------ outils photo

@@ -23,7 +23,9 @@ import com.reva6000mp.monitor.FocusPeaking;
 import com.reva6000mp.monitor.FramingGuides;
 import com.reva6000mp.monitor.Histogram;
 import com.reva6000mp.monitor.Level;
+import com.reva6000mp.monitor.LogDisplayAssist;
 import com.reva6000mp.monitor.LumaFrame;
+import com.reva6000mp.monitor.RgbFrame;
 import com.reva6000mp.monitor.Waveform;
 import com.reva6000mp.monitor.Zebra;
 
@@ -42,11 +44,19 @@ public final class MonitorOverlayView extends View {
         public boolean falseColor = false;
         public boolean peaking = false;
         public int peakingThreshold = 60;
+        /**
+         * Aide à la visée log : null = désactivée ; SLOG2/SLOG3 = afficher une vue Rec.709
+         * de l'image log (profil appliqué par recipe-lab). L'enregistrement reste en log.
+         */
+        public LogDisplayAssist.Curve logAssist = null;
+        public double logAssistStops = 0.0;
     }
 
     private final Options opt = new Options();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private LumaFrame luma;
+    private RgbFrame rgb;                 // optionnel : aperçu couleur pour l'aide log
+    private LogDisplayAssist assist;      // LUT mise en cache (recalculée si l'option change)
     private double gx, gy = -1, gz; // gravité par défaut : à plat
 
     public MonitorOverlayView(Context c) {
@@ -61,6 +71,11 @@ public final class MonitorOverlayView extends View {
         this.luma = f;
     }
 
+    /** Image couleur du live-view si la source sait la fournir (sinon l'aide log est monochrome). */
+    public void setRgbFrame(RgbFrame f) {
+        this.rgb = f;
+    }
+
     public void setGravity(double x, double y, double z) {
         this.gx = x; this.gy = y; this.gz = z;
     }
@@ -70,6 +85,8 @@ public final class MonitorOverlayView extends View {
         int vw = getWidth(), vh = getHeight();
         if (vw <= 0 || vh <= 0) return;
 
+        // 0) Aide à la visée log : vue Rec.709 en fond (avant les autres overlays).
+        if (opt.logAssist != null && (rgb != null || luma != null)) drawLogAssist(canvas, vw, vh);
         // 1) Overlays pixel (zebra / false color / peaking) composés dans un bitmap.
         if (luma != null && (opt.zebraHigh || opt.zebraSkin || opt.falseColor || opt.peaking)) {
             drawPixelOverlay(canvas, vw, vh);
@@ -102,6 +119,34 @@ public final class MonitorOverlayView extends View {
         canvas.drawBitmap(bmp, src, dst, null);
         bmp.recycle();
     }
+
+    private void drawLogAssist(Canvas canvas, int vw, int vh) {
+        if (assist == null || assist.curve != opt.logAssist || cachedStops != opt.logAssistStops) {
+            assist = new LogDisplayAssist(opt.logAssist, LogDisplayAssist.InputRange.FULL, opt.logAssistStops, true);
+            cachedStops = opt.logAssistStops;
+        }
+        int w, h;
+        int[] argb;
+        if (rgb != null) {
+            RgbFrame o = assist.apply(rgb);
+            w = o.width; h = o.height;
+            argb = new int[w * h];
+            for (int i = 0; i < argb.length; i++) argb[i] = 0xFF000000 | o.pixels[i];
+        } else {
+            LumaFrame o = assist.apply(luma);
+            w = o.width; h = o.height;
+            argb = new int[w * h];
+            for (int i = 0; i < argb.length; i++) {
+                int v = o.luma[i] & 0xff;
+                argb[i] = 0xFF000000 | (v << 16) | (v << 8) | v;
+            }
+        }
+        Bitmap bmp = Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888);
+        canvas.drawBitmap(bmp, new android.graphics.Rect(0, 0, w, h), new android.graphics.Rect(0, 0, vw, vh), null);
+        bmp.recycle();
+    }
+
+    private double cachedStops = Double.NaN;
 
     private void stripe(int[] argb, Zebra z, int color) {
         int w = luma.width;

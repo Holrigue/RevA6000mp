@@ -14,6 +14,11 @@
  * A6000), la solution du projet est recipe-lab (voir docs/picture-profiles-phase2.md).
  * Cette classe reste un UTILITAIRE de génération de courbe, pas cette solution.
  *
+ * ÉCARTS CONNUS vs spec Sony (hérités tels quels de make_hwgamma.py, conservés pour rester
+ * octet-identique à la référence) : SLOG2 utilise 219.9 au lieu de 219.0 ; SLOG3 est
+ * ré-encodé en 64 + 876*y alors que la formule S-Log3 donne déjà un code 10 bits.
+ * recipe-lab (IspProfiles) et LogDisplayAssist suivent la spec (219.0 ; S-Log3 en code direct).
+ *
  * Java pur, aucune dépendance : testable hors boîtier et exécutable sur le Dalvik
  * du boîtier (pour générer la table sans PC).
  */

@@ -19,6 +19,7 @@ import javax.imageio.ImageIO;
 import com.reva6000mp.monitor.FalseColor;
 import com.reva6000mp.monitor.FocusPeaking;
 import com.reva6000mp.monitor.Histogram;
+import com.reva6000mp.monitor.LogDisplayAssist;
 import com.reva6000mp.monitor.LumaFrame;
 import com.reva6000mp.monitor.Parade;
 import com.reva6000mp.monitor.RgbFrame;
@@ -43,6 +44,12 @@ public final class MonitorDemo {
         write(dir, "03-zebra.png", zebraImage(scene, luma));
         write(dir, "04-peaking.png", peakingImage(scene, luma));
         write(dir, "05-scopes.png", scopesImage(scene, luma));
+
+        // Aide à la visée log : la scène encodée en S-Log2 (image plate vue au boîtier),
+        // puis la vue Rec.709 reconstruite par LogDisplayAssist.
+        RgbFrame slog = encodeSlog2(scene);
+        write(dir, "06-slog2.png", toImage(slog.pixels, W, H));
+        write(dir, "07-log-assist.png", toImage(LogDisplayAssist.of(LogDisplayAssist.Curve.SLOG2).apply(slog).pixels, W, H));
 
         write(dir, "00-montage.png", montage(sceneImg, dir));
         System.out.println("PNG écrits dans " + dir.getAbsolutePath());
@@ -75,6 +82,23 @@ public final class MonitorDemo {
             rect(px, x0, 190, x0 + 40, 250, 0xFFFFFF, 0x202020);
         }
         return new RgbFrame(W, H, px);
+    }
+
+    /** Scène (display-referred) -> réflectance (gamma 2.2) -> code S-Log2 (formule recipe-lab) -> 8 bits. */
+    static RgbFrame encodeSlog2(RgbFrame scene) {
+        int[] out = new int[scene.pixels.length];
+        int[] lut = new int[256];
+        for (int v = 0; v < 256; v++) {
+            double r = Math.pow(v / 255.0, 2.2);
+            double code = LogDisplayAssist.toCode10(LogDisplayAssist.Curve.SLOG2, r);
+            int o = (int) Math.round(code * 255.0 / 1023.0);
+            lut[v] = Math.max(0, Math.min(255, o));
+        }
+        for (int i = 0; i < out.length; i++) {
+            int p = scene.pixels[i];
+            out[i] = (lut[(p >> 16) & 0xff] << 16) | (lut[(p >> 8) & 0xff] << 8) | lut[p & 0xff];
+        }
+        return new RgbFrame(W, H, out);
     }
 
     // ------------------------------------------------------------- overlays
@@ -176,6 +200,8 @@ public final class MonitorDemo {
         BufferedImage zb = ImageIO.read(new File(dir, "03-zebra.png"));
         BufferedImage pk = ImageIO.read(new File(dir, "04-peaking.png"));
         BufferedImage sc = ImageIO.read(new File(dir, "05-scopes.png"));
+        BufferedImage sl = ImageIO.read(new File(dir, "06-slog2.png"));
+        BufferedImage la = ImageIO.read(new File(dir, "07-log-assist.png"));
         int pad = 8, cols = 2;
         int cellW = W, cellH = H + 18;
         int gridW = cellW * cols + pad * 3;
@@ -190,6 +216,13 @@ public final class MonitorDemo {
         panel(g, zb, "3. Zébras (rouge=clip, vert=peau 70%)", pad, pad * 2 + cellH, cellW);
         panel(g, pk, "4. Focus peaking", pad * 2 + cellW, pad * 2 + cellH, cellW);
         g.drawImage(sc, pad, gridH, null);
+        // colonne droite sous la grille : S-Log2 plat puis aide à la visée (réduits)
+        int rx = pad * 2 + cellW, sw = 300, sh = sw * H / W;
+        label(g, "6. S-Log2 (vue plate au boîtier)", rx, gridH);
+        g.drawImage(sl, rx, gridH + 16, sw, sh, null);
+        int y2 = gridH + 16 + sh + 6;
+        label(g, "7. Aide à la visée log -> Rec.709", rx, y2);
+        g.drawImage(la, rx, y2 + 16, sw, sh, null);
         g.dispose();
         return img;
     }
