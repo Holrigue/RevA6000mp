@@ -145,6 +145,10 @@ public class MainActivity extends Activity {
                 sb.append("http://").append(ips.get(i)).append(':').append(port).append("/\n");
             }
         }
+        if (server != null && server.accessControl().enabled()) {
+            // Seul quelqu'un qui voit cet écran peut ouvrir la galerie.
+            sb.append("\nPIN d'accès : ").append(server.accessControl().pin()).append('\n');
+        }
         sb.append("\nDossier servi : ").append(dir.getPath());
         sb.append("\n\n[MENU] pour quitter");
         return sb.toString();

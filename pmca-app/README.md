@@ -87,15 +87,20 @@ NTP, parsing config. (Le serveur web se teste aussi à la main : voir plus bas.)
 ## Routes du serveur
 | Méthode | Chemin | Effet |
 |---|---|---|
-| GET/HEAD | `/` | Page galerie HTML (JPEG en aperçu, RAW en lien de téléchargement). |
+| GET/POST | `/login` | Formulaire PIN (public) ; POST vérifie le PIN et pose le cookie de session. |
+| GET | `/logout` | Ferme la session. |
+| GET/HEAD | `/` | Galerie HTML (vignettes JPEG et RAW) ; sans session : formulaire PIN. |
 | GET/HEAD | `/api/files` | Toutes les photos en JSON, plus récentes d'abord. |
 | GET/HEAD | `/files/REL` | Le fichier (RAW/JPEG). En-tête `Range` géré (reprise/stream). |
 
 Sécurité : chemins validés par `StorageRoot` (rejet de `..`, chemins absolus,
 antislash, échappement hors carte → 400). **Seules les photos ARW/JPEG sont servies** :
 tout autre fichier, et tout ce qui est sous `PRIVATE/`, `AVF_INFO/`, `REVA/` (où vit
-`sync.conf` avec le mot de passe FTP) ou un dot-dir → **403**. Pas d'authentification :
-n'activer le serveur que sur un réseau de confiance (ou le point d'accès du boîtier).
+`sync.conf` avec le mot de passe FTP) ou un dot-dir → **403**. **Accès par PIN** : un PIN à 6 chiffres est tiré à chaque démarrage et affiché sur
+l'écran du boîtier ; sans session valide, toutes les routes (sauf `/login`) répondent 401.
+Cookie de session aléatoire 128 bits, HttpOnly, SameSite=Strict. Après 5 PIN faux,
+verrouillage 30 s doublé à chaque nouvel échec (plafond 15 min). Limite connue : quelqu'un
+sur le réseau peut provoquer ce verrouillage (gêne, pas accès) ; pas de HTTPS (réseau local).
 
 ## Tester le cœur hors boîtier (sans SDK)
 ```bash

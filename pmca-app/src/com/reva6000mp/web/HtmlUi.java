@@ -35,7 +35,8 @@ public final class HtmlUi {
         sb.append(".empty{padding:40px 16px;text-align:center;color:#889}");
         sb.append("</style></head><body>");
         sb.append("<header><h1>RevA6000mp — ").append(esc(cameraName)).append("</h1>");
-        sb.append("<small>").append(entries.size()).append(" fichier(s) · RAW + JPEG · plus récents d'abord</small></header>");
+        sb.append("<small>").append(entries.size()).append(" fichier(s) · RAW + JPEG · plus récents d'abord");
+        sb.append(" · <a href=\"/logout\" style=\"color:#8cf\">Déconnexion</a></small></header>");
         sb.append("<div class=\"bar\"><input id=\"q\" placeholder=\"Filtrer par nom…\" oninput=\"filt()\"></div>");
 
         if (entries.isEmpty()) {
@@ -69,6 +70,31 @@ public final class HtmlUi {
         sb.append("var c=document.querySelectorAll('.card');for(var i=0;i<c.length;i++){");
         sb.append("c[i].style.display=c[i].getAttribute('data-n').indexOf(q)<0?'none':'';}}</script>");
         sb.append("</body></html>");
+        return sb.toString();
+    }
+
+    /** Page de connexion : saisie du PIN affiché sur l'écran du boîtier (envoyé en POST). */
+    public static String loginPage(String cameraName, String error) {
+        StringBuilder sb = new StringBuilder(1500);
+        sb.append("<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">");
+        sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        sb.append("<title>RevA6000mp — connexion</title><style>");
+        sb.append("body{font:16px/1.4 system-ui,Arial,sans-serif;margin:0;background:#111;color:#eee;");
+        sb.append("display:flex;min-height:100vh;align-items:center;justify-content:center}");
+        sb.append("form{background:#1c1c1c;border:1px solid #333;border-radius:10px;padding:24px;width:min(320px,90vw)}");
+        sb.append("h1{font-size:18px;margin:0 0 4px}p{color:#9aa;margin:0 0 16px;font-size:14px}");
+        sb.append("input{box-sizing:border-box;width:100%;font-size:24px;letter-spacing:6px;text-align:center;");
+        sb.append("background:#222;border:1px solid #444;color:#eee;padding:10px;border-radius:8px}");
+        sb.append("button{margin-top:14px;width:100%;padding:10px;font-size:16px;border:0;border-radius:8px;");
+        sb.append("background:#e6781e;color:#111;font-weight:bold}.err{color:#ff7070;margin-top:10px}");
+        sb.append("</style></head><body><form method=\"post\" action=\"/login\">");
+        sb.append("<h1>RevA6000mp — ").append(esc(cameraName)).append("</h1>");
+        sb.append("<p>Saisis le PIN affiché sur l'écran du boîtier.</p>");
+        sb.append("<input name=\"pin\" type=\"password\" inputmode=\"numeric\" autocomplete=\"off\" ");
+        sb.append("maxlength=\"12\" autofocus required>");
+        sb.append("<button type=\"submit\">Ouvrir</button>");
+        if (error != null) sb.append("<div class=\"err\">").append(esc(error)).append("</div>");
+        sb.append("</form></body></html>");
         return sb.toString();
     }
 

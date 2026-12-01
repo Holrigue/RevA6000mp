@@ -77,6 +77,8 @@ public final class Tests {
         run("RgbHistogram + luma601", new T() { public void go() throws Exception { testRgbHistogram(); } });
         run("Parade RGB", new T() { public void go() throws Exception { testParade(); } });
         run("Web : seules les photos sont servies", new T() { public void go() throws Exception { testWebServable(); } });
+        run("AccessControl PIN + verrouillage", new T() { public void go() throws Exception { testAccessControl(); } });
+        run("Web : PIN exigé de bout en bout", new T() { public void go() throws Exception { testWebAuth(); } });
         run("Sntp rejette KoD / originate faux", new T() { public void go() throws Exception { testSntpRejects(); } });
         run("Sequencer sans dérive (horloge réelle)", new T() { public void go() throws Exception { testSequencerNoDrift(); } });
         if (failures > 0) {
@@ -531,29 +533,119 @@ public final class Tests {
         writeFile(new File(card, "DCIM/100MSDCF/DSC00001.JPG"), "jpeg");
         writeFile(new File(card, "REVA/sync.conf"), "ftp.pass = secret");
         writeFile(new File(card, "PRIVATE/x.JPG"), "prive");
-        com.reva6000mp.web.WebServer srv =
-                new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null);
+        com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
+                com.reva6000mp.web.AccessControl.withPin("246810", null));
         int port = srv.start(0);
         try {
-            assertTrue(httpStatus(port, "/files/DCIM/100MSDCF/DSC00001.JPG") == 200, "photo -> 200");
-            assertTrue(httpStatus(port, "/files/REVA/sync.conf") == 403, "sync.conf -> 403");
-            assertTrue(httpStatus(port, "/files/PRIVATE/x.JPG") == 403, "PRIVATE -> 403");
-            assertTrue(httpStatus(port, "/thumb?path=REVA%2Fsync.conf") == 403, "thumb sync.conf -> 403");
-            assertTrue(httpStatus(port, "/files/%2e%2e/etc/passwd") == 400, "traversée -> 400");
+            String cookie = loginCookie(port, "246810");
+            assertTrue(cookie != null, "connexion avec le bon PIN");
+            assertTrue(http(port, "GET", "/files/DCIM/100MSDCF/DSC00001.JPG", cookie, null).status == 200, "photo -> 200");
+            assertTrue(http(port, "GET", "/files/REVA/sync.conf", cookie, null).status == 403, "sync.conf -> 403");
+            assertTrue(http(port, "GET", "/files/PRIVATE/x.JPG", cookie, null).status == 403, "PRIVATE -> 403");
+            assertTrue(http(port, "GET", "/thumb?path=REVA%2Fsync.conf", cookie, null).status == 403, "thumb sync.conf -> 403");
+            assertTrue(http(port, "GET", "/files/%2e%2e/etc/passwd", cookie, null).status == 400, "traversée -> 400");
         } finally {
             srv.stop();
         }
     }
 
-    private static int httpStatus(int port, String path) throws Exception {
+    /** Réponse HTTP minimale pour les tests. */
+    static final class Resp {
+        int status;
+        String setCookie;
+        String location;
+        String body;
+    }
+
+    private static Resp http(int port, String method, String path, String cookie, String form) throws Exception {
         java.net.HttpURLConnection c = (java.net.HttpURLConnection)
                 java.net.URI.create("http://127.0.0.1:" + port + path).toURL().openConnection(java.net.Proxy.NO_PROXY);
         c.setConnectTimeout(3000);
         c.setReadTimeout(3000);
+        c.setInstanceFollowRedirects(false);
+        c.setRequestMethod(method);
+        if (cookie != null) c.setRequestProperty("Cookie", cookie);
+        if (form != null) {
+            byte[] b = form.getBytes("UTF-8");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            c.setFixedLengthStreamingMode(b.length);
+            c.getOutputStream().write(b);
+        }
         try {
-            return c.getResponseCode();
+            Resp r = new Resp();
+            r.status = c.getResponseCode();
+            r.setCookie = c.getHeaderField("Set-Cookie");
+            r.location = c.getHeaderField("Location");
+            java.io.InputStream in = r.status >= 400 ? c.getErrorStream() : c.getInputStream();
+            r.body = in == null ? "" : new String(MockFtp.readAll(in), "UTF-8");
+            return r;
         } finally {
             c.disconnect();
+        }
+    }
+
+    /** POST /login ; renvoie « reva_session=… » si succès, sinon null. */
+    private static String loginCookie(int port, String pin) throws Exception {
+        Resp r = http(port, "POST", "/login", null, "pin=" + pin);
+        if (r.status != 303 || r.setCookie == null) return null;
+        return r.setCookie.split(";")[0];
+    }
+
+    private static void testAccessControl() throws Exception {
+        final long[] now = { 0 };
+        com.reva6000mp.web.AccessControl.Clock clock = new com.reva6000mp.web.AccessControl.Clock() {
+            public long now() { return now[0]; }
+        };
+        com.reva6000mp.web.AccessControl ac = com.reva6000mp.web.AccessControl.withPin("1234", clock);
+        assertTrue(ac.login("1234").token != null, "bon PIN -> jeton");
+        assertTrue(ac.login(" 1234 ").token != null, "espaces tolérés");
+        for (int i = 0; i < 4; i++) {
+            com.reva6000mp.web.AccessControl.Login l = ac.login("0000");
+            assertTrue(l.token == null && !l.locked, "échec " + (i + 1) + " non verrouillé");
+        }
+        com.reva6000mp.web.AccessControl.Login fifth = ac.login("0000");
+        assertTrue(fifth.locked && fifth.retryAfterMs == 30000, "5e échec -> verrou 30 s (eu " + fifth.retryAfterMs + ")");
+        assertTrue(ac.login("1234").locked, "même le bon PIN est refusé pendant le verrou");
+        now[0] = 30001;
+        com.reva6000mp.web.AccessControl.Login sixth = ac.login("9999");
+        assertTrue(sixth.locked && sixth.retryAfterMs == 60000, "6e échec -> verrou doublé 60 s (eu " + sixth.retryAfterMs + ")");
+        now[0] = 100000;
+        assertTrue(ac.login("1234").token != null, "après le verrou, le bon PIN passe");
+        assertTrue(!ac.login("0000").locked, "succès -> compteur remis à zéro");
+
+        com.reva6000mp.web.AccessControl rnd = com.reva6000mp.web.AccessControl.withRandomPin();
+        assertTrue(rnd.pin().matches("\\d{6}"), "PIN aléatoire à 6 chiffres (" + rnd.pin() + ")");
+        boolean threw = false;
+        try { com.reva6000mp.web.AccessControl.withPin("12a4", null); } catch (IllegalArgumentException e) { threw = true; }
+        assertTrue(threw, "PIN non numérique refusé");
+    }
+
+    private static void testWebAuth() throws Exception {
+        File card = tmpDir("authcard");
+        writeFile(new File(card, "DCIM/100MSDCF/DSC00001.JPG"), "jpeg");
+        com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
+                com.reva6000mp.web.AccessControl.withPin("135790", null));
+        int port = srv.start(0);
+        try {
+            String photo = "/files/DCIM/100MSDCF/DSC00001.JPG";
+            assertTrue(http(port, "GET", photo, null, null).status == 401, "photo sans session -> 401");
+            assertTrue(http(port, "GET", "/api/files", null, null).status == 401, "API sans session -> 401");
+            Resp home = http(port, "GET", "/", null, null);
+            assertTrue(home.status == 200 && home.body.contains("action=\"/login\""), "/ sans session -> formulaire PIN");
+            assertTrue(!home.body.contains("DSC00001"), "le formulaire ne révèle aucun fichier");
+            assertTrue(http(port, "POST", "/login", null, "pin=000000").status == 401, "mauvais PIN -> 401");
+            assertTrue(http(port, "GET", photo, "reva_session=deadbeef", null).status == 401, "cookie forgé -> 401");
+            String cookie = loginCookie(port, "135790");
+            assertTrue(cookie != null && cookie.startsWith("reva_session="), "bon PIN -> cookie de session");
+            assertTrue(http(port, "GET", photo, cookie, null).status == 200, "photo avec session -> 200");
+            assertTrue(http(port, "GET", "/", cookie, null).body.contains("DSC00001"), "galerie avec session");
+            Resp out = http(port, "GET", "/logout", cookie, null);
+            assertTrue(out.status == 303, "déconnexion -> 303");
+            assertTrue(http(port, "GET", photo, cookie, null).status == 401, "session fermée -> 401");
+            assertTrue(http(port, "PUT", photo, cookie, null).status == 405, "autre méthode -> 405");
+        } finally {
+            srv.stop();
         }
     }
 

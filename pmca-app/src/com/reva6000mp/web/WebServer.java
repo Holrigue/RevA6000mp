@@ -51,16 +51,28 @@ public final class WebServer {
     private final StorageRoot root;
     private final String cameraName;
     private final Logger log;
+    private final AccessControl access;
     private final Semaphore slots = new Semaphore(MAX_CONNECTIONS);
     private final Set<Socket> open = new HashSet<Socket>();
     private ServerSocket serverSocket;
     private Thread acceptThread;
     private volatile boolean running;
 
+    /** Sécurisé par défaut : PIN aléatoire à 6 chiffres (voir {@link #accessControl()}). */
     public WebServer(StorageRoot root, String cameraName, Logger log) {
+        this(root, cameraName, log, AccessControl.withRandomPin());
+    }
+
+    public WebServer(StorageRoot root, String cameraName, Logger log, AccessControl access) {
         this.root = root;
         this.cameraName = cameraName == null ? "A6000" : cameraName;
         this.log = log == null ? SILENT : log;
+        this.access = access == null ? AccessControl.withRandomPin() : access;
+    }
+
+    /** Le contrôle d'accès (le PIN est à afficher sur l'écran du boîtier). */
+    public AccessControl accessControl() {
+        return access;
     }
 
     /** Écoute sur toutes les interfaces, port donné (0 = port libre). Retourne le port lié. */
@@ -145,7 +157,7 @@ public final class WebServer {
                 return;
             }
             if (req == null) return;
-            handleOrError(req, out);
+            handleOrError(req, in, out);
         } catch (SocketException e) {
             // client parti, ou stop() a fermé la socket
         } catch (IOException e) {
@@ -158,10 +170,10 @@ public final class WebServer {
         }
     }
 
-    int handleOrError(HttpRequest req, CountingOutputStream out) throws IOException {
+    int handleOrError(HttpRequest req, InputStream in, CountingOutputStream out) throws IOException {
         boolean head = "HEAD".equals(req.method);
         try {
-            return handle(req, out, head);
+            return handle(req, in, out, head);
         } catch (HttpException e) {
             if (out.count() > 0) throw new IOException("failed after response started: " + e.getMessage());
             writeError(out, e, head);
@@ -174,10 +186,30 @@ public final class WebServer {
         }
     }
 
-    private int handle(HttpRequest req, OutputStream out, boolean head) throws IOException, HttpException {
+    private int handle(HttpRequest req, InputStream in, OutputStream out, boolean head) throws IOException, HttpException {
+        String p = req.path;
+        // --- Routes publiques : connexion / déconnexion -----------------------------
+        if (p.equals("/login")) {
+            if ("POST".equals(req.method)) return login(req, in, out);
+            if (!head && !"GET".equals(req.method))
+                throw new HttpException(405, "method not allowed", "Allow", "GET, HEAD, POST");
+            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null)), head);
+        }
         if (!head && !"GET".equals(req.method))
             throw new HttpException(405, "method not allowed", "Allow", "GET, HEAD");
-        String p = req.path;
+        if (p.equals("/logout")) {
+            access.logout(req);
+            writeHead(out, 303, "text/plain; charset=utf-8", 0, "Location", "/login",
+                    "Set-Cookie", AccessControl.COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
+            return 303;
+        }
+        // --- Tout le reste exige une session --------------------------------------
+        if (!access.isAuthorized(req)) {
+            if (p.equals("/")) {        // navigateur : on montre le formulaire plutôt qu'une erreur
+                return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null)), head);
+            }
+            throw new HttpException(401, "authentification requise (PIN affiché sur le boîtier)");
+        }
         if (p.equals("/")) {
             List<MediaIndex.Entry> entries = MediaIndex.scan(root);
             return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.page(cameraName, entries)), head);
@@ -215,6 +247,34 @@ public final class WebServer {
         writeHead(out, 200, "image/jpeg", j.length, "X-Orientation", String.valueOf(pv.orientation));
         if (!head) copy(f, j.offset, j.length, out);
         return 200;
+    }
+
+    /** Longueur maximale du corps d'un POST /login (formulaire « pin=123456 »). */
+    private static final int MAX_LOGIN_BODY = 256;
+
+    /** POST /login : vérifie le PIN, pose le cookie de session et redirige vers la galerie. */
+    private int login(HttpRequest req, InputStream in, OutputStream out) throws IOException, HttpException {
+        byte[] body = req.body(in, MAX_LOGIN_BODY);
+        String pin = HttpRequest.formParam(Utf8.string(body), "pin");
+        AccessControl.Login r = access.login(pin);
+        if (r.token != null) {
+            writeHead(out, 303, "text/plain; charset=utf-8", 0, "Location", "/",
+                    "Set-Cookie", AccessControl.COOKIE + "=" + r.token + "; Path=/; HttpOnly; SameSite=Strict");
+            return 303;
+        }
+        String msg = r.locked
+                ? "Trop d'essais. Réessaie dans " + ((r.retryAfterMs + 999) / 1000) + " s."
+                : "PIN incorrect.";
+        int status = r.locked ? 429 : 401;
+        byte[] page = Utf8.bytes(HtmlUi.loginPage(cameraName, msg));
+        if (r.locked) {
+            writeHead(out, status, "text/html; charset=utf-8", page.length,
+                    "Retry-After", Long.toString((r.retryAfterMs + 999) / 1000));
+        } else {
+            writeHead(out, status, "text/html; charset=utf-8", page.length);
+        }
+        out.write(page);
+        return status;
     }
 
     private int send(OutputStream out, int status, String type, byte[] body, boolean head) throws IOException {
@@ -304,11 +364,16 @@ public final class WebServer {
         switch (status) {
             case 200: return "OK";
             case 206: return "Partial Content";
+            case 303: return "See Other";
             case 400: return "Bad Request";
+            case 401: return "Unauthorized";
             case 403: return "Forbidden";
             case 404: return "Not Found";
             case 405: return "Method Not Allowed";
+            case 411: return "Length Required";
+            case 413: return "Payload Too Large";
             case 416: return "Range Not Satisfiable";
+            case 429: return "Too Many Requests";
             case 500: return "Internal Server Error";
             default: return "Status";
         }
@@ -358,6 +423,7 @@ public final class WebServer {
             public void error(String m, Throwable t) { System.out.println("[web!] " + m + ": " + t); }
         });
         int bound = srv.start(port);
+        System.out.println("PIN d'accès : " + srv.accessControl().pin());
         System.out.println("RevA6000mp web test sur http://localhost:" + bound + "/  (Ctrl-C pour quitter)");
         Thread.sleep(Long.MAX_VALUE);
     }

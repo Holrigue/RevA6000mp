@@ -41,8 +41,36 @@ public final class HttpRequest {
         return headers.get(name.toLowerCase(Locale.US));
     }
 
+    /**
+     * Corps de la requête, lu juste après la tête : exactement Content-Length octets.
+     * Absent = 411, au-delà de {@code max} = 413 (rien n'est lu), flux tronqué = 400.
+     */
+    public byte[] body(InputStream in, int max) throws IOException, HttpException {
+        String cl = header("Content-Length");
+        if (cl == null) throw new HttpException(411, "length required");
+        if (!cl.matches("\\d{1,9}")) throw new HttpException(400, "malformed Content-Length");
+        int n = Integer.parseInt(cl);
+        if (n > max) throw new HttpException(413, "body too large");
+        byte[] b = new byte[n];
+        for (int got = 0; got < n; ) {
+            int r = in.read(b, got, n - got);
+            if (r < 0) throw new HttpException(400, "incomplete body");
+            got += r;
+        }
+        return b;
+    }
+
+    /** Paramètre d'un corps application/x-www-form-urlencoded, ou null. */
+    public static String formParam(String form, String name) throws HttpException {
+        return param(form, name);
+    }
+
     /** Premier paramètre de requête nommé {@code name}, décodé ('+' = espace), ou null. */
     public String queryParam(String name) throws HttpException {
+        return param(query, name);
+    }
+
+    private static String param(String query, String name) throws HttpException {
         if (query == null) return null;
         int start = 0;
         while (start <= query.length()) {
