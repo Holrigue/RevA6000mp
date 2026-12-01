@@ -79,6 +79,9 @@ echo "[5/5] zipalign + signature"
 
 if [ -n "${ANDROID_KEYSTORE:-}" ]; then
   KS="$ANDROID_KEYSTORE"
+  : "${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE défini : pose aussi ANDROID_KEYSTORE_PASSWORD}"
+  : "${ANDROID_KEY_ALIAS:?ANDROID_KEYSTORE défini : pose aussi ANDROID_KEY_ALIAS}"
+  : "${ANDROID_KEY_PASSWORD:?ANDROID_KEYSTORE défini : pose aussi ANDROID_KEY_PASSWORD}"
 else
   KS="$OUT/debug.keystore"
   if [ ! -f "$KS" ]; then

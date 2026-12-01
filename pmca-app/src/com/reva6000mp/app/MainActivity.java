@@ -19,6 +19,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.widget.TextView;
 
 import com.reva6000mp.sync.FtpClient;
@@ -38,6 +39,8 @@ public class MainActivity extends Activity {
 
     private WebServer server;
     private TextView text;
+    /** Sync en cours (annulée à la fermeture de l'app). */
+    private volatile NasSync activeSync;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -106,6 +109,7 @@ public class MainActivity extends Activity {
         if (cfg.hasFtp()) {
             appendLine("\nSync FTP vers " + cfg.ftpHost + "…");
             NasSync sync = new NasSync(root, new UploadState(stateFile));
+            activeSync = sync;
             FtpClient client = new FtpClient(cfg.ftpHost, cfg.ftpPort, cfg.ftpUser, cfg.ftpPass,
                     cfg.remoteDir, 10000, 30000);
             try {
@@ -171,8 +175,20 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Le bouton MENU quitte l'app, comme annoncé à l'écran. */
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            finish();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
     @Override
     protected void onDestroy() {
+        NasSync sync = activeSync;
+        if (sync != null) sync.cancel();   // la sync ne continue pas en fond sans UI
         if (server != null) {
             server.stop();
             server = null;

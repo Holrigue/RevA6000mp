@@ -92,7 +92,10 @@ NTP, parsing config. (Le serveur web se teste aussi à la main : voir plus bas.)
 | GET/HEAD | `/files/REL` | Le fichier (RAW/JPEG). En-tête `Range` géré (reprise/stream). |
 
 Sécurité : chemins validés par `StorageRoot` (rejet de `..`, chemins absolus,
-antislash, échappement hors carte → 400). Dossiers `PRIVATE`/`AVF_INFO`/dot-dirs ignorés.
+antislash, échappement hors carte → 400). **Seules les photos ARW/JPEG sont servies** :
+tout autre fichier, et tout ce qui est sous `PRIVATE/`, `AVF_INFO/`, `REVA/` (où vit
+`sync.conf` avec le mot de passe FTP) ou un dot-dir → **403**. Pas d'authentification :
+n'activer le serveur que sur un réseau de confiance (ou le point d'accès du boîtier).
 
 ## Tester le cœur hors boîtier (sans SDK)
 ```bash

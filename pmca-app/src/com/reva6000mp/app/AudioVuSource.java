@@ -41,10 +41,19 @@ public final class AudioVuSource {
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, min * 2);
         short[] buf = new short[min];
         try {
+            if (rec.getState() != AudioRecord.STATE_INITIALIZED) return;   // micro indisponible
             rec.startRecording();
+            int errors = 0;
             while (running) {
                 int n = rec.read(buf, 0, buf.length);
-                if (n > 0) cb.onLevels(VuMeter.analyze(buf, n));
+                if (n > 0) {
+                    errors = 0;
+                    cb.onLevels(VuMeter.analyze(buf, n));
+                } else {
+                    // 0 ou code d'erreur (ERROR_INVALID_OPERATION…) : ne pas boucler à vide.
+                    if (n < 0 && ++errors >= 10) break;     // erreur persistante : on abandonne
+                    try { Thread.sleep(50); } catch (InterruptedException ie) { break; }
+                }
             }
         } catch (Throwable t) {
             // silencieux : la glue affiche l'absence de niveau

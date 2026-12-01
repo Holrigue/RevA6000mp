@@ -63,7 +63,9 @@ public final class Sntp {
             socket.receive(resp);
             long t4 = System.currentTimeMillis();
 
+            if (resp.getLength() < PACKET_LEN) throw new java.io.IOException("réponse NTP trop courte");
             byte[] data = resp.getData();
+            validate(buf, data, addr, resp.getAddress());
             int stratum = data[1] & 0xff;
             long t2 = readTimestamp(data, 32);           // Receive Timestamp (arrivée serveur)
             long t3 = readTimestamp(data, 40);            // Transmit Timestamp (départ serveur)
@@ -76,6 +78,35 @@ public final class Sntp {
         } finally {
             if (socket != null) socket.close();
         }
+    }
+
+    /**
+     * Rejette les réponses inutilisables plutôt que de renvoyer un décalage absurde :
+     * mauvaise source, mode != serveur/broadcast, « kiss-o'-death » (strate 0) ou strate
+     * invalide (>= 16), horloge serveur non synchronisée (LI = 3), timestamps nuls, ou
+     * originate qui ne reprend pas notre transmit (réponse non liée à notre requête).
+     */
+    static void validate(byte[] request, byte[] data, InetAddress expected, InetAddress from)
+            throws java.io.IOException {
+        if (from != null && expected != null && !expected.equals(from))
+            throw new java.io.IOException("réponse NTP d'une autre source : " + from);
+        int li = (data[0] >> 6) & 0x3;
+        int mode = data[0] & 0x7;
+        int stratum = data[1] & 0xff;
+        if (mode != 4 && mode != 5) throw new java.io.IOException("mode NTP inattendu : " + mode);
+        if (stratum == 0) throw new java.io.IOException("NTP kiss-o'-death (strate 0)");
+        if (stratum >= 16) throw new java.io.IOException("strate NTP invalide : " + stratum);
+        if (li == 3) throw new java.io.IOException("serveur NTP non synchronisé (LI=3)");
+        if (isZero(data, 40, 8) || isZero(data, 32, 8))
+            throw new java.io.IOException("timestamps NTP nuls");
+        for (int i = 0; i < 8; i++) {
+            if (data[24 + i] != request[40 + i]) throw new java.io.IOException("originate NTP non apparié");
+        }
+    }
+
+    private static boolean isZero(byte[] b, int off, int len) {
+        for (int i = 0; i < len; i++) if (b[off + i] != 0) return false;
+        return true;
     }
 
     /** Lit un timestamp NTP 64 bits (depuis {@code off}) en millisecondes epoch Unix. */

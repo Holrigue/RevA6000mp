@@ -62,7 +62,23 @@ public final class MediaIndex {
     /** Arbres base de données / vidéo Sony et dot-répertoires : pas des photos. */
     static boolean skipDir(String name) {
         String n = name.toUpperCase(Locale.US);
-        return n.equals("PRIVATE") || n.equals("AVF_INFO") || name.startsWith(".");
+        return n.equals("PRIVATE") || n.equals("AVF_INFO") || n.equals(APP_DIR) || name.startsWith(".");
+    }
+
+    /** Dossier de l'app sur la carte (sync.conf avec mot de passe FTP, état) : jamais servi. */
+    public static final String APP_DIR = "REVA";
+
+    /**
+     * Vrai si {@code rel} désigne une photo (ARW/JPEG) que le serveur a le droit de servir :
+     * aucun segment de dossier exclu (PRIVATE, AVF_INFO, REVA, dot-dirs), feuille de type photo.
+     * Tout le reste de la carte (config, base Sony, vidéos…) est refusé.
+     */
+    public static boolean servable(String rel) {
+        if (rel == null || rel.length() == 0) return false;
+        String[] seg = rel.split("/", -1);
+        for (int i = 0; i < seg.length - 1; i++) if (skipDir(seg[i])) return false;
+        String leaf = seg[seg.length - 1];
+        return !leaf.startsWith(".") && type(leaf) != null;
     }
 
     public static List<Entry> scan(StorageRoot root) {

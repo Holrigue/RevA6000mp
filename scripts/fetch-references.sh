@@ -52,13 +52,11 @@ for entry in "${REPOS[@]}"; do
     git -C "${dest}" pull --ff-only --quiet 2>/dev/null || echo "    (pull non fast-forward ignoré)"
   else
     echo "--> CLONE ${slug}"
-    if [ -n "${branch}" ]; then
-      git clone --depth "${DEPTH}" --branch "${branch}" --quiet "${url}" "${dest}"
-    elif [ "${DEPTH}" = "0" ]; then
-      git clone --quiet "${url}" "${dest}"
-    else
-      git clone --depth "${DEPTH}" --quiet "${url}" "${dest}"
-    fi
+    # --depth 0 est refusé par git : DEPTH=0 = historique complet (pas de --depth).
+    args=(clone --quiet)
+    [ "${DEPTH}" != "0" ] && args+=(--depth "${DEPTH}")
+    [ -n "${branch}" ] && args+=(--branch "${branch}")
+    git "${args[@]}" "${url}" "${dest}"
   fi
 done
 

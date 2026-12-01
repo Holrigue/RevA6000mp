@@ -40,9 +40,21 @@ public final class IspInjector {
         File tableFile = new File(workDir, "reva_gamma.bin");
         writeFile(tableFile, table);
 
-        // 1) sauvegarde de l'original (à conserver / tirer sur PC)
+        // 1) sauvegarde de l'original — UNE SEULE FOIS : si une sauvegarde valide existe déjà,
+        //    on ne la réécrit jamais (sinon un 2e apply sauverait la courbe custom encore active
+        //    comme « original » et revert() ne reviendrait plus au stock).
         File orig = new File(workDir, "reva_gamma_orig.bin");
-        run(new String[] { gammamodPath, "hwdump", GAMMA_PA, "96", orig.getAbsolutePath() });
+        if (!isValidBackup(orig)) {
+            File tmp = new File(workDir, "reva_gamma_orig.tmp");
+            tmp.delete();
+            int rc = run(new String[] { gammamodPath, "hwdump", GAMMA_PA, "96", tmp.getAbsolutePath() });
+            if (rc != 0 || !isValidBackup(tmp)) {
+                tmp.delete();
+                // Règle projet : pas d'écriture sans sauvegarde. On abandonne.
+                throw new IOException("sauvegarde gamma impossible (gammamod hwdump rc=" + rc + ") : écriture annulée");
+            }
+            if (!tmp.renameTo(orig)) throw new IOException("impossible de finaliser la sauvegarde " + orig);
+        }
 
         // 2) écriture + maintien
         return run(new String[] { gammamodPath, "hwwr", GAMMA_PA, tableFile.getAbsolutePath(), Long.toString(holdMs) });
@@ -51,12 +63,21 @@ public final class IspInjector {
     /** Restaure la table sauvegardée (sinon : retrait batterie). */
     public int revert() throws IOException, InterruptedException {
         File orig = new File(workDir, "reva_gamma_orig.bin");
-        if (!orig.isFile()) throw new IOException("sauvegarde absente : " + orig);
+        if (!isValidBackup(orig)) throw new IOException("sauvegarde absente ou invalide : " + orig);
         return run(new String[] { gammamodPath, "hwwr", GAMMA_PA, orig.getAbsolutePath() });
     }
 
+    /** Une sauvegarde valide = exactement 96 x u32 = 384 octets. */
+    static boolean isValidBackup(File f) {
+        return f.isFile() && f.length() == GammaTable.SIZE * 4;
+    }
+
     private int run(String[] cmd) throws IOException, InterruptedException {
-        Process p = Runtime.getRuntime().exec(cmd);
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        // Vider la sortie : sinon gammamod peut bloquer sur un pipe plein (hwwr avec durée).
+        java.io.InputStream in = p.getInputStream();
+        byte[] buf = new byte[4096];
+        while (in.read(buf) >= 0) { /* jeté ; à journaliser si besoin */ }
         return p.waitFor();
     }
 

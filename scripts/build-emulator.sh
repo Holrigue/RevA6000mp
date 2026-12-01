@@ -23,8 +23,14 @@ if [ ! -d "${QEMU_DIR}" ]; then
   exit 1
 fi
 
-echo "==> setup-qemu.sh (clone v10.1.0 + overlay + patch)"
-bash "${QEMU_DIR}/setup-qemu.sh"
+# setup-qemu.sh n'est PAS idempotent (il ré-applique le patch -> échec sur un arbre déjà
+# patché). On ne le lance que si l'arbre QEMU n'a pas encore été préparé.
+if [ -d "${QEMU_DIR}/qemu/build" ]; then
+  echo "==> qemu/ déjà préparé : setup-qemu.sh sauté (reconstruction incrémentale)"
+else
+  echo "==> setup-qemu.sh (clone v10.1.0 + overlay + patch)"
+  bash "${QEMU_DIR}/setup-qemu.sh"
+fi
 
 echo "==> configure + ninja (arm-softmmu)"
 cd "${QEMU_DIR}/qemu/build"

@@ -10,18 +10,19 @@ references/
 
 # --- Dumps NAND / partitions / firmwares (propriétaire Sony) --------------
 # Toute image mémoire ou binaire issu du boîtier reste strictement local.
-*.bin
-*.img
-*.dump
-*.fdat
-*.dat
-nflasha*
-nflashb*
-backup.bin
-Backup.bin
-*.nand
-*.rom
-*.raw
+# Motifs INSENSIBLES À LA CASSE : git est sensible à la casse sous Linux, et le
+# boîtier écrit en MAJUSCULES DOS 8.3 (ex. DUMP.DAT produit par le guide de débridage).
+*.[bB][iI][nN]
+*.[iI][mM][gG]
+*.[dD][uU][mM][pP]
+*.[fF][dD][aA][tT]
+*.[dD][aA][tT]
+[nN][fF][lL][aA][sS][hH][aA]*
+[nN][fF][lL][aA][sS][hH][bB]*
+[bB][aA][cC][kK][uU][pP].[bB][iI][nN]
+*.[nN][aA][nN][dD]
+*.[rR][oO][mM]
+*.[rR][aA][wW]
 
 # --- Firmwares déchiffrés / extraits --------------------------------------
 *FW*.tar
@@ -40,9 +41,9 @@ credentials*
 *serial*.txt
 
 # --- Médias de test potentiellement issus du boîtier ----------------------
-*.ARW
-*.arw
-*.MP4
+*.[aA][rR][wW]
+*.[mM][pP]4
+*.[mM][tT][sS]
 # (garder la possibilité de committer des captures docs : voir docs/assets)
 !docs/assets/**/*.png
 

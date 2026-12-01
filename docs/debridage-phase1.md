@@ -57,7 +57,7 @@ dump à l'émulateur :
 A6K_NAND_DUMP=/chemin/vers/nflasha.bin scripts/run-emulator.sh
 ```
 > Le dump contient des données personnelles (n° de série, Wi-Fi, visages). Il est
-> couvert par `.gitignore` (`*.bin`, `nflasha*`, `*.DAT`) : **ne jamais le committer**.
+> couvert par `.gitignore` (motifs insensibles à la casse : `DUMP.DAT`, `*.bin`/`*.BIN`, `nflasha*`/`NFLASHA*`) : **ne jamais le committer**.
 
 ## Place de RevA6000mp
 RevA6000mp **ne duplique pas** ces tweaks. Son `pmca-app` apporte le serveur web,

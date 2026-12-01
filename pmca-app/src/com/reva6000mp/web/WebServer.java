@@ -199,8 +199,7 @@ public final class WebServer {
     private int thumb(HttpRequest req, OutputStream out, boolean head) throws IOException, HttpException {
         String rel = req.queryParam("path");
         if (rel == null || rel.length() == 0) throw new HttpException(400, "missing path");
-        File f = root.resolve(rel);
-        if (!f.isFile()) throw new HttpException(404, "not found");
+        File f = photoFile(rel);
         String leaf = rel.substring(rel.lastIndexOf('/') + 1);
         if (MediaIndex.isJpeg(leaf)) {
             long total = f.length();
@@ -224,9 +223,20 @@ public final class WebServer {
         return status;
     }
 
-    private int file(HttpRequest req, String rel, OutputStream out, boolean head) throws IOException, HttpException {
-        File f = root.resolve(rel);
+    /**
+     * Résout une photo servable : chemin validé par StorageRoot (anti-traversée) ET restreint
+     * aux ARW/JPEG hors dossiers exclus. Tout autre fichier de la carte (REVA/sync.conf avec le
+     * mot de passe FTP, PRIVATE/, vidéos…) est refusé en 403, même s'il existe.
+     */
+    private File photoFile(String rel) throws HttpException {
+        File f = root.resolve(rel);                       // 400 si chemin invalide/évasion
+        if (!MediaIndex.servable(rel)) throw new HttpException(403, "forbidden");
         if (!f.isFile()) throw new HttpException(404, "not found");
+        return f;
+    }
+
+    private int file(HttpRequest req, String rel, OutputStream out, boolean head) throws IOException, HttpException {
+        File f = photoFile(rel);
         String leaf = rel.substring(rel.lastIndexOf('/') + 1);
         String type = Mime.forName(leaf);
         long total = f.length();

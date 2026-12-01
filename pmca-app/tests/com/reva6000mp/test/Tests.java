@@ -76,6 +76,9 @@ public final class Tests {
         run("VuMeter audio", new T() { public void go() throws Exception { testVuMeter(); } });
         run("RgbHistogram + luma601", new T() { public void go() throws Exception { testRgbHistogram(); } });
         run("Parade RGB", new T() { public void go() throws Exception { testParade(); } });
+        run("Web : seules les photos sont servies", new T() { public void go() throws Exception { testWebServable(); } });
+        run("Sntp rejette KoD / originate faux", new T() { public void go() throws Exception { testSntpRejects(); } });
+        run("Sequencer sans dérive (horloge réelle)", new T() { public void go() throws Exception { testSequencerNoDrift(); } });
         if (failures > 0) {
             System.out.println("\n" + failures + " test(s) en échec.");
             System.exit(1);
@@ -125,6 +128,7 @@ public final class Tests {
                     resp[0] = (byte) 0x1C;      // LI=0 VN=3 Mode=4 (serveur)
                     resp[1] = 2;                // stratum 2
                     long now = System.currentTimeMillis() + serverAheadMs;
+                    System.arraycopy(req.getData(), 40, resp, 24, 8); // originate = notre transmit
                     writeTs(resp, 32, now);     // receive timestamp
                     writeTs(resp, 40, now);     // transmit timestamp
                     server.send(new DatagramPacket(resp, 48, req.getAddress(), req.getPort()));
@@ -509,6 +513,136 @@ public final class Tests {
         assertTrue(p.counts[2][1][255] == 1, "B colonne1 au max");
         assertTrue(p.counts[0][1][0] == 1, "R colonne1 à 0");
         assertTrue(p.maxCount == 1, "max 1");
+    }
+
+    // ------------------------------------------------------- régressions revue
+
+    private static void testWebServable() throws Exception {
+        assertTrue(MediaIndex.servable("DCIM/100MSDCF/DSC00001.JPG"), "JPEG servable");
+        assertTrue(MediaIndex.servable("DCIM/100MSDCF/DSC00002.ARW"), "ARW servable");
+        assertTrue(!MediaIndex.servable("REVA/sync.conf"), "sync.conf refusé");
+        assertTrue(!MediaIndex.servable("reva/x.JPG"), "dossier REVA (toute casse) refusé");
+        assertTrue(!MediaIndex.servable("PRIVATE/M4ROOT/x.JPG"), "PRIVATE refusé");
+        assertTrue(!MediaIndex.servable(".hidden/x.JPG"), "dot-dir refusé");
+        assertTrue(!MediaIndex.servable("DCIM/notes.txt"), "non-photo refusé");
+
+        // Bout-en-bout : vrai serveur HTTP sur un port libre.
+        File card = tmpDir("webcard");
+        writeFile(new File(card, "DCIM/100MSDCF/DSC00001.JPG"), "jpeg");
+        writeFile(new File(card, "REVA/sync.conf"), "ftp.pass = secret");
+        writeFile(new File(card, "PRIVATE/x.JPG"), "prive");
+        com.reva6000mp.web.WebServer srv =
+                new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null);
+        int port = srv.start(0);
+        try {
+            assertTrue(httpStatus(port, "/files/DCIM/100MSDCF/DSC00001.JPG") == 200, "photo -> 200");
+            assertTrue(httpStatus(port, "/files/REVA/sync.conf") == 403, "sync.conf -> 403");
+            assertTrue(httpStatus(port, "/files/PRIVATE/x.JPG") == 403, "PRIVATE -> 403");
+            assertTrue(httpStatus(port, "/thumb?path=REVA%2Fsync.conf") == 403, "thumb sync.conf -> 403");
+            assertTrue(httpStatus(port, "/files/%2e%2e/etc/passwd") == 400, "traversée -> 400");
+        } finally {
+            srv.stop();
+        }
+    }
+
+    private static int httpStatus(int port, String path) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                java.net.URI.create("http://127.0.0.1:" + port + path).toURL().openConnection(java.net.Proxy.NO_PROXY);
+        c.setConnectTimeout(3000);
+        c.setReadTimeout(3000);
+        try {
+            return c.getResponseCode();
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static void testSntpRejects() throws Exception {
+        byte[] req = new byte[48];
+        req[0] = 0x1B;
+        Sntp.writeTimestamp(req, 40, 1800000000000L);
+        // réponse valide de référence
+        byte[] ok = new byte[48];
+        ok[0] = 0x1C; ok[1] = 2;
+        System.arraycopy(req, 40, ok, 24, 8);
+        Sntp.writeTimestamp(ok, 32, 1800000000500L);
+        Sntp.writeTimestamp(ok, 40, 1800000000500L);
+        expectNtpReject(req, kod(ok), "KoD strate 0");
+        byte[] zero = ok.clone();
+        for (int i = 40; i < 48; i++) zero[i] = 0;
+        expectNtpReject(req, zero, "transmit nul");
+        byte[] wrongOrig = ok.clone();
+        wrongOrig[24] ^= 0x55;
+        expectNtpReject(req, wrongOrig, "originate faux");
+        byte[] clientMode = ok.clone();
+        clientMode[0] = 0x1B;
+        expectNtpReject(req, clientMode, "mode client");
+    }
+
+    private static byte[] kod(byte[] ok) {
+        byte[] k = ok.clone();
+        k[1] = 0;
+        return k;
+    }
+
+    private static void expectNtpReject(byte[] req, byte[] resp, String what) throws Exception {
+        // Serveur factice qui renvoie exactement {@code resp}, tel quel.
+        final DatagramSocket server = new DatagramSocket(0);
+        final byte[] payload = resp;
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    DatagramPacket in = new DatagramPacket(new byte[48], 48);
+                    server.receive(in);
+                    byte[] out = payload.clone();
+                    server.send(new DatagramPacket(out, 48, in.getAddress(), in.getPort()));
+                } catch (Exception ignored) {
+                } finally {
+                    server.close();
+                }
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+        try {
+            Sntp.request("127.0.0.1", server.getLocalPort(), 2000);
+            throw new RuntimeException("assertion: réponse NTP acceptée à tort (" + what + ")");
+        } catch (java.io.IOException expected) {
+            // OK : rejetée
+        }
+    }
+
+    private static void testSequencerNoDrift() throws Exception {
+        // Horloge simulée : le sleeper ET chaque déclenchement font avancer le temps.
+        final long[] now = { 0 };
+        final java.util.List<Long> shotTimes = new java.util.ArrayList<Long>();
+        Sequencer.Clock clock = new Sequencer.Clock() { public long now() { return now[0]; } };
+        Sequencer.Sleeper sleeper = new Sequencer.Sleeper() {
+            public void sleep(long ms) { now[0] += ms; }
+        };
+        Capture slow = new Capture() {
+            public void open() {}
+            public void takePicture() { shotTimes.add(now[0]); now[0] += 300; } // 300 ms de latence
+            public void bulb(long ms) { shotTimes.add(now[0]); now[0] += ms + 2000; } // + attente callback
+            public void focusShift(int s) {}
+            public void close() {}
+        };
+        java.util.List<IntervalPlan.Phase> ph = new java.util.ArrayList<IntervalPlan.Phase>();
+        ph.add(new IntervalPlan.Phase(FrameType.LIGHT, 10, 0.0, 2000));   // timelapse 2 s
+        new Sequencer().run(new IntervalPlan(ph, 0, 0), slow, sleeper, clock, null);
+        assertTrue(shotTimes.size() == 10, "10 images");
+        for (int i = 0; i < 10; i++) {
+            assertTrue(shotTimes.get(i) == i * 2000L,
+                    "image " + i + " à t=" + (i * 2000) + " (eu " + shotTimes.get(i) + ") : pas de dérive");
+        }
+        // BULB : la latence de fin de pose ne décale pas la suite au-delà de la cadence.
+        shotTimes.clear();
+        now[0] = 0;
+        java.util.List<IntervalPlan.Phase> astro = new java.util.ArrayList<IntervalPlan.Phase>();
+        astro.add(new IntervalPlan.Phase(FrameType.LIGHT, 3, 30.0, 40000));
+        new Sequencer().run(new IntervalPlan(astro, 0, 0), slow, sleeper, clock, null);
+        assertTrue(shotTimes.get(1) == 40000L && shotTimes.get(2) == 80000L,
+                "BULB à 0/40/80 s (eu " + shotTimes + ")");
     }
 
     // --------------------------------------------------------------- audio
