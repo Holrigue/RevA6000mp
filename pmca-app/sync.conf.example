@@ -1,0 +1,16 @@
+# RevA6000mp — exemple de configuration de synchronisation NAS + NTP.
+# Copier sur la carte du boîtier en : REVA/sync.conf
+# Opt-in : sans ce fichier, seul le serveur web tourne (aucun transfert).
+
+# --- Transfert FTP vers le NAS local ---
+ftp.host   = 192.168.1.20
+ftp.port   = 21
+ftp.user   = camera
+ftp.pass   = change-moi
+remote.dir = A6000
+
+# --- Synchronisation de l'horloge (NTP) ---
+ntp.server = pool.ntp.org
+
+# Lancer automatiquement le transfert au démarrage de l'app (true/false).
+auto = true

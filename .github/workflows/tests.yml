@@ -1,0 +1,66 @@
+name: tests
+
+# Lance la suite de tests du cœur Java (pur, sans SDK Android) à chaque push/PR.
+# Garde-fou de régression pour pmca-app/src/com/reva6000mp/{web,sync,photo,isp,monitor}.
+
+on:
+  push:
+    branches: [ main, "claude/**" ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run core test suite
+        run: bash pmca-app/tests/run-tests.sh
+
+      - name: Cross-check shutter count against ExifTool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libimage-exiftool-perl
+          bash pmca-app/tests/exiftool-crosscheck.sh
+
+  # Construit l'APK avec les paquets Android d'Ubuntu (aapt, dx, zipalign, apksigner,
+  # android.jar API 23). Garantit que la glue android.* compile à chaque push, et publie
+  # l'APK (signé avec une clé jetable) comme artefact téléchargeable.
+  apk-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android build tools (Ubuntu packages)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aapt zipalign apksigner dalvik-exchange android-sdk-platform-23
+
+      - name: Build APK
+        run: bash pmca-app/build.sh
+
+      - name: Verify APK
+        run: |
+          apksigner verify --min-sdk-version 10 pmca-app/out/apk/RevA6000mp.apk
+          aapt dump badging pmca-app/out/apk/RevA6000mp.apk | grep -q "launchable-activity: name='com.reva6000mp.app.MainActivity'"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RevA6000mp-apk
+          path: pmca-app/out/apk/RevA6000mp.apk

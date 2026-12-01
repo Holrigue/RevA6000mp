@@ -1,0 +1,125 @@
+# Roadmap & cahier des charges
+
+Classé par priorité et faisabilité. Les notes « 🔎 Réalité » intègrent ce qui a été
+extrait des dépôts de référence (voir [`references.md`](references.md)) et peuvent
+reformuler un objectif du brief pour rester honnête sur ce qui est faisable.
+
+Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
+
+---
+
+## PHASE 1 — Faisabilité très élevée (priorité critique)
+*API Scalar / Android PMCA + `Backup.bin`, sans modifier le binaire firmware.*
+
+### 1.1 Débridage système de base ✅ (documenté + outillé)
+- Suppression de la limite d'enregistrement vidéo 29 min 59 s.
+- Désactivation de l'avertissement NTSC/PAL au démarrage.
+- Déblocage de toutes les langues + accès développeur permanent (ADB / Telnet Wi-Fi).
+- 🔎 Réalité : couvert par `OpenMemories-Tweak`. On s'appuie dessus (pas de
+  réécriture `Backup.bin`). Guide + déploiement : [`debridage-phase1.md`](debridage-phase1.md)
+  et `scripts/deploy-app.sh -i`. Ce guide décrit aussi le `dd` de `nflasha` pour
+  alimenter `a6000-qemu`.
+
+### 1.2 Photographie — outils créatifs & automatisation (app PMCA) 🟡
+- **Simulations de pellicule** : 🔎 déjà complet dans `recipe-lab` (76 recettes, QR) →
+  **on recommande recipe-lab**, pas de duplication. Détails : [`outils-photo-phase1.md`](outils-photo-phase1.md).
+- ✅ **Intervallomètre & astro** : `IntervalPlan` + `Sequencer` (phases Lights/Darks/Bias,
+  poses BULB > 30 s via `startDirectShutter`/`stopDirectShutter`), cœur Java pur **testé**.
+- ✅ **Focus stacking** : `FocusStackPlan` + `Sequencer` (pas MAP via `shiftFocusPosition`),
+  **testé**. 🟡 Glue `CameraExCapture` (déclenchement réel) : **à valider dans `a6000-qemu`**.
+  UI de réglage sur boîtier : à câbler.
+
+### 1.3 Connectivité & flux moderne 🟡
+- ✅ **Serveur web embarqué** (HTTP léger) : parcours/téléchargement RAW `.ARW` + JPEG en Wi-Fi,
+  **vignettes RAW** (JPEG embarqué extrait par `ArwPreview`, route `/thumb`). `com.reva6000mp.web`,
+  cœur Java pur testé hors boîtier.
+- 🟡 **Sync auto** : client **FTP** léger + sync horloge **NTP** faits et testés
+  (`com.reva6000mp.sync`, opt-in via `REVA/sync.conf`). **SMB différé** (interface `Uploader`
+  prête). Réglage effectif de l'heure boîtier (root/Scalar) : à câbler.
+
+---
+
+## PHASE 2 — Faisabilité élevée (priorité haute)
+*Pipeline couleur & monitoring UI.*
+
+### 2.1 Picture Profiles / S-Log → **on utilise recipe-lab** ✅ (décision projet)
+- 🔎 Réalité : pas de firmware S-Log caché → il faut écrire gamma + matrice dans l'ISP (RAM).
+- ✅ **Déjà fait, complet et validé matériellement par `recipe-lab`** (S-Log2/3, Cine1-4 avec
+  vraies tables Sony, gamuts, réglages PP, gel des setters, persistant au boot). **On ne
+  duplique pas.** Détails : [`picture-profiles-phase2.md`](picture-profiles-phase2.md).
+- ℹ️ `com.reva6000mp.isp.GammaTable` conservé comme **utilitaire** de génération de courbe
+  (portage octet-identique de `make_hwgamma.py`), pas comme la solution PP.
+- ✅ **Notes RE** : [`reverse-engineering-notes/isp/isp-register-map.md`](../reverse-engineering-notes/isp/isp-register-map.md).
+- ✅/🟡 **Aide à la visée log (Gamma Display Assist)** — apport propre de RevA6000mp :
+  `LogDisplayAssist` inverse exactement les courbes S-Log2/S-Log3 écrites par recipe-lab et
+  affiche une vue Rec.709 (roll-off des hautes lumières) sur l'overlay uniquement ;
+  l'enregistrement reste en log. Cœur **testé** ; branché dans `MonitorOverlayView` (à valider
+  dans `a6000-qemu` : plage du plan Y live-view, disponibilité d'une image couleur).
+
+### 2.2 Outils d'exposition & cadrage (overlay graphique) 🟡
+- ✅ **Monitoring** : `com.reva6000mp.monitor` — `Histogram`, `Zebra` (seuil 100+ / bande peau),
+  `FalseColor` (échelle 10 bandes), `Waveform`. Cœurs Java purs **testés** sur buffers synthétiques.
+- ✅ **Horizon virtuel** (`Level`), **guides cinéma** (`FramingGuides` 2.39/1.85/9:16),
+  **desqueeze** anamorphique (`Desqueeze` 1.33x/1.5x), **Focus Peaking** (`FocusPeaking`) :
+  cœurs Java purs **testés**. Le hook live-view + dessin overlay = glue à valider dans `a6000-qemu`.
+- ⬜ Loupe de MAP **pendant** l'enregistrement : à investiguer (live-view).
+
+---
+
+## PHASE 3 — Faisabilité moyenne (priorité secondaire)
+*Hooks RAM & paramètres encodeur. Validation `a6000-qemu` d'abord.*
+
+### 3.1 Qualité d'image & codec ⚠️ (tension de sécurité — à re-cadrer)
+- 🔎 **Finding RE** : les encodeurs/tables AVC vivent dans `/usr` = **`nflasha15` (flash)**,
+  remplaçables seulement par **reflash** → **conflit avec « zéro écriture `nflasha` / RAM-only »**.
+  Rappel : max natif A6000 = **AVCHD ~28 Mbps**, pas XAVC S 50. Détails :
+  [`reverse-engineering-notes/encoder/encoder-notes.md`](../reverse-engineering-notes/encoder/encoder-notes.md).
+- ⬜ À investiguer dans `a6000-qemu` : existe-t-il une **table rate-control en RAM** ? Si non,
+  3.1 sort du périmètre sûr (décision utilisateur requise). NR/netteté ISP : via registres ISP (RAM, OK).
+
+### 3.2 Obturateur électronique silencieux ⛔ (infaisable en périmètre sûr)
+- 🔎 **Finding RE** : ce n'est **pas** un patch RAM BIONZ — c'est **2 octets du firmware du MCU
+  Darwin** (+ redirection BIONZ), démontré sur **FW 3.30**, « **no volatile shortcut** ». Rolling
+  shutter ~7 ms, EFCS noir >1/1000. Détails :
+  [`reverse-engineering-notes/shutter/silent-shutter-notes.md`](../reverse-engineering-notes/shutter/silent-shutter-notes.md).
+- ⛔ **RAM-only + zéro flash + FW 3.21 → infaisable en l'état.** Reclassé « faible/expérimental ».
+  Au mieux : documenter le chemin de capture sous `a6000-qemu`, sans rien flasher.
+
+### 3.3 Ergonomie & thermique ⬜
+- Relèvement sécurisé des seuils d'alerte thermique.
+- Gain audio manuel (AGC off) + vumètre précis. 🟡 **VU-mètre** fait et testé
+  (`com.reva6000mp.audio.VuMeter`, crête/RMS dBFS) ; capture audio + AGC off = glue/registre à valider.
+- Enregistrement simultané SD + sortie HDMI propre (OSD off sur HDMI, on sur LCD).
+
+---
+
+## PHASE 4 — Faisabilité faible / expérimentale (priorité basse)
+*Refonte UI système.*
+
+### 4.1 Refonte des menus ⬜
+- Lanceur alternatif (UI verticale type A6700 / A7 IV) ou menu `Fn` entièrement remappable.
+- 🔎 Mapping boutons documenté dans `a6000-qemu` (table `input.ko` du `Backup.bin`).
+
+---
+
+## Dépendances transverses
+- **Dump NAND de l'utilisateur** requis pour `a6000-qemu` (Phases 2-4) — jamais committé.
+- **Chaîne Android** (NDK r16b, etc.) requise pour `pmca-app` (Phases 1-2).
+- Voir [`architecture.md`](architecture.md) et [`safety-protocol.md`](safety-protocol.md).
+
+---
+
+## Backlog — idées de fonctionnalités validées (à garder pour la suite)
+Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), puis **6**, puis **1**.
+
+| # | Fonctionnalité | Statut | Dépendances |
+|---|---|---|---|
+| 4 | Compteur de déclenchements (MakerNote Sony 0x9050) | ✅ fait, vérifié vs ExifTool | à confirmer sur une vraie photo d'A6000 |
+| 7 | Téléchargement groupé ZIP + aperçus JPEG des RAW | ✅ fait | — |
+| 6 | **Bracketing étendu (HDR)** : 5–9 images, écarts libres | ⏭️ prochain | API d'exposition CameraEx (dump) |
+| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack) | ⏭️ ensuite | serveur + `Sequencer` existants ; déclenchement réel (dump) |
+| 2 | Déclenchement intelligent : détection de mouvement / d'éclairs | 💡 plus tard | calcul testable ; déclenchement (dump) |
+| 3 | Timelapse jour → nuit (« holy grail ») : rampe vitesse/ISO | 💡 plus tard | API d'exposition (dump) |
+| 5 | Calculateurs astro (règle 500/NPF, pixels 3,9 µm) + ND → BULB | 💡 plus tard | aucun (calcul pur) |
+| 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
+| — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |
