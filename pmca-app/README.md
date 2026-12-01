@@ -33,6 +33,7 @@ pmca-app/
       HtmlUi.java              page galerie navigateur (vignettes RAW via /thumb)
       ArwPreview.java          extrait le JPEG embarqué d'un .ARW (walker TIFF)
       ShutterCount.java        compteur de déclenchements Sony (MakerNote 0x9050 chiffré)
+      ZipExport.java           téléchargement groupé en ZIP (originaux ou aperçus JPEG)
       AccessControl.java       PIN affiché sur le boîtier, sessions, anti force brute
       ByteRange.java  Mime.java  NetUtil.java  Utf8.java  HttpException.java
     sync/                    CŒUR — Java pur (Phase 1.3 sync) :
@@ -93,6 +94,8 @@ NTP, parsing config. (Le serveur web se teste aussi à la main : voir plus bas.)
 | GET/POST | `/login` | Formulaire PIN (public) ; POST vérifie le PIN et pose le cookie de session. |
 | GET | `/logout` | Ferme la session. |
 | GET | `/api/shutter` | Compteur de déclenchements lu dans la photo la plus récente (JSON). |
+| POST | `/zip` | Sélection cochée en ZIP (flux, sans recompression) : `mode=originals` ou `mode=previews` (RAW -> JPEG embarqué 1616 px ; le JPEG du boîtier est gardé pour une prise RAW+JPEG). Limite 4 Go (pas de ZIP64 sur Android 2.3). |
+| GET | `/thumb?path=…&dl=1` | Télécharge l'aperçu JPEG d'un RAW (`<nom>-apercu.JPG`). |
 | GET/HEAD | `/` | Galerie HTML (vignettes JPEG et RAW) ; sans session : formulaire PIN. |
 | GET/HEAD | `/api/files` | Toutes les photos en JSON, plus récentes d'abord. |
 | GET/HEAD | `/files/REL` | Le fichier (RAW/JPEG). En-tête `Range` géré (reprise/stream). |

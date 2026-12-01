@@ -195,6 +195,11 @@ public final class WebServer {
                 throw new HttpException(405, "method not allowed", "Allow", "GET, HEAD, POST");
             return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null)), head);
         }
+        if (p.equals("/zip")) {
+            if (!access.isAuthorized(req)) throw new HttpException(401, "authentification requise (PIN affiché sur le boîtier)");
+            if (!"POST".equals(req.method)) throw new HttpException(405, "method not allowed", "Allow", "POST");
+            return zip(req, in, out);
+        }
         if (!head && !"GET".equals(req.method))
             throw new HttpException(405, "method not allowed", "Allow", "GET, HEAD");
         if (p.equals("/logout")) {
@@ -262,8 +267,50 @@ public final class WebServer {
         ArwPreview.Previews pv = ArwPreview.locate(f);
         ArwPreview.Jpeg j = pv.pick(small);
         if (j == null) throw new HttpException(404, "no embedded preview");
+        if ("1".equals(req.queryParam("dl"))) {
+            // Téléchargement de l'aperçu JPEG d'un RAW, nommé « <base>-apercu.JPG ».
+            String fname = ZipExport.safeFileName(ZipExport.leaf(ZipExport.base(rel)) + "-apercu.JPG");
+            writeHead(out, 200, "image/jpeg", j.length, "X-Orientation", String.valueOf(pv.orientation),
+                    "Content-Disposition", "attachment; filename=\"" + fname + "\"");
+            if (!head) copy(f, j.offset, j.length, out);
+            return 200;
+        }
         writeHead(out, 200, "image/jpeg", j.length, "X-Orientation", String.valueOf(pv.orientation));
         if (!head) copy(f, j.offset, j.length, out);
+        return 200;
+    }
+
+    /** Corps max d'un POST /zip (liste des chemins cochés). */
+    private static final int MAX_ZIP_FORM = 512 * 1024;
+    private volatile long zipMaxBytes = ZipExport.DEFAULT_MAX_BYTES;
+    private volatile int zipMaxFiles = ZipExport.DEFAULT_MAX_FILES;
+
+    /** Ajuste les limites du ZIP (tests, ou réglage utilisateur). */
+    public void setZipLimits(long maxBytes, int maxFiles) {
+        this.zipMaxBytes = maxBytes;
+        this.zipMaxFiles = maxFiles;
+    }
+
+    /**
+     * POST /zip : champs « f » (chemins cochés, répétés) et « mode » (originals|previews).
+     * Toute la sélection est validée avant le premier octet envoyé ; l'archive part ensuite en
+     * flux, sans Content-Length (fin = fermeture de la connexion).
+     */
+    private int zip(HttpRequest req, InputStream in, OutputStream out) throws IOException, HttpException {
+        String form = Utf8.string(req.body(in, MAX_ZIP_FORM));
+        List<String> paths = HttpRequest.formParams(form, "f");
+        ZipExport.Mode mode = "previews".equals(HttpRequest.formParam(form, "mode"))
+                ? ZipExport.Mode.PREVIEWS : ZipExport.Mode.ORIGINALS;
+        List<ZipExport.Item> items = ZipExport.plan(root, paths, mode, zipMaxBytes, zipMaxFiles);
+        String name = "RevA6000mp-" + items.size() + (mode == ZipExport.Mode.PREVIEWS ? "-apercus" : "-photos") + ".zip";
+        StringBuilder sb = new StringBuilder(256);
+        sb.append("HTTP/1.1 200 OK\r\n");
+        sb.append("Content-Type: application/zip\r\n");
+        sb.append("Content-Disposition: attachment; filename=\"").append(ZipExport.safeFileName(name)).append("\"\r\n");
+        sb.append("Cache-Control: no-store\r\n");
+        sb.append("Connection: close\r\n\r\n");
+        out.write(Utf8.bytes(sb.toString()));
+        ZipExport.write(items, out);
         return 200;
     }
 

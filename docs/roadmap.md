@@ -106,3 +106,20 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
 - **Dump NAND de l'utilisateur** requis pour `a6000-qemu` (Phases 2-4) — jamais committé.
 - **Chaîne Android** (NDK r16b, etc.) requise pour `pmca-app` (Phases 1-2).
 - Voir [`architecture.md`](architecture.md) et [`safety-protocol.md`](safety-protocol.md).
+
+---
+
+## Backlog — idées de fonctionnalités validées (à garder pour la suite)
+Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), puis **6**, puis **1**.
+
+| # | Fonctionnalité | Statut | Dépendances |
+|---|---|---|---|
+| 4 | Compteur de déclenchements (MakerNote Sony 0x9050) | ✅ fait, vérifié vs ExifTool | à confirmer sur une vraie photo d'A6000 |
+| 7 | Téléchargement groupé ZIP + aperçus JPEG des RAW | ✅ fait | — |
+| 6 | **Bracketing étendu (HDR)** : 5–9 images, écarts libres | ⏭️ prochain | API d'exposition CameraEx (dump) |
+| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack) | ⏭️ ensuite | serveur + `Sequencer` existants ; déclenchement réel (dump) |
+| 2 | Déclenchement intelligent : détection de mouvement / d'éclairs | 💡 plus tard | calcul testable ; déclenchement (dump) |
+| 3 | Timelapse jour → nuit (« holy grail ») : rampe vitesse/ISO | 💡 plus tard | API d'exposition (dump) |
+| 5 | Calculateurs astro (règle 500/NPF, pixels 3,9 µm) + ND → BULB | 💡 plus tard | aucun (calcul pur) |
+| 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
+| — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |

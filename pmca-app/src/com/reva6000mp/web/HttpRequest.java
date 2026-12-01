@@ -65,6 +65,20 @@ public final class HttpRequest {
         return param(form, name);
     }
 
+    /** Toutes les valeurs du paramètre {@code name} d'un formulaire (cases à cocher multiples). */
+    public static java.util.List<String> formParams(String form, String name) throws HttpException {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        if (form == null || form.length() == 0) return out;
+        String[] pairs = form.split("&");
+        for (int i = 0; i < pairs.length; i++) {
+            String pair = pairs[i];
+            int eq = pair.indexOf('=');
+            String k = eq < 0 ? pair : pair.substring(0, eq);
+            if (percentDecode(k, true).equals(name)) out.add(eq < 0 ? "" : percentDecode(pair.substring(eq + 1), true));
+        }
+        return out;
+    }
+
     /** Premier paramètre de requête nommé {@code name}, décodé ('+' = espace), ou null. */
     public String queryParam(String name) throws HttpException {
         return param(query, name);

@@ -82,6 +82,7 @@ public final class Tests {
         run("LogDisplayAssist S-Log2/S-Log3 -> Rec.709", new T() { public void go() throws Exception { testLogAssist(); } });
         run("ShutterCount Sony (JPEG/ARW, chiffré)", new T() { public void go() throws Exception { testShutterCount(); } });
         run("Web : compteur dans la galerie + /api/shutter", new T() { public void go() throws Exception { testWebShutter(); } });
+        run("Web : ZIP groupé (originaux / aperçus) + JPEG d'un RAW", new T() { public void go() throws Exception { testWebZip(); } });
         run("Sntp rejette KoD / originate faux", new T() { public void go() throws Exception { testSntpRejects(); } });
         run("Sequencer sans dérive (horloge réelle)", new T() { public void go() throws Exception { testSequencerNoDrift(); } });
         if (failures > 0) {
@@ -319,6 +320,94 @@ public final class Tests {
         } finally {
             srv.stop();
         }
+    }
+
+    // ------------------------------------------------------- téléchargement groupé
+
+    /** Même TIFF « ARW » que testArwPreview : JPEG embarqué 32x16 à l'offset 40. */
+    static final byte[] EMBEDDED_JPEG = {
+        (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xC0, 0x00, 0x0B, 0x08,
+        0x00, 0x10, 0x00, 0x20, 0x01, 0x01, 0x11, 0x00, (byte) 0xFF, (byte) 0xD9 };
+
+    static byte[] arwWithPreview() {
+        int off = 40;
+        byte[] t = new byte[off + EMBEDDED_JPEG.length];
+        t[0] = 'I'; t[1] = 'I';
+        le16(t, 2, 42); le32(t, 4, 8); le16(t, 8, 2);
+        ifdEntry(t, 10, 0x0201, 4, 1, off);
+        ifdEntry(t, 22, 0x0202, 4, 1, EMBEDDED_JPEG.length);
+        le32(t, 34, 0);
+        System.arraycopy(EMBEDDED_JPEG, 0, t, off, EMBEDDED_JPEG.length);
+        return t;
+    }
+
+    private static java.util.Map<String, byte[]> unzip(byte[] zip) throws Exception {
+        java.util.Map<String, byte[]> m = new java.util.LinkedHashMap<String, byte[]>();
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip));
+        java.util.zip.ZipEntry e;
+        while ((e = z.getNextEntry()) != null) m.put(e.getName(), MockFtp.readAll(z));
+        return m;
+    }
+
+    private static void testWebZip() throws Exception {
+        File card = tmpDir("zipcard");
+        String d = "DCIM/100MSDCF/";
+        byte[] jpg1 = "jpeg-original-1".getBytes("UTF-8");
+        byte[] arw2 = arwWithPreview();
+        byte[] jpg3 = "jpeg-original-3".getBytes("UTF-8");
+        fixture(card, d + "DSC00001.JPG", jpg1);
+        fixture(card, d + "DSC00002.ARW", arw2);
+        fixture(card, d + "DSC00003.ARW", arwWithPreview());
+        fixture(card, d + "DSC00003.JPG", jpg3);
+        fixture(card, "REVA/sync.conf", "ftp.pass = secret".getBytes("UTF-8"));
+        com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
+                com.reva6000mp.web.AccessControl.withPin("424242", null));
+        int port = srv.start(0);
+        try {
+            String sel12 = "mode=originals&f=" + enc(d + "DSC00001.JPG") + "&f=" + enc(d + "DSC00002.ARW");
+            assertTrue(http(port, "POST", "/zip", null, sel12).status == 401, "ZIP sans session -> 401");
+            String cookie = loginCookie(port, "424242");
+
+            Resp z = http(port, "POST", "/zip", cookie, sel12);
+            assertTrue(z.status == 200, "ZIP originaux -> 200 (eu " + z.status + " " + z.body + ")");
+            assertTrue(z.disposition != null && z.disposition.contains("RevA6000mp-2-photos.zip"), "nom du ZIP");
+            java.util.Map<String, byte[]> m = unzip(z.raw);
+            assertTrue(m.size() == 2, "2 entrées (eu " + m.keySet() + ")");
+            assertTrue(java.util.Arrays.equals(m.get(d + "DSC00001.JPG"), jpg1), "JPEG intact dans le ZIP");
+            assertTrue(java.util.Arrays.equals(m.get(d + "DSC00002.ARW"), arw2), "ARW intact dans le ZIP");
+
+            String selPrev = "mode=previews&f=" + enc(d + "DSC00002.ARW") + "&f=" + enc(d + "DSC00003.ARW")
+                    + "&f=" + enc(d + "DSC00003.JPG");
+            java.util.Map<String, byte[]> p = unzip(http(port, "POST", "/zip", cookie, selPrev).raw);
+            assertTrue(java.util.Arrays.equals(p.get(d + "DSC00002-apercu.JPG"), EMBEDDED_JPEG),
+                    "aperçu = JPEG embarqué du RAW (eu " + p.keySet() + ")");
+            assertTrue(java.util.Arrays.equals(p.get(d + "DSC00003.JPG"), jpg3), "RAW+JPEG : le JPEG du boîtier est gardé");
+            assertTrue(!p.containsKey(d + "DSC00003-apercu.JPG") && !p.containsKey(d + "DSC00003.ARW"),
+                    "RAW+JPEG : pas de doublon d'aperçu");
+
+            assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("REVA/sync.conf")).status == 403, "sync.conf -> 403");
+            assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("../../etc/passwd")).status == 400, "traversée -> 400");
+            assertTrue(http(port, "POST", "/zip", cookie, "mode=originals").status == 400, "sélection vide -> 400");
+            assertTrue(http(port, "GET", "/zip", cookie, null).status == 405, "GET /zip -> 405");
+            srv.setZipLimits(10, 100);
+            assertTrue(http(port, "POST", "/zip", cookie, sel12).status == 413, "au-delà de la limite -> 413");
+            srv.setZipLimits(1L << 40, 1);
+            assertTrue(http(port, "POST", "/zip", cookie, sel12).status == 413, "trop de fichiers -> 413");
+
+            Resp t = http(port, "GET", "/thumb?path=" + enc(d + "DSC00002.ARW") + "&size=large&dl=1", cookie, null);
+            assertTrue(t.status == 200 && java.util.Arrays.equals(t.raw, EMBEDDED_JPEG), "JPEG d'un RAW téléchargé");
+            assertTrue(t.disposition != null && t.disposition.contains("DSC00002-apercu.JPG"), "nom du JPEG d'aperçu");
+
+            Resp home = http(port, "GET", "/", cookie, null);
+            assertTrue(home.body.contains("action=\"/zip\"") && home.body.contains("name=\"f\""), "galerie : sélection + ZIP");
+            assertTrue(home.body.contains("dl=1"), "galerie : lien JPEG sur les RAW");
+        } finally {
+            srv.stop();
+        }
+    }
+
+    private static String enc(String s) throws Exception {
+        return java.net.URLEncoder.encode(s, "UTF-8");
     }
 
     // ------------------------------------------------------ aide à la visée log
@@ -689,7 +778,9 @@ public final class Tests {
         int status;
         String setCookie;
         String location;
+        String disposition;
         String body;
+        byte[] raw;
     }
 
     private static Resp http(int port, String method, String path, String cookie, String form) throws Exception {
@@ -712,8 +803,10 @@ public final class Tests {
             r.status = c.getResponseCode();
             r.setCookie = c.getHeaderField("Set-Cookie");
             r.location = c.getHeaderField("Location");
+            r.disposition = c.getHeaderField("Content-Disposition");
             java.io.InputStream in = r.status >= 400 ? c.getErrorStream() : c.getInputStream();
-            r.body = in == null ? "" : new String(MockFtp.readAll(in), "UTF-8");
+            r.raw = in == null ? new byte[0] : MockFtp.readAll(in);
+            r.body = new String(r.raw, "UTF-8");
             return r;
         } finally {
             c.disconnect();

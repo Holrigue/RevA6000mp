@@ -33,7 +33,7 @@ public final class HtmlUi {
         sb.append("header{padding:12px 16px;background:#1b1b1b;position:sticky;top:0;border-bottom:1px solid #333}");
         sb.append("h1{font-size:16px;margin:0}small{color:#9aa}");
         sb.append(".bar{padding:8px 16px;background:#161616;border-bottom:1px solid #2a2a2a}");
-        sb.append("input{background:#222;border:1px solid #444;color:#eee;padding:6px 8px;border-radius:6px;width:60%}");
+        sb.append("#q{background:#222;border:1px solid #444;color:#eee;padding:6px 8px;border-radius:6px;flex:1 1 160px;min-width:120px}");
         sb.append(".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:16px}");
         sb.append(".card{background:#1c1c1c;border:1px solid #2c2c2c;border-radius:8px;overflow:hidden;display:flex;flex-direction:column}");
         sb.append(".card img{width:100%;height:120px;object-fit:cover;background:#000;display:block}");
@@ -43,6 +43,11 @@ public final class HtmlUi {
         sb.append(".sz{color:#889;display:block;margin-top:3px}");
         sb.append(".empty{padding:40px 16px;text-align:center;color:#889}");
         sb.append(".sc{margin-top:6px;font-size:14px}.sc b{color:#e6781e}");
+        sb.append(".bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bar label{font-size:13px}");
+        sb.append(".bar select,.bar button{background:#222;border:1px solid #444;color:#eee;padding:6px 8px;border-radius:6px}");
+        sb.append(".bar button:not([disabled]){background:#e6781e;color:#111;font-weight:bold;border-color:#e6781e}");
+        sb.append(".card{position:relative}.pick{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.6);");
+        sb.append("border-radius:4px;padding:2px 3px;line-height:0}.pick input{width:18px;height:18px;margin:0}");
         sb.append("</style></head><body>");
         sb.append("<header><h1>RevA6000mp — ").append(esc(cameraName)).append("</h1>");
         sb.append("<small>").append(entries.size()).append(" fichier(s) · RAW + JPEG · plus récents d'abord");
@@ -53,7 +58,19 @@ public final class HtmlUi {
             sb.append(", d'après ").append(esc(leaf(shutterFile))).append(")</small></div>");
         }
         sb.append("</header>");
-        sb.append("<div class=\"bar\"><input id=\"q\" placeholder=\"Filtrer par nom…\" oninput=\"filt()\"></div>");
+        if (!entries.isEmpty()) {
+            // Formulaire englobant barre + grille : les cases cochées partent en POST /zip.
+            sb.append("<form id=\"zf\" method=\"post\" action=\"/zip\" onsubmit=\"return cnt()>0\">");
+        }
+        sb.append("<div class=\"bar\"><input id=\"q\" placeholder=\"Filtrer par nom…\" oninput=\"filt()\">");
+        if (!entries.isEmpty()) {
+            sb.append("<label><input type=\"checkbox\" id=\"all\" onchange=\"all_(this.checked)\"> Tout</label>");
+            sb.append("<select name=\"mode\"><option value=\"originals\">Originaux (ARW/JPEG)</option>");
+            sb.append("<option value=\"previews\">Aperçus JPEG (RAW → 1616 px)</option></select>");
+            sb.append("<button id=\"dl\" type=\"submit\" disabled>Télécharger (ZIP)</button>");
+            sb.append("<span id=\"n\" class=\"sz\">0 sélectionnée</span>");
+        }
+        sb.append("</div>");
 
         if (entries.isEmpty()) {
             sb.append("<div class=\"empty\">Aucune photo trouvée sur la carte.</div>");
@@ -64,7 +81,9 @@ public final class HtmlUi {
                 String enc = urlPath(e.path);
                 String leaf = leaf(e.path);
                 boolean jpg = MediaIndex.TYPE_JPG.equals(e.type);
-                sb.append("<div class=\"card\" data-n=\"").append(esc(leaf.toLowerCase())).append("\">");
+                sb.append("<div class=\"card\" data-n=\"").append(esc(leaf.toLowerCase(java.util.Locale.US))).append("\">");
+                sb.append("<label class=\"pick\"><input type=\"checkbox\" name=\"f\" value=\"")
+                  .append(esc(e.path)).append("\" onchange=\"cnt()\"></label>");
                 if (jpg) {
                     // Aperçu = le JPEG lui-même (le navigateur le redimensionne). Chargement différé.
                     sb.append("<a href=\"/files/").append(enc).append("\"><img loading=\"lazy\" src=\"/files/")
@@ -77,14 +96,26 @@ public final class HtmlUi {
                       .append("\" onerror=\"raw(this)\"></a>");
                 }
                 sb.append("<div class=\"meta\"><a href=\"/files/").append(enc).append("\" download>").append(esc(leaf)).append("</a>");
-                sb.append("<span class=\"sz\">").append(humanSize(e.size)).append("</span></div></div>");
+                sb.append("<span class=\"sz\">").append(humanSize(e.size));
+                if (!jpg) {
+                    // Aperçu JPEG du RAW (JPEG embarqué 1616 px), à télécharger directement.
+                    sb.append(" · <a href=\"/thumb?path=").append(urlEncode(e.path))
+                      .append("&amp;size=large&amp;dl=1\">JPEG</a>");
+                }
+                sb.append("</span></div></div>");
             }
-            sb.append("</div>");
+            sb.append("</div></form>");
         }
         sb.append("<script>function raw(e){e.outerHTML='<div class=\\'raw\\'>RAW</div>';}");
         sb.append("function filt(){var q=document.getElementById('q').value.toLowerCase();");
         sb.append("var c=document.querySelectorAll('.card');for(var i=0;i<c.length;i++){");
-        sb.append("c[i].style.display=c[i].getAttribute('data-n').indexOf(q)<0?'none':'';}}</script>");
+        sb.append("c[i].style.display=c[i].getAttribute('data-n').indexOf(q)<0?'none':'';}}");
+        // Sélection : « Tout » ne coche que les vignettes visibles (filtre respecté).
+        sb.append("function all_(on){var c=document.querySelectorAll('.card');for(var i=0;i<c.length;i++){");
+        sb.append("if(c[i].style.display!=='none'){c[i].querySelector('input[name=f]').checked=on;}}cnt();}");
+        sb.append("function cnt(){var n=document.querySelectorAll('input[name=f]:checked').length;");
+        sb.append("var s=document.getElementById('n');if(s)s.textContent=n+(n>1?' sélectionnées':' sélectionnée');");
+        sb.append("var b=document.getElementById('dl');if(b)b.disabled=n===0;return n;}</script>");
         sb.append("</body></html>");
         return sb.toString();
     }
