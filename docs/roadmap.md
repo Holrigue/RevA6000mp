@@ -65,14 +65,21 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
 ## PHASE 3 — Faisabilité moyenne (priorité secondaire)
 *Hooks RAM & paramètres encodeur. Validation `a6000-qemu` d'abord.*
 
-### 3.1 Qualité d'image & codec (H.264 / XAVC S) ⬜
-- Bitrate 50 → **80–100 Mbps** en 1080p (patch tables d'allocation encodeur).
-- GOP court (quasi All-Intra), désactivation NR / netteté artificielle dans l'ISP.
-- 🔎 À localiser dans `RafalB82/sony-a6000-re` (registres DSP) puis valider en RAM sous QEMU.
+### 3.1 Qualité d'image & codec ⚠️ (tension de sécurité — à re-cadrer)
+- 🔎 **Finding RE** : les encodeurs/tables AVC vivent dans `/usr` = **`nflasha15` (flash)**,
+  remplaçables seulement par **reflash** → **conflit avec « zéro écriture `nflasha` / RAM-only »**.
+  Rappel : max natif A6000 = **AVCHD ~28 Mbps**, pas XAVC S 50. Détails :
+  [`reverse-engineering-notes/encoder/encoder-notes.md`](../reverse-engineering-notes/encoder/encoder-notes.md).
+- ⬜ À investiguer dans `a6000-qemu` : existe-t-il une **table rate-control en RAM** ? Si non,
+  3.1 sort du périmètre sûr (décision utilisateur requise). NR/netteté ISP : via registres ISP (RAM, OK).
 
-### 3.2 Obturateur électronique silencieux ⬜
-- Lecture électronique du capteur, isolé en RAM pour tester le rolling shutter.
-- 🔎 Offsets depuis `nicolvus/a6000-fw-decomp` — **RAM uniquement, jamais flashé**.
+### 3.2 Obturateur électronique silencieux ⛔ (infaisable en périmètre sûr)
+- 🔎 **Finding RE** : ce n'est **pas** un patch RAM BIONZ — c'est **2 octets du firmware du MCU
+  Darwin** (+ redirection BIONZ), démontré sur **FW 3.30**, « **no volatile shortcut** ». Rolling
+  shutter ~7 ms, EFCS noir >1/1000. Détails :
+  [`reverse-engineering-notes/shutter/silent-shutter-notes.md`](../reverse-engineering-notes/shutter/silent-shutter-notes.md).
+- ⛔ **RAM-only + zéro flash + FW 3.21 → infaisable en l'état.** Reclassé « faible/expérimental ».
+  Au mieux : documenter le chemin de capture sous `a6000-qemu`, sans rien flasher.
 
 ### 3.3 Ergonomie & thermique ⬜
 - Relèvement sécurisé des seuils d'alerte thermique.
