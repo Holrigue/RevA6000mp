@@ -44,20 +44,32 @@ store (clés `NativeTweak.Key.*`, ex. `REC_LIMIT`). Tweak écrit aussi un journa
 - Après tweak, **réactiver la protection** (onglet Protection) est recommandé.
 
 ## Obtenir le dump NAND pour `a6000-qemu` (débloque la Phase 2)
+Procédure de référence : `references/a6000-qemu/data/README.md` (étape 3). **Lecture seule.**
+
 Une fois **Telnet** activé (onglet Developer) et le boîtier connecté en Wi-Fi :
 ```bash
 telnet <ip-du-boîtier>
-# Android 4 (A6000) :
-dd if=/dev/nflasha of=/android/storage/sdcard0/DUMP.DAT bs=1M
+# Sur le boîtier (shell busybox). L'A6000 tourne sous Android 2.3 : la carte SD n'est
+# visible que via le montage FUSE /android/mnt/sdcard, en noms DOS 8.3.
+dd if=/dev/nflasha of=/android/mnt/sdcard/NAND.BIN bs=131072
+busybox md5sum /dev/nflasha /android/mnt/sdcard/NAND.BIN    # les deux sommes doivent être identiques
 ```
-Copie ~500 Mo (lecture seule de `nflasha`). Récupérer `DUMP.DAT` depuis la carte,
-le déballer avec [`fwtool.py`](https://github.com/ma1co/fwtool.py), puis fournir le
-dump à l'émulateur :
+Alternative sans Wi-Fi : le shell *updater* de Sony-PMCA-RE en USB
+(`pmca-console updatershell`, puis `pull /dev/nflasha <dossier>/nflasha.bin`).
+
+- Taille ≈ **483 Mio**. Le boîtier a peu de RAM libre (≈ 20 Mo) : fermer les autres apps,
+  ne pas lancer le dump pendant une installation d'app.
+- **Ne jamais** lancer de commande avec `of=/dev/nflasha*` : écrire la NAND peut briquer le boîtier.
+- Recopier `NAND.BIN` sur l'ordinateur et **revérifier son MD5** : il doit être identique.
+
+Le dump brut est donné **tel quel** à l'émulateur (pas de `fwtool` : `fwtool.py` sert à
+déballer l'**updater Sony 3.21**, l'autre entrée requise — `data/README.md` étapes 1-2) :
 ```bash
-A6K_NAND_DUMP=/chemin/vers/nflasha.bin scripts/run-emulator.sh
+A6K_NAND_DUMP=/chemin/vers/NAND.BIN scripts/run-emulator.sh
 ```
-> Le dump contient des données personnelles (n° de série, Wi-Fi, visages). Il est
-> couvert par `.gitignore` (motifs insensibles à la casse : `DUMP.DAT`, `*.bin`/`*.BIN`, `nflasha*`/`NFLASHA*`) : **ne jamais le committer**.
+> Le dump contient des données personnelles (n° de série, nom de l'appareil, Wi-Fi, visages
+> enregistrés). Il est couvert par `.gitignore` (motifs insensibles à la casse : `*.BIN`/`*.bin`,
+> `DUMP.DAT`, `nflasha*`/`NFLASHA*`) : **ne jamais le committer ni le partager**.
 
 ## Place de RevA6000mp
 RevA6000mp **ne duplique pas** ces tweaks. Son `pmca-app` apporte le serveur web,
