@@ -15,6 +15,15 @@ public final class HtmlUi {
 
     /** Page HTML complète : galerie des entrées fournies. */
     public static String page(String cameraName, List<MediaIndex.Entry> entries) {
+        return page(cameraName, entries, null, null);
+    }
+
+    /**
+     * Galerie avec, si connu, le compteur de déclenchements lu dans {@code shutterFile}
+     * (la photo la plus récente qui en porte un).
+     */
+    public static String page(String cameraName, List<MediaIndex.Entry> entries,
+                              ShutterCount.Result shutter, String shutterFile) {
         StringBuilder sb = new StringBuilder(2048 + entries.size() * 200);
         sb.append("<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">");
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
@@ -33,10 +42,17 @@ public final class HtmlUi {
         sb.append(".meta a{color:#8cf;text-decoration:none;word-break:break-all}");
         sb.append(".sz{color:#889;display:block;margin-top:3px}");
         sb.append(".empty{padding:40px 16px;text-align:center;color:#889}");
+        sb.append(".sc{margin-top:6px;font-size:14px}.sc b{color:#e6781e}");
         sb.append("</style></head><body>");
         sb.append("<header><h1>RevA6000mp — ").append(esc(cameraName)).append("</h1>");
         sb.append("<small>").append(entries.size()).append(" fichier(s) · RAW + JPEG · plus récents d'abord");
-        sb.append(" · <a href=\"/logout\" style=\"color:#8cf\">Déconnexion</a></small></header>");
+        sb.append(" · <a href=\"/logout\" style=\"color:#8cf\">Déconnexion</a></small>");
+        if (shutter != null && shutter.found()) {
+            sb.append("<div class=\"sc\">Déclenchements : <b>").append(groupDigits(shutter.count)).append("</b>");
+            sb.append(" <small>(").append(esc(shutter.model == null ? "?" : shutter.model));
+            sb.append(", d'après ").append(esc(leaf(shutterFile))).append(")</small></div>");
+        }
+        sb.append("</header>");
         sb.append("<div class=\"bar\"><input id=\"q\" placeholder=\"Filtrer par nom…\" oninput=\"filt()\"></div>");
 
         if (entries.isEmpty()) {
@@ -145,6 +161,17 @@ public final class HtmlUi {
                 case '\'': sb.append("&#39;"); break;
                 default: sb.append(c);
             }
+        }
+        return sb.toString();
+    }
+
+    /** 12345 -> « 12 345 » (séparateur de milliers lisible). */
+    static String groupDigits(long n) {
+        String s = Long.toString(n);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            if (i > 0 && (s.length() - i) % 3 == 0) sb.append('\u202f');
+            sb.append(s.charAt(i));
         }
         return sb.toString();
     }

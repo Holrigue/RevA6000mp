@@ -212,7 +212,25 @@ public final class WebServer {
         }
         if (p.equals("/")) {
             List<MediaIndex.Entry> entries = MediaIndex.scan(root);
-            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.page(cameraName, entries)), head);
+            Shutter sh = latestShutter(entries);
+            String html = HtmlUi.page(cameraName, entries, sh == null ? null : sh.result, sh == null ? null : sh.path);
+            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(html), head);
+        }
+        if (p.equals("/api/shutter")) {
+            Shutter sh = latestShutter(MediaIndex.scan(root));
+            StringBuilder j = new StringBuilder("{");
+            if (sh != null) {
+                j.append("\"file\":");
+                MediaIndex.jsonQuote(j, sh.path);
+                j.append(",\"model\":");
+                MediaIndex.jsonQuote(j, sh.result.model == null ? "" : sh.result.model);
+                j.append(",\"shutterCount\":").append(sh.result.count);
+                if (sh.result.count2 >= 0) j.append(",\"shutterCount2\":").append(sh.result.count2);
+            } else {
+                j.append("\"shutterCount\":null");
+            }
+            j.append('}');
+            return send(out, 200, "application/json; charset=utf-8", Utf8.bytes(j.toString()), head);
         }
         if (p.equals("/api/files")) {
             byte[] b = Utf8.bytes(MediaIndex.toJson(MediaIndex.scan(root)));
@@ -247,6 +265,30 @@ public final class WebServer {
         writeHead(out, 200, "image/jpeg", j.length, "X-Orientation", String.valueOf(pv.orientation));
         if (!head) copy(f, j.offset, j.length, out);
         return 200;
+    }
+
+    /** Nombre max de photos récentes examinées pour trouver un compteur (lecture bornée). */
+    private static final int SHUTTER_PROBE = 20;
+
+    static final class Shutter {
+        final String path;
+        final ShutterCount.Result result;
+        Shutter(String path, ShutterCount.Result result) { this.path = path; this.result = result; }
+    }
+
+    /** Compteur lu dans la photo la plus récente qui en porte un (null si aucune). */
+    Shutter latestShutter(List<MediaIndex.Entry> entries) {
+        int n = Math.min(entries.size(), SHUTTER_PROBE);
+        for (int i = 0; i < n; i++) {
+            MediaIndex.Entry e = entries.get(i);
+            try {
+                ShutterCount.Result r = ShutterCount.read(root.resolve(e.path));
+                if (r.found()) return new Shutter(e.path, r);
+            } catch (Exception ignored) {
+                // fichier illisible : on passe au suivant
+            }
+        }
+        return null;
     }
 
     /** Longueur maximale du corps d'un POST /login (formulaire « pin=123456 »). */

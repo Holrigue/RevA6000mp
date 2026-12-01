@@ -32,6 +32,8 @@ pmca-app/
       MediaIndex.java          scan ARW/JPEG newest-first + JSON
       HtmlUi.java              page galerie navigateur (vignettes RAW via /thumb)
       ArwPreview.java          extrait le JPEG embarqué d'un .ARW (walker TIFF)
+      ShutterCount.java        compteur de déclenchements Sony (MakerNote 0x9050 chiffré)
+      AccessControl.java       PIN affiché sur le boîtier, sessions, anti force brute
       ByteRange.java  Mime.java  NetUtil.java  Utf8.java  HttpException.java
     sync/                    CŒUR — Java pur (Phase 1.3 sync) :
       FtpClient.java           client FTP passif (login, MKD, STOR temp+rename)
@@ -90,6 +92,7 @@ NTP, parsing config. (Le serveur web se teste aussi à la main : voir plus bas.)
 |---|---|---|
 | GET/POST | `/login` | Formulaire PIN (public) ; POST vérifie le PIN et pose le cookie de session. |
 | GET | `/logout` | Ferme la session. |
+| GET | `/api/shutter` | Compteur de déclenchements lu dans la photo la plus récente (JSON). |
 | GET/HEAD | `/` | Galerie HTML (vignettes JPEG et RAW) ; sans session : formulaire PIN. |
 | GET/HEAD | `/api/files` | Toutes les photos en JSON, plus récentes d'abord. |
 | GET/HEAD | `/files/REL` | Le fichier (RAW/JPEG). En-tête `Range` géré (reprise/stream). |
@@ -129,3 +132,12 @@ de Sony-PMCA-RE en mode *updatershell*.
 
 > Aucune écriture risquée sur `nflasha`. Le serveur ne fait que **lire** la carte ;
 > aucune route n'écrit ni ne supprime de fichier dans cette version.
+
+## Compteur de déclenchements
+La galerie affiche le nombre de déclenchements de l'obturateur, lu dans la photo la plus
+récente (JPEG ou ARW) : MakerNote Sony, bloc `0x9050` chiffré (substitution `b³ mod 249`),
+compteur à `0x32` (et `0x4C` quand le flash n'a pas servi). Format repris d'**ExifTool**
+(table `Tag9050a`, qui couvre l'A6000) ; `tests/exiftool-crosscheck.sh` compare
+automatiquement notre lecture à celle d'ExifTool (exécuté en CI). Les boîtiers des tables
+Sony plus récentes (A6300, A6400…) ne sont volontairement pas lus : pas de faux chiffre.
+**Reste à confirmer sur une vraie photo de ton A6000** (éventuel rebouclage du compteur).

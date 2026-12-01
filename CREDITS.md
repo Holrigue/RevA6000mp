@@ -13,6 +13,11 @@ les projets dont il réutilise ou adapte le code.
 - **OpenMemories-Tweak / OpenMemories-Framework** — ma1co et contributeurs.
   Débridage `Backup.bin`, API Scalar.
 
+## Formats de métadonnées
+- **ExifTool** — Phil Harvey (Perl Artistic / GPL). Format du MakerNote Sony et du bloc
+  chiffré 0x9050 (table `Tag9050a`) utilisé par `ShutterCount` ; ExifTool sert aussi de
+  référence dans `pmca-app/tests/exiftool-crosscheck.sh`. Aucun code d'ExifTool n'est inclus.
+
 ## Projets utilisés comme référence (émulation / reverse, non vendorés)
 - **a6000-qemu** — voxivoid. Banc de test, outils d'injection RAM (`mods/look`).
 - **sony-a6000-firmware-research** — CliffVale.

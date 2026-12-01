@@ -26,6 +26,12 @@ jobs:
       - name: Run core test suite
         run: bash pmca-app/tests/run-tests.sh
 
+      - name: Cross-check shutter count against ExifTool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libimage-exiftool-perl
+          bash pmca-app/tests/exiftool-crosscheck.sh
+
   # Construit l'APK avec les paquets Android d'Ubuntu (aapt, dx, zipalign, apksigner,
   # android.jar API 23). Garantit que la glue android.* compile à chaque push, et publie
   # l'APK (signé avec une clé jetable) comme artefact téléchargeable.

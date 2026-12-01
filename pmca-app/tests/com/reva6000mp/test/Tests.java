@@ -80,6 +80,8 @@ public final class Tests {
         run("AccessControl PIN + verrouillage", new T() { public void go() throws Exception { testAccessControl(); } });
         run("Web : PIN exigé de bout en bout", new T() { public void go() throws Exception { testWebAuth(); } });
         run("LogDisplayAssist S-Log2/S-Log3 -> Rec.709", new T() { public void go() throws Exception { testLogAssist(); } });
+        run("ShutterCount Sony (JPEG/ARW, chiffré)", new T() { public void go() throws Exception { testShutterCount(); } });
+        run("Web : compteur dans la galerie + /api/shutter", new T() { public void go() throws Exception { testWebShutter(); } });
         run("Sntp rejette KoD / originate faux", new T() { public void go() throws Exception { testSntpRejects(); } });
         run("Sequencer sans dérive (horloge réelle)", new T() { public void go() throws Exception { testSequencerNoDrift(); } });
         if (failures > 0) {
@@ -253,6 +255,70 @@ public final class Tests {
 
         SyncConfig def = SyncConfig.fromString("");
         assertTrue(!def.auto && !def.hasFtp() && def.ftpPort == 21, "valeurs par défaut");
+    }
+
+    // --------------------------------------------------- compteur de déclenchements
+
+    private static File fixture(File dir, String name, byte[] data) throws Exception {
+        File f = new File(dir, name);
+        f.getParentFile().mkdirs();
+        FileOutputStream o = new FileOutputStream(f);
+        try { o.write(data); } finally { o.close(); }
+        return f;
+    }
+
+    private static void testShutterCount() throws Exception {
+        // Le chiffrement Sony est une bijection : déchiffrer(chiffrer(b)) = b pour tout octet.
+        java.util.Set<Integer> seen = new java.util.HashSet<Integer>();
+        for (int b = 0; b < 256; b++) {
+            int c = SonyFixtures.encipher(b);
+            assertTrue(seen.add(c), "chiffrement injectif (collision sur " + b + ")");
+        }
+        File dir = tmpDir("shutter");
+        com.reva6000mp.web.ShutterCount.Result j = com.reva6000mp.web.ShutterCount.read(
+                fixture(dir, "a.JPG", SonyFixtures.jpeg("ILCE-6000", 23456, 23450, false)));
+        assertTrue(j.found() && j.count == 23456 && j.count2 == 23450, "JPEG A6000 (eu " + j.count + "/" + j.count2 + ")");
+        assertTrue("ILCE-6000".equals(j.model) && j.supportedModel, "modèle lu");
+        com.reva6000mp.web.ShutterCount.Result a = com.reva6000mp.web.ShutterCount.read(
+                fixture(dir, "a.ARW", SonyFixtures.arw("ILCE-6000", 23456, 23450, false)));
+        assertTrue(a.count == 23456 && a.count2 == 23450, "ARW A6000 (MakerNote sans en-tête)");
+        com.reva6000mp.web.ShutterCount.Result fl = com.reva6000mp.web.ShutterCount.read(
+                fixture(dir, "f.JPG", SonyFixtures.jpeg("ILCE-6000", 777, 770, true)));
+        assertTrue(fl.count == 777 && fl.count2 == -1, "flash déclenché : ShutterCount2 ignoré (comme ExifTool)");
+        com.reva6000mp.web.ShutterCount.Result big = com.reva6000mp.web.ShutterCount.read(
+                fixture(dir, "b.JPG", SonyFixtures.jpeg("ILCE-6000", 0x00ABCDEF, 5, false)));
+        assertTrue(big.count == 11259375, "valeur 24 bits (eu " + big.count + ")");
+        com.reva6000mp.web.ShutterCount.Result other = com.reva6000mp.web.ShutterCount.read(
+                fixture(dir, "c.JPG", SonyFixtures.jpeg("ILCE-6300", 1234, 1234, false)));
+        assertTrue(!other.found() && !other.supportedModel, "A6300 (autre table) : non pris en charge, pas de faux chiffre");
+        com.reva6000mp.web.ShutterCount.Result junk = com.reva6000mp.web.ShutterCount.read(
+                fixture(dir, "junk.JPG", new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xD9 }));
+        assertTrue(!junk.found(), "JPEG sans Exif : rien");
+        com.reva6000mp.web.ShutterCount.Result tiny = com.reva6000mp.web.ShutterCount.read(fixture(dir, "t.ARW", new byte[] { 1, 2 }));
+        assertTrue(!tiny.found(), "fichier tronqué : rien, sans exception");
+    }
+
+    private static void testWebShutter() throws Exception {
+        File card = tmpDir("scard");
+        File old = fixture(card, "DCIM/100MSDCF/DSC00001.JPG", SonyFixtures.jpeg("ILCE-6000", 100, 100, false));
+        File neu = fixture(card, "DCIM/100MSDCF/DSC00002.ARW", SonyFixtures.arw("ILCE-6000", 12345, 12340, false));
+        old.setLastModified(1700000000000L);
+        neu.setLastModified(1800000000000L);
+        com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
+                com.reva6000mp.web.AccessControl.withPin("112233", null));
+        int port = srv.start(0);
+        try {
+            assertTrue(http(port, "GET", "/api/shutter", null, null).status == 401, "/api/shutter exige le PIN");
+            String cookie = loginCookie(port, "112233");
+            Resp api = http(port, "GET", "/api/shutter", cookie, null);
+            assertTrue(api.status == 200 && api.body.contains("\"shutterCount\":12345")
+                    && api.body.contains("DSC00002.ARW"), "API : photo la plus récente (eu " + api.body + ")");
+            Resp home = http(port, "GET", "/", cookie, null);
+            assertTrue(home.body.contains("Déclenchements") && home.body.contains("12\u202f345"),
+                    "galerie affiche le compteur");
+        } finally {
+            srv.stop();
+        }
     }
 
     // ------------------------------------------------------ aide à la visée log
