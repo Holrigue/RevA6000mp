@@ -3,6 +3,12 @@
 Relie la **fabrique de table** (`com.reva6000mp.isp.GammaTable`, testée) à
 l'**injection matérielle**. Tout est RAM : **retrait batterie = stock**.
 
+> ℹ️ **Pour les Picture Profiles « clés en main », la solution du projet est recipe-lab**
+> (helper `rlisp` : gamma + matrice + gel des setters + persistance au boot, testé A6000 —
+> voir [`../docs/picture-profiles-phase2.md`](../docs/picture-profiles-phase2.md)). Ce qui
+> suit est une procédure **bas niveau d'expérimentation** (gammamod), utile pour tester une
+> courbe seule dans `a6000-qemu`, pas la voie productisée.
+
 > ⚠️ À **valider d'abord dans `a6000-qemu`** (dump NAND requis), puis sur un boîtier
 > que tu possèdes, **avec sauvegarde préalable**. L'émulateur n'exécute pas l'ISP :
 > le *rendu* ne se vérifie que sur le boîtier.

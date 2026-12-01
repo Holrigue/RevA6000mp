@@ -27,6 +27,14 @@ déchiffrés, `.ARW`/`.MP4`, clés/`.env`, données perso. Tout est couvert par 
 - ISP gamma SRAM : `PA 0xF3215300` (96×u32, plage `..0xF321547F`). Matrice : `0xF321550C`.
 - **Sauvegarder avant d'écrire** (`gammamod hwdump …`), restaurer = réécrire l'original.
 
+## Décisions projet (ne pas réimplémenter)
+- **Débridage système** → OpenMemories-Tweak (voir `docs/debridage-phase1.md`).
+- **Picture Profiles / S-Log** → recipe-lab (moteur complet, testé A6000 ; voir
+  `docs/picture-profiles-phase2.md`). `GammaTable` = utilitaire, pas la solution PP.
+- **Simulations de pellicule (recettes)** → recipe-lab.
+RevA6000mp investit sur le reste : web/sync, monitoring live, intervallo/BULB/astro,
+focus stacking, Phase 3 (bitrate/GOP, thermique, audio).
+
 ## Git
 - Développer sur `claude/nice-franklin-itjnm2`. Ne pousser sur aucune autre branche sans accord.
 - PR en draft. Ne jamais committer de binaire propriétaire ni de donnée perso.

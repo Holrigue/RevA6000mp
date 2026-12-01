@@ -9,6 +9,11 @@
  * PA 0xF3215300 (via gammamod hwwr). CÔTÉ FABRICATION UNIQUEMENT : l'injection et
  * le rendu se valident dans a6000-qemu puis sur boîtier (protocole de sécurité).
  *
+ * NB (décision projet) : pour les Picture Profiles / S-Log « clés en main »
+ * (courbes + gamuts + réglages PP, gel des setters, persistance au boot, testé sur
+ * A6000), la solution du projet est recipe-lab (voir docs/picture-profiles-phase2.md).
+ * Cette classe reste un UTILITAIRE de génération de courbe, pas cette solution.
+ *
  * Java pur, aucune dépendance : testable hors boîtier et exécutable sur le Dalvik
  * du boîtier (pour générer la table sans PC).
  */

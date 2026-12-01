@@ -45,9 +45,10 @@ pmca-app/
       FocusStackPlan.java      plan focus stacking (pas de MAP, sens)
       Sequencer.java           exécute un plan contre Capture (cadence, dérive min)
       Capture.java  FrameType.java   abstraction de déclenchement + types d'image
-    isp/                     CŒUR — Java pur (Phase 2.1) :
-      GammaTable.java          fabrique la table gamma ISP 96xu32 (portage octet-
-                               identique de make_hwgamma.py) — S-Log2/Cine4/Rec709…
+    isp/                     UTILITAIRE — Java pur :
+      GammaTable.java          génère une table gamma ISP 96xu32 (portage octet-identique
+                               de make_hwgamma.py). NB : les Picture Profiles / S-Log « clés
+                               en main » = recipe-lab (voir ../docs/picture-profiles-phase2.md)
     monitor/                 CŒUR — Java pur (Phase 2.2) :
       LumaFrame.java           plan de luma (Y du live-view)
       Histogram.java  Zebra.java  FalseColor.java  Waveform.java

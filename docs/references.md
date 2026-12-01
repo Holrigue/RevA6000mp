@@ -45,8 +45,9 @@ mémoire et outils. Statut vérifié le 2026-11-30 (tous clonés avec succès).
 - Les anciennes tables DDR (`0..1024` u16, courbe Creative-Style 97 mots) sont **inertes** — les
   écrire ne fait rien (voir `docs/A6000_LOOK_MOD_ISP.md` dans le dépôt).
 
-### ⚠️ Réalité à intégrer (contredit une hypothèse du brief)
-D'après `recipe-lab` et `mods/look` : **l'A6000 n'a PAS de firmware Picture-Profile / S-Log
-caché.** On ne peut donc pas « activer » des profils S-Log2/Cine4 sélectionnables ; on peut
-seulement **baker un look / une courbe gamma custom** dans le chemin develop de base, injecté
-en RAM. Voir [`roadmap.md`](roadmap.md) Phase 2 pour la reformulation réaliste de l'objectif.
+### ⚠️ Réalité (Picture Profiles) + décision projet
+L'A6000 n'a **pas** de firmware Picture-Profile / S-Log caché à « activer » : il faut
+**écrire** gamma + matrice dans l'ISP (RAM). **`recipe-lab` a déjà productisé ça
+entièrement** (S-Log2/3, Cine1-4 avec vraies tables Sony, gamuts, réglages PP, gel des
+setters, persistance au boot, testé A6000). **Décision : RevA6000mp utilise recipe-lab et
+ne duplique pas** — voir [`picture-profiles-phase2.md`](picture-profiles-phase2.md).

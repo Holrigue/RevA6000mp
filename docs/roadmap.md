@@ -42,16 +42,15 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
 ## PHASE 2 — Faisabilité élevée (priorité haute)
 *Pipeline couleur & monitoring UI.*
 
-### 2.1 Look / courbes gamma log (ex-« Picture Profiles cachés ») 🟡
-- 🔎 Réalité : pas de firmware S-Log caché → on **bake** une courbe en RAM (pas de profils).
-- ✅ **Fabrique de table** : `com.reva6000mp.isp.GammaTable` (portage **octet-identique** de
-  `make_hwgamma.py`, courbes SLOG2/SLOG3/LOGC3/REC709/CINE1..4…), **testée**. Produit les
-  96×u32 pour `0xF3215300`.
-- ✅ **Notes RE** : [`reverse-engineering-notes/isp/isp-register-map.md`](../reverse-engineering-notes/isp/isp-register-map.md)
-  (offsets vérifiés, writers à geler, crédits).
-- 🟡 **Injection** (gammamod + gel writer) : procédure dans
-  [`ram-hooks/isp-gamma-inject.md`](../ram-hooks/isp-gamma-inject.md) — **à valider dans `a6000-qemu`**.
-- ⬜ **LUT Rec.709 (Gamma Display Assist)** sur l'overlay d'affichage uniquement — à investiguer.
+### 2.1 Picture Profiles / S-Log → **on utilise recipe-lab** ✅ (décision projet)
+- 🔎 Réalité : pas de firmware S-Log caché → il faut écrire gamma + matrice dans l'ISP (RAM).
+- ✅ **Déjà fait, complet et validé matériellement par `recipe-lab`** (S-Log2/3, Cine1-4 avec
+  vraies tables Sony, gamuts, réglages PP, gel des setters, persistant au boot). **On ne
+  duplique pas.** Détails : [`picture-profiles-phase2.md`](picture-profiles-phase2.md).
+- ℹ️ `com.reva6000mp.isp.GammaTable` conservé comme **utilitaire** de génération de courbe
+  (portage octet-identique de `make_hwgamma.py`), pas comme la solution PP.
+- ✅ **Notes RE** : [`reverse-engineering-notes/isp/isp-register-map.md`](../reverse-engineering-notes/isp/isp-register-map.md).
+- ⬜ **LUT Rec.709 (Gamma Display Assist)** overlay d'affichage — reste un apport possible côté RevA6000mp.
 
 ### 2.2 Outils d'exposition & cadrage (overlay graphique) 🟡
 - ✅ **Monitoring** : `com.reva6000mp.monitor` — `Histogram`, `Zebra` (seuil 100+ / bande peau),
