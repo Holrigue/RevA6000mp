@@ -28,7 +28,7 @@ public final class RgbFrame {
     /** Luma Rec.601 (0..255), la pondération usuelle pour la vidéo. */
     public static int luma601(int p) {
         int rr = r(p), gg = g(p), bb = b(p);
-        return (int) ((299 * rr + 587 * gg + 114 * bb) / 1000);
+        return (299 * rr + 587 * gg + 114 * bb) / 1000;
     }
 
     /** Extrait le plan de luma (Rec.601) sous forme de LumaFrame (pour réutiliser histogramme/zebra/…). */

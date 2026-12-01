@@ -104,12 +104,21 @@ java -cp /tmp/webbuild com.reva6000mp.web.WebServer /chemin/vers/une/carte 8080
 # puis ouvrir http://localhost:8080/
 ```
 
-## Builder l'APK (nécessite JDK + SDK Android)
+## Builder l'APK
+Deux options, auto-détectées par `build.sh` :
 ```bash
+# a) Ubuntu/Debian, sans SDK officiel (utilisé par la CI) :
+sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23
+./build.sh
+# b) SDK Android officiel :
 ANDROID_SDK=~/Android/Sdk BUILD_TOOLS=30.0.3 ./build.sh
-# -> out/apk/RevA6000mp.apk
+# -> out/apk/RevA6000mp.apk  (signé v1+v2 ; clé jetable si ANDROID_KEYSTORE absent)
 ```
-NDK non requis pour cette version (pas de code natif). Déploiement : `pmca-console.py`
+NDK non requis (pas de code natif). Les classes Sony (`com.sony.scalar.*`) sont fournies
+par le boîtier : on compile contre des stubs (`stubs/`) qui ne sont **jamais** embarqués
+(`build.sh` échoue s'ils se retrouvaient dans l'APK). La CI publie l'APK en artefact
+(`RevA6000mp-apk`). Validé hors boîtier : signature, manifeste, et conversion SPK
+aller-retour par Sony-PMCA-RE (`apk2spk`/`spk2apk`). **Non validé** : exécution sur boîtier. Déploiement : `pmca-console.py`
 de Sony-PMCA-RE en mode *updatershell*.
 
 > Aucune écriture risquée sur `nflasha`. Le serveur ne fait que **lire** la carte ;
