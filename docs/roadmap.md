@@ -124,6 +124,26 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 | 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
 | — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |
 
+## Piste future : firmware personnalisé (décision utilisateur du 2026-12-02)
+**On continue avec l'approche app PMCA + RAM** (elle fonctionne). L'utilisateur est **ouvert** à un
+firmware personnalisé plus tard, s'il débloque de gros gains que l'app ne peut pas offrir.
+La règle 4 de `CLAUDE.md` (« ne jamais flasher ») **reste en vigueur** jusqu'à une décision
+explicite de flasher réellement.
+
+- **Faisabilité** (sony-a6000-re, doc 03) : firmware CXD90014 **non signé**, seulement des CRC32 ;
+  la mise à jour 3.21 se remballe à l'octet près (fwtool). L'updater ne contrôle que les CRC, le
+  type de puce d'alimentation et la taille de NAND.
+- **Risque** : faible pour `/usr` (nflasha15) et Android (nflasha16), moyen pour `/system`
+  (nflasha3), **critique** pour le chargeur de démarrage et le microcode Darwin. Un brick réel
+  (nov. 2026) n'a été réparé que par micro-soudure sur le port SWD (sony-a6000-re, doc 11).
+- **Gains candidats** : débit/GOP vidéo (tables dans nflasha15, Phase 3.1). Hors de portée quoi
+  qu'il arrive : 4K, 10 bits, IBIS, tactile (matériel).
+- **Banc d'essai émulateur, avant tout flash réel** :
+  1. démarrage d'une image `/usr` ou `/system` modifiée (provisioning depuis l'updater déballé modifié) ;
+  2. répétition du flashage en mode updater par l'USB virtuel, puis retour au firmware officiel
+     (mode updater A6000 encore « à revérifier » dans a6000-qemu) ;
+  3. non couvrable : chargeur de démarrage et Darwin → **restent interdits**.
+
 ## À faire — vérifications en attente (état au 2026-12-02)
 Faites depuis la session locale (PC de l'utilisateur). Dumps, photos perso et clé de signature
 restent **hors dépôt**.
