@@ -424,6 +424,9 @@ public final class WebServer {
         StringBuilder j = new StringBuilder("{\"available\":").append(r != null);
         if (r != null) {
             RemoteJobs.Status st = r.status();
+            String why = r.unavailableReason();
+            j.append(",\"unavailable\":");
+            if (why == null) j.append("null"); else MediaIndex.jsonQuote(j, why);
             j.append(",\"state\":\"").append(st.state.name()).append('"');
             j.append(",\"kind\":");
             if (st.kind == null) j.append("null"); else j.append('"').append(st.kind.name()).append('"');

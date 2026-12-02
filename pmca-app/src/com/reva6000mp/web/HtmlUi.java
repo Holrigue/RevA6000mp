@@ -198,7 +198,8 @@ public final class HtmlUi {
         sb.append(" if(s.kind){t+=' — '+(K[s.kind]||s.kind);if(s.total>0)t+=' — image '+Math.max(0,s.index+1)+' / '+s.total;}\n");
         sb.append(" if(!busy&&s.kind)t+=' ('+s.taken+' prise(s))';$('stt').textContent=t;\n");
         sb.append(" $('pg').max=Math.max(1,s.total);$('pg').value=busy?Math.max(0,s.index):s.taken;\n");
-        sb.append(" var m=s.message||'';if(s.errors&&s.errors.length)m+=(m?' — ':'')+s.errors.join(' ; ');$('msg').textContent=m;\n");
+        sb.append(" var m=s.message||'';if(s.errors&&s.errors.length)m+=(m?' — ':'')+s.errors.join(' ; ');\n");
+        sb.append(" if(s.unavailable&&!busy)m=(m?m+' — ':'')+'Appareil photo indisponible : '+s.unavailable;$('msg').textContent=m;\n");
         sb.append(" $('stop').disabled=!busy;var b=document.querySelectorAll('form button');\n");
         sb.append(" for(var i=0;i<b.length;i++)b[i].disabled=busy;}\n");
         sb.append("function post(cmd,body){return fetch('/api/remote/'+cmd,{method:'POST',credentials:'same-origin',\n");

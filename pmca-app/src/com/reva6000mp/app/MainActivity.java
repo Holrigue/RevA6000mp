@@ -69,11 +69,11 @@ public class MainActivity extends Activity {
      * boîtier, comme une sortie par MENU. Le serveur web s'arrête avec elle.
      */
     private static final long UI_STALL_MS = 45000;
-    private volatile long uiAliveAt = System.currentTimeMillis();
+    private volatile long uiAliveAt = android.os.SystemClock.elapsedRealtime();
     private volatile boolean watchdogOn = true;
     private final Runnable uiHeartbeat = new Runnable() {
         public void run() {
-            uiAliveAt = System.currentTimeMillis();
+            uiAliveAt = android.os.SystemClock.elapsedRealtime();
             handler.postDelayed(this, 2000);
         }
     };
@@ -82,12 +82,18 @@ public class MainActivity extends Activity {
         handler.post(uiHeartbeat);
         Thread wd = new Thread(new Runnable() {
             public void run() {
+                Log.i(TAG, "garde-fou UI actif (" + (UI_STALL_MS / 1000) + " s)");
                 while (watchdogOn) {
                     try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
-                    long stalled = System.currentTimeMillis() - uiAliveAt;
+                    // Horloge monotone : insensible aux changements d'heure du boîtier.
+                    long stalled = android.os.SystemClock.elapsedRealtime() - uiAliveAt;
+                    if (watchdogOn && stalled > 10000) {
+                        Log.w(TAG, "thread UI sans réponse depuis " + (stalled / 1000) + " s");
+                    }
                     if (watchdogOn && stalled > UI_STALL_MS) {
                         Log.e(TAG, "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
-                        setAutoPowerOff(true);
+                        setAutoPowerOff(true);                  // asynchrone, ne bloque pas
+                        try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
                         android.os.Process.killProcess(android.os.Process.myPid());
                     }
                 }
@@ -130,24 +136,38 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void setAutoPowerOff(boolean enable) {
-        try {
-            Intent i = new Intent(ACTION_APO);
-            i.putExtra("apo_info", enable ? "APO/NORMAL" : "APO/NO");
-            sendBroadcast(i);
-        } catch (Throwable t) {
-            Log.e(TAG, "apo", t);
-        }
+    /** Asynchrone : un appel système bloqué ne doit jamais bloquer une série ni le garde-fou. */
+    private void setAutoPowerOff(final boolean enable) {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Intent i = new Intent(ACTION_APO);
+                    i.putExtra("apo_info", enable ? "APO/NORMAL" : "APO/NO");
+                    sendBroadcast(i);
+                } catch (Throwable t) {
+                    Log.e(TAG, "apo", t);
+                }
+            }
+        }, "reva-apo");
+        t.setDaemon(true);
+        t.start();
     }
 
+    /** Hors du thread UI : un appel au service Wi-Fi peut bloquer (et figer l'écran et MENU). */
     private void reconnectWifi() {
-        try {
-            if (wifi != null && wifi.getWifiState() == WifiManager.WIFI_STATE_ENABLED) {
-                Log.i(TAG, "wifi sans adresse : reconnect " + wifi.reconnect());
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    if (wifi != null && wifi.getWifiState() == WifiManager.WIFI_STATE_ENABLED) {
+                        Log.i(TAG, "wifi sans adresse : reconnect " + wifi.reconnect());
+                    }
+                } catch (Throwable t) {
+                    Log.e(TAG, "wifi reconnect", t);
+                }
             }
-        } catch (Throwable t) {
-            Log.e(TAG, "wifi reconnect", t);
-        }
+        }, "reva-wifi-reconnect");
+        t.setDaemon(true);
+        t.start();
     }
 
     @Override

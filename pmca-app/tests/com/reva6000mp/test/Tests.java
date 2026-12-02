@@ -1059,6 +1059,21 @@ public final class Tests {
         Thread.sleep(100);
         assertTrue(fr.status().state == RemoteJobs.State.DONE, "état de la nouvelle série, eu " + fr.status().state);
 
+        // Caméra déclarée indisponible PENDANT une série dont le fil reste bloqué : FAILED tout de suite
+        java.util.concurrent.Semaphore g2 = new java.util.concurrent.Semaphore(0);
+        FakeCamera stuckCam = new FakeCamera(ShutterScale.indexOf(1, 125), g2);
+        RemoteJobs sj = new RemoteJobs(stuckCam, INSTANT, Sequencer.SYSTEM_CLOCK);
+        sj.startShot();
+        Thread.sleep(50);
+        assertTrue(sj.status().running(), "série en cours (fil bloqué)");
+        stuckCam.unavailable = "la caméra n'a pas renvoyé la photo";
+        RemoteJobs.Status ss = sj.status();
+        assertTrue(ss.state == RemoteJobs.State.FAILED && ss.message.contains("pas renvoyé"), "FAILED, eu " + ss.state);
+        g2.release(10);                                    // le vieux fil finit sans réécrire l'état
+        Thread.sleep(100);
+        assertTrue(sj.status().state == RemoteJobs.State.FAILED, "état conservé");
+        stuckCam.unavailable = null;
+
         // Appareil photo indisponible : refus immédiat, rien n'est lancé
         cam.log.setLength(0);
         cam.unavailable = "CameraEx ne se charge pas";

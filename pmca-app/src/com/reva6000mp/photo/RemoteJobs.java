@@ -93,6 +93,18 @@ public final class RemoteJobs {
     private String lastStep;
 
     public synchronized Status status() {
+        // Caméra déclarée inutilisable pendant une série : la série échoue tout de suite, où que
+        // son fil soit bloqué (libération qui ne revient pas, etc.). Le fil ne réécrira pas l'état.
+        if (state == State.RUNNING) {
+            String why = camera.unavailableReason();
+            if (why != null) {
+                generation++;
+                state = State.FAILED;
+                message = why;
+                sequencer = null;
+                worker = null;
+            }
+        }
         String msg = message;
         if (state == State.RUNNING) {
             String step = camera.currentStep();
@@ -105,6 +117,11 @@ public final class RemoteJobs {
             msg = "étape : " + step + (stuck > STUCK_AFTER_MS ? " — semble bloqué depuis " + (stuck / 1000) + " s" : "");
         }
         return new Status(state, kind, index, total, taken, msg, new ArrayList<String>(errors));
+    }
+
+    /** Raison pour laquelle l'appareil photo est inutilisable, ou null. */
+    public String unavailableReason() {
+        return camera.unavailableReason();
     }
 
     private void checkAvailable() {

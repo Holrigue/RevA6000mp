@@ -153,6 +153,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         if (!done.await(PICTURE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
             unavailable = "la caméra n'a pas renvoyé la photo (" + (PICTURE_TIMEOUT_MS / 1000)
                     + " s) — quitter et relancer l'app";
+            if (!uiResponds()) unavailable += " (thread UI bloqué)";
             step("photo jamais revenue");
             throw new IllegalStateException(unavailable);
         }
@@ -197,6 +198,12 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     public void close() {
         session = false;
+        if (unavailable != null && unavailable.contains("thread UI")) {
+            // Le thread UI ne répond plus : la libération ne pourrait pas s'y exécuter.
+            step("libération impossible (thread UI bloqué)");
+            if (sessionListener != null) sessionListener.onSessionEnd();
+            return;
+        }
         step("libération");
         try {
             onUi(new Callable<Void>() { public Void call() { releaseCamera(); return null; } });
@@ -309,6 +316,17 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             t = t.getCause();
         }
         return String.valueOf(t);
+    }
+
+    /** Le thread UI exécute-t-il encore un appel posté (2 s max) ? */
+    private boolean uiResponds() {
+        final CountDownLatch ok = new CountDownLatch(1);
+        ui.post(new Runnable() { public void run() { ok.countDown(); } });
+        try {
+            return ok.await(2000, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            return false;
+        }
     }
 
     /** Le thread UI n'a pas exécuté l'appel dans le délai. */
