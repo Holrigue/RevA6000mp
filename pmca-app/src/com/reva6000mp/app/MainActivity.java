@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     /** Rafraîchit l'écran quand le boîtier obtient (ou perd) une adresse IP. */
     private final Runnable ipWatcher = new Runnable() {
         public void run() {
-            String ips = NetUtil.ipv4Addresses().toString();
+            String ips = String.valueOf(NetUtil.ipv4Addresses());
             if (!ips.equals(lastIps) && server != null) {
                 lastIps = ips;
                 showHeader(buildUrls(servedPort, servedDir));
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
             int port = server.start(PORT);
             servedPort = port;
             servedDir = dir;
-            lastIps = NetUtil.ipv4Addresses().toString();
+            lastIps = String.valueOf(NetUtil.ipv4Addresses());
             showHeader(buildUrls(port, dir));
             handler.postDelayed(ipWatcher, 2000);
             maybeStartSync(root, dir);

@@ -85,6 +85,17 @@ javac -encoding UTF-8 -source 8 -target 8 \
 if find "$OUT/classes" -path '*com/sony/*' | grep -q .; then
   echo "ERREUR : des classes com.sony.* se retrouveraient dans l'APK" >&2; exit 1
 fi
+# Le Dalvik d'Android 2.3 ne résout pas un invokeinterface vers une méthode d'Object
+# (ex. list.toString() -> NoSuchMethodError: java.util.List.toString), que javac récent émet.
+# Écrire String.valueOf(x) / appeler via Object. Le build échoue si un tel appel subsiste.
+BAD="$(for c in $(find "$OUT/classes" -name '*.class'); do
+  "$JAVA/javap" -c -p "$c" | grep -E 'invokeinterface.*InterfaceMethod [^ ]+\.(toString|hashCode|equals|getClass):' \
+    | sed "s|^ *|${c#$OUT/classes/}: |" || true
+done)"
+if [ -n "$BAD" ]; then
+  echo "ERREUR : appel d'une méthode d'Object via une interface (crash sur Android 2.3) :" >&2
+  echo "$BAD" >&2; exit 1
+fi
 
 echo "[3/5] $DEXER — dex (minSdk 10)"
 if [ "$DEXER" = "d8" ]; then

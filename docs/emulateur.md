@@ -59,6 +59,11 @@ Diagnostic : avec `A6K_WIFI=1`, le terminal de l'émulateur affiche la trace `ar
 - `A6K_WIFI_OPEN=1` lance TestAP **sans** mot de passe, pour séparer un problème WPA2 d'un
   problème d'association.
 
+État validé : avec **`A6K_WIFI_OPEN=1`** (TestAP sans cadenas, IP auto) tout fonctionne de bout
+en bout, depuis WSL et depuis Windows. Avec le mot de passe, le boîtier répond « Cannot find
+the access point » (cause pas encore isolée : saisie clavier via QMP ou poignée de main) →
+**utiliser l'AP ouvert** pour les tests en attendant.
+
 ## 5. Journaux
 Shell invité : `python3 tools/a6kshell.py --port 46310`. Android tourne dans un chroot
 `/android` :
@@ -78,3 +83,9 @@ l'UI via QMP.)
 - La busybox du boîtier n'a ni `wget` ni `nc` : pour tester en interne, pousser un petit
   client ARM (et le supprimer ensuite).
 - Toujours repartir de `state/a6000.nand.pristine` en cas de NAND émulée abîmée.
+- **Réinstallation refusée** (APK signée par une autre clé) : désinstaller une fois par
+  MENU → Application → Gestion des applications → Gérer et supprimer → touche Suppr → OK.
+  Depuis 32d934f la clé jetable (`pmca-app/debug.keystore`) reste la même d'un build à l'autre.
+- **Android 2.3 / Dalvik** : un `x.toString()` sur un type interface (ex. `List`) compilé par
+  un JDK récent plante (`NoSuchMethodError: java.util.List.toString`). Écrire `String.valueOf(x)`.
+  `pmca-app/build.sh` refuse désormais de construire un APK contenant ce motif.
