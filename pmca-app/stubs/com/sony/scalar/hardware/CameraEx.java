@@ -10,6 +10,8 @@
  *   .method public stopDirectShutter(Lcom/sony/scalar/hardware/CameraEx$DirectShutterStoppedCallback;)V
  *   .method public shiftFocusPosition(I)Z
  *   CameraEx$DirectShutterStoppedCallback.onShutterStopped(Lcom/sony/scalar/hardware/CameraEx;)V
+ *   .method public static open(ILcom/sony/scalar/hardware/CameraEx$OpenOptions;)Lcom/sony/scalar/hardware/CameraEx;
+ *   .method public release()V
  *   .method public adjustShutterSpeed(I)V
  *   .method public getNormalCamera()Landroid/hardware/Camera;
  *   .method public createParametersModifier(Landroid/hardware/Camera$Parameters;)Lcom/sony/scalar/hardware/CameraEx$ParametersModifier;
@@ -20,6 +22,14 @@
 package com.sony.scalar.hardware;
 
 public class CameraEx {
+    public static class OpenOptions {
+        public OpenOptions() { throw new RuntimeException("stub"); }
+    }
+
+    public static CameraEx open(int cameraId, OpenOptions options) { throw new RuntimeException("stub"); }
+
+    public void release() { throw new RuntimeException("stub"); }
+
     public interface DirectShutterStoppedCallback {
         void onShutterStopped(CameraEx camera);
     }

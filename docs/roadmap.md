@@ -116,8 +116,8 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 |---|---|---|---|
 | 4 | Compteur de déclenchements (MakerNote Sony 0x9050) | ✅ fait, vérifié vs ExifTool, validé dans l'émulateur (carte SD émulée) | à confirmer sur une vraie photo d'A6000 |
 | 7 | Téléchargement groupé ZIP + aperçus JPEG des RAW | ✅ fait | — |
-| 6 | **Bracketing étendu (HDR)** : 3–15 images, écart 1/3–3 EV | 🟡 cœur ✅ testé (`BracketPlan`, `ShutterStepper`, `Sequencer`) ; glue `CameraExCapture` écrite, **à valider** (émulateur puis boîtier) ; déclenchement depuis la télécommande web (#1) | vitesse via `adjustShutterSpeed` (validé A6000 par a6000-fw-decomp T025) |
-| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack, bracketing) | ⏭️ prochain | serveur + `Sequencer` existants ; déclenchement réel (dump) |
+| 6 | **Bracketing étendu (HDR)** : 3–15 images, écart 1/3–3 EV | 🟡 cœur ✅ testé (`BracketPlan`, `ShutterStepper`, `Sequencer`) ; lancé depuis la télécommande (#1) ; **à valider** (émulateur puis boîtier) | vitesse via `adjustShutterSpeed` (validé A6000 par a6000-fw-decomp T025) |
+| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack, bracketing) | 🟡 page `/remote` + API ✅ testées de bout en bout (faux boîtier) ; glue `CameraExCapture` sur le modèle de RemoteShutter (testé A6000) ; **à valider dans l'émulateur** | serveur + `Sequencer` existants ; déclenchement réel (dump) |
 | 2 | Déclenchement intelligent : détection de mouvement / d'éclairs | 💡 plus tard | calcul testable ; déclenchement (dump) |
 | 3 | Timelapse jour → nuit (« holy grail ») : rampe vitesse/ISO | 💡 plus tard | API d'exposition (dump) |
 | 5 | Calculateurs astro (règle 500/NPF, pixels 3,9 µm) + ND → BULB | 💡 plus tard | aucun (calcul pur) |
@@ -155,7 +155,8 @@ restent **hors dépôt**.
 | 3 | Sauvegarde des dumps NAND (NAS / disque externe), puis suppression des copies en double | ⬜ hors dépôt |
 | 4 | **Reproductibilité depuis zéro** : `build-emulator.sh` sur un arbre vierge, puis `run-emulator.sh` avec `A6K_WIFI_OPEN=1`, `A6K_SD`, QMP/camui, **sans étape manuelle** | ⬜ |
 | 5 | WPA2 dans l'émulateur (facultatif) : `A6K_WIFI=1`, relever les lignes `air …` en validant le mot de passe | ⬜ |
-| 6 | Bracketing étendu (#6) | ⬜ dès que la télécommande web (#1) existe (émulateur d'abord) |
+| 6 | Bracketing étendu (#6) | ⬜ via `/remote`, émulateur d'abord |
+| 9 | **Télécommande (#1) dans l'émulateur** : photo simple, intervallomètre court, focus, bracketing ; vérifier que la photo **apparaît dans DCIM** (le boîtier l'enregistre-t-il lui-même ?), et les journaux | ⬜ |
 | 7 | Réinstallation sur le vrai boîtier avec la **même clé** (`debug.keystore` sauvegardé hors dépôt) | rappel : sinon désinstaller d'abord par Gestion des applications |
 | 8 | Débridage OpenMemories-Tweak (écrit dans `Backup.bin`) | décision séparée de l'utilisateur, plus tard |
 

@@ -52,6 +52,7 @@ pmca-app/
       ShutterScale.java        échelle des vitesses A6000 au 1/3 EV (1/4000 … 30 s)
       ShutterStepper.java      amène la vitesse sur une cible (adjustShutterSpeed, sens appris)
       ExposureControl.java     lecture/réglage de la vitesse (implémenté par CameraExCapture)
+      RemoteJobs.java          télécommande : une série à la fois, état, arrêt, validation préalable
     isp/                     UTILITAIRE — Java pur :
       GammaTable.java          génère une table gamma ISP 96xu32 (portage octet-identique
                                de make_hwgamma.py). NB : les Picture Profiles / S-Log « clés
@@ -102,6 +103,9 @@ NTP, parsing config. (Le serveur web se teste aussi à la main : voir plus bas.)
 | GET | `/thumb?path=…&dl=1` | Télécharge l'aperçu JPEG d'un RAW (`<nom>-apercu.JPG`). |
 | GET/HEAD | `/` | Galerie HTML (vignettes JPEG et RAW) ; sans session : formulaire PIN. |
 | GET/HEAD | `/api/files` | Toutes les photos en JSON, plus récentes d'abord. |
+| GET | `/remote` | **Télécommande** (page) : photo, intervallomètre, focus stacking, bracketing étendu. |
+| GET | `/api/remote/status` | État de la série (JSON : état, type, image en cours / total, erreurs). |
+| POST | `/api/remote/{shoot,interval,focus,bracket,stop}` | Lance / arrête une série. 400 = paramètres refusés (rien n'est déclenché), 409 = série déjà en cours ou boîtier pas en mode M, 503 = indisponible. Une requête d'une autre origine (en-tête `Origin` différent) → 403. |
 | GET/HEAD | `/files/REL` | Le fichier (RAW/JPEG). En-tête `Range` géré (reprise/stream). |
 
 Sécurité : chemins validés par `StorageRoot` (rejet de `..`, chemins absolus,

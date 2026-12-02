@@ -10,6 +10,7 @@
  *   GET/HEAD /                      la page navigateur (galerie HTML)
  *   GET/HEAD /api/files             toutes les photos (JSON), plus récentes d'abord
  *   GET/HEAD /files/REL  (+ Range)  le fichier lui-même (RAW ou JPEG), reprise possible
+ *   GET      /remote                 télécommande (page) ; /api/remote/* : état + commandes
  */
 package com.reva6000mp.web;
 
@@ -30,6 +31,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
+
+import com.reva6000mp.photo.BracketPlan;
+import com.reva6000mp.photo.RemoteJobs;
 
 public final class WebServer {
     public static final int MAX_CONNECTIONS = 6;
@@ -57,6 +61,8 @@ public final class WebServer {
     private ServerSocket serverSocket;
     private Thread acceptThread;
     private volatile boolean running;
+    /** Télécommande (null = boîtier non piloté : les routes /api/remote/* répondent 503). */
+    private volatile RemoteJobs remote;
 
     /** Sécurisé par défaut : PIN aléatoire à 6 chiffres (voir {@link #accessControl()}). */
     public WebServer(StorageRoot root, String cameraName, Logger log) {
@@ -68,6 +74,11 @@ public final class WebServer {
         this.cameraName = cameraName == null ? "A6000" : cameraName;
         this.log = log == null ? SILENT : log;
         this.access = access == null ? AccessControl.withRandomPin() : access;
+    }
+
+    /** Active la télécommande (déclenchement, intervallomètre, focus stacking, bracketing). */
+    public void setRemote(RemoteJobs remote) {
+        this.remote = remote;
     }
 
     /** Le contrôle d'accès (le PIN est à afficher sur l'écran du boîtier). */
@@ -205,6 +216,10 @@ public final class WebServer {
             if (!"POST".equals(req.method)) throw new HttpException(405, "method not allowed", "Allow", "POST");
             return zip(req, in, out);
         }
+        if (p.startsWith("/api/remote/") && "POST".equals(req.method)) {
+            if (!access.isAuthorized(req)) throw new HttpException(401, "authentification requise (PIN affiché sur le boîtier)");
+            return remoteCommand(req, p.substring("/api/remote/".length()), in, out);
+        }
         if (!head && !"GET".equals(req.method))
             throw new HttpException(405, "method not allowed", "Allow", "GET, HEAD");
         if (p.equals("/logout")) {
@@ -241,6 +256,12 @@ public final class WebServer {
             }
             j.append('}');
             return send(out, 200, "application/json; charset=utf-8", Utf8.bytes(j.toString()), head);
+        }
+        if (p.equals("/remote")) {
+            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.remotePage(cameraName, remote != null)), head);
+        }
+        if (p.equals("/api/remote/status")) {
+            return send(out, 200, "application/json; charset=utf-8", Utf8.bytes(remoteStatusJson()), head);
         }
         if (p.equals("/api/files")) {
             byte[] b = Utf8.bytes(MediaIndex.toJson(MediaIndex.scan(root)));
@@ -317,6 +338,106 @@ public final class WebServer {
         out.write(Utf8.bytes(sb.toString()));
         ZipExport.write(items, out);
         return 200;
+    }
+
+    // ------------------------------------------------------------------ télécommande
+
+    private static final int MAX_REMOTE_FORM = 2048;
+
+    /**
+     * POST /api/remote/{shoot|interval|focus|bracket|stop}. Réponse : l'état (JSON).
+     * 400 = paramètres refusés (rien n'est déclenché), 409 = série déjà en cours ou boîtier pas
+     * dans le bon mode, 503 = télécommande indisponible. Une requête venant d'une autre origine
+     * (page tierce ouverte dans le même navigateur) est refusée en 403.
+     */
+    private int remoteCommand(HttpRequest req, String cmd, InputStream in, OutputStream out)
+            throws IOException, HttpException {
+        String origin = req.header("Origin");
+        String host = req.header("Host");
+        if (origin != null && (host == null || !origin.equals("http://" + host))) {
+            throw new HttpException(403, "origine refusée");
+        }
+        RemoteJobs r = remote;
+        if (r == null) throw new HttpException(503, "télécommande indisponible sur ce boîtier");
+        String form = Utf8.string(req.body(in, MAX_REMOTE_FORM));
+        try {
+            if (cmd.equals("shoot")) {
+                r.startShot();
+            } else if (cmd.equals("interval")) {
+                r.startInterval(intParam(form, "frames"), secondsParam(form, "interval"),
+                        secondsParam(form, "delay"));
+            } else if (cmd.equals("focus")) {
+                String dir = HttpRequest.formParam(form, "dir");
+                r.startFocusStack(intParam(form, "frames"), intParam(form, "step"),
+                        "near".equals(dir) ? -1 : 1, 300);
+            } else if (cmd.equals("bracket")) {
+                String o = HttpRequest.formParam(form, "order");
+                BracketPlan.Order order = "dark".equals(o) ? BracketPlan.Order.DARK_TO_BRIGHT
+                        : "bright".equals(o) ? BracketPlan.Order.BRIGHT_TO_DARK : BracketPlan.Order.CENTER_FIRST;
+                r.startBracket(new BracketPlan(intParam(form, "frames"), intParam(form, "step"), order, 500));
+            } else if (cmd.equals("stop")) {
+                r.stop();
+            } else {
+                throw new HttpException(404, "commande inconnue");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new HttpException(400, e.getMessage());
+        } catch (IllegalStateException e) {
+            throw new HttpException(409, e.getMessage());
+        } catch (HttpException e) {
+            throw e;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("remote " + cmd, e);
+            throw new HttpException(500, "échec : " + e.getMessage());
+        }
+        return send(out, 200, "application/json; charset=utf-8", Utf8.bytes(remoteStatusJson()), false);
+    }
+
+    private static int intParam(String form, String name) throws HttpException {
+        String v = HttpRequest.formParam(form, name);
+        try {
+            return Integer.parseInt(v == null ? "" : v.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("paramètre « " + name + " » invalide");
+        }
+    }
+
+    /** Secondes (décimales acceptées, virgule ou point) -> millisecondes. Vide = 0. */
+    private static long secondsParam(String form, String name) throws HttpException {
+        String v = HttpRequest.formParam(form, name);
+        if (v == null || v.trim().length() == 0) return 0;
+        try {
+            double d = Double.parseDouble(v.trim().replace(',', '.'));
+            if (Double.isNaN(d) || Double.isInfinite(d) || d < 0 || d > 1e7) throw new NumberFormatException();
+            return Math.round(d * 1000.0);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("paramètre « " + name + " » invalide");
+        }
+    }
+
+    String remoteStatusJson() {
+        RemoteJobs r = remote;
+        StringBuilder j = new StringBuilder("{\"available\":").append(r != null);
+        if (r != null) {
+            RemoteJobs.Status st = r.status();
+            j.append(",\"state\":\"").append(st.state.name()).append('"');
+            j.append(",\"kind\":");
+            if (st.kind == null) j.append("null"); else j.append('"').append(st.kind.name()).append('"');
+            j.append(",\"index\":").append(st.index);
+            j.append(",\"total\":").append(st.total);
+            j.append(",\"taken\":").append(st.taken);
+            j.append(",\"message\":");
+            if (st.message == null) j.append("null"); else MediaIndex.jsonQuote(j, st.message);
+            j.append(",\"errors\":[");
+            for (int i = 0; i < st.errors.size(); i++) {
+                if (i > 0) j.append(',');
+                MediaIndex.jsonQuote(j, st.errors.get(i));
+            }
+            j.append(']');
+        }
+        return j.append('}').toString();
     }
 
     /** Nombre max de photos récentes examinées pour trouver un compteur (lecture bornée). */
@@ -464,11 +585,13 @@ public final class WebServer {
             case 403: return "Forbidden";
             case 404: return "Not Found";
             case 405: return "Method Not Allowed";
+            case 409: return "Conflict";
             case 411: return "Length Required";
             case 413: return "Payload Too Large";
             case 416: return "Range Not Satisfiable";
             case 429: return "Too Many Requests";
             case 500: return "Internal Server Error";
+            case 503: return "Service Unavailable";
             default: return "Status";
         }
     }

@@ -23,7 +23,11 @@ import android.os.Handler;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SurfaceView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import com.reva6000mp.photo.RemoteJobs;
 
 import com.reva6000mp.sync.FtpClient;
 import com.reva6000mp.sync.NasSync;
@@ -44,6 +48,9 @@ public class MainActivity extends Activity {
     private TextView text;
     /** Sync en cours (annulée à la fermeture de l'app). */
     private volatile NasSync activeSync;
+    /** Télécommande web : déclenchement, intervallomètre, focus stacking, bracketing. */
+    private CameraExCapture cameraGlue;
+    private RemoteJobs remote;
     /** Le boîtier ne reste pas connecté à l'AP enregistré : l'app doit allumer le Wi-Fi elle-même. */
     private WifiManager wifi;
     /** Vrai si c'est l'app qui a allumé le Wi-Fi (on l'éteint alors à la sortie). */
@@ -71,7 +78,13 @@ public class MainActivity extends Activity {
         text.setGravity(Gravity.CENTER);
         text.setTextSize(18);
         text.setPadding(24, 24, 24, 24);
-        setContentView(text);
+        // Comme RemoteShutter (a6000-fw-decomp, testé sur A6000) : une SurfaceView de 1 px à côté
+        // du texte ; le déclenchement à distance se fait sans afficher de preview.
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.addView(text, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
+        layout.addView(new SurfaceView(this), new LinearLayout.LayoutParams(1, 1));
+        setContentView(layout);
         enableWifi();
         startServer();
     }
@@ -99,6 +112,9 @@ public class MainActivity extends Activity {
                 public void info(String m) { Log.i(TAG, m); }
                 public void error(String m, Throwable t) { Log.e(TAG, m, t); }
             });
+            cameraGlue = new CameraExCapture();
+            remote = new RemoteJobs(cameraGlue);
+            server.setRemote(remote);
             int port = server.start(PORT);
             servedPort = port;
             servedDir = dir;
@@ -196,6 +212,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < ips.size(); i++) {
                 sb.append("http://").append(ips.get(i)).append(':').append(port).append("/\n");
             }
+            sb.append("Télécommande : http://").append(ips.get(0)).append(':').append(port).append("/remote\n");
         }
         if (server != null && server.accessControl().enabled()) {
             // Seul quelqu'un qui voit cet écran peut ouvrir la galerie.
@@ -243,6 +260,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(ipWatcher);
+        if (remote != null) remote.stop();   // série interrompue entre deux images
+        if (cameraGlue != null) cameraGlue.shutdown();
         NasSync sync = activeSync;
         if (sync != null) sync.cancel();   // la sync ne continue pas en fond sans UI
         if (server != null) {
@@ -253,5 +272,8 @@ public class MainActivity extends Activity {
             try { wifi.setWifiEnabled(false); } catch (Throwable t) { Log.e(TAG, "wifi off", t); }
         }
         super.onDestroy();
+        // Comme RemoteShutter (testé sur A6000) : terminer le processus libère pour de bon le port
+        // 8080 et la caméra, sinon un thread restant peut bloquer la prochaine ouverture de l'app.
+        android.os.Process.killProcess(android.os.Process.myPid());
     }
 }

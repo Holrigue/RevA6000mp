@@ -40,6 +40,7 @@ import com.reva6000mp.photo.Capture;
 import com.reva6000mp.photo.BracketPlan;
 import com.reva6000mp.photo.ExposureControl;
 import com.reva6000mp.photo.FocusStackPlan;
+import com.reva6000mp.photo.RemoteJobs;
 import com.reva6000mp.photo.ShutterScale;
 import com.reva6000mp.photo.ShutterStepper;
 import com.reva6000mp.photo.FrameType;
@@ -71,6 +72,8 @@ public final class Tests {
         run("BracketPlan (ordres, bornes)", new T() { public void go() throws Exception { testBracketPlan(); } });
         run("ShutterStepper (sens appris, blocage)", new T() { public void go() throws Exception { testShutterStepper(); } });
         run("Sequencer bracketing (mock)", new T() { public void go() throws Exception { testSequencerBracket(); } });
+        run("RemoteJobs (séries, refus, arrêt)", new T() { public void go() throws Exception { testRemoteJobs(); } });
+        run("Web : télécommande de bout en bout", new T() { public void go() throws Exception { testWebRemote(); } });
         run("GammaTable (vs référence)", new T() { public void go() throws Exception { testGammaTable(); } });
         run("Histogram luma", new T() { public void go() throws Exception { testHistogram(); } });
         run("Zebra seuil/bande", new T() { public void go() throws Exception { testZebra(); } });
@@ -928,6 +931,169 @@ public final class Tests {
             assertTrue(http(port, "GET", "/files/%2e%2e/etc/passwd", cookie, null).status == 400, "traversée -> 400");
         } finally {
             srv.stop();
+        }
+    }
+
+    // ----------------------------------------------------------- télécommande (#1)
+
+    /** Faux boîtier pour la télécommande : journalise ; peut bloquer takePicture jusqu'à libération. */
+    static final class FakeCamera implements RemoteJobs.Camera {
+        final StringBuilder log = new StringBuilder();
+        final FakeExposure exposure;
+        final java.util.concurrent.Semaphore gate;   // null = pas de blocage
+        FakeCamera(int speedIndex, java.util.concurrent.Semaphore gate) {
+            this.exposure = new FakeExposure(speedIndex, 1, null);
+            this.gate = gate;
+        }
+        public Capture capture() {
+            return new Capture() {
+                public void open() { synchronized (log) { log.append("open;"); } }
+                public void takePicture() throws Exception {
+                    if (gate != null) gate.acquire();
+                    synchronized (log) { log.append("take@").append(ShutterScale.label(exposure.index)).append(';'); }
+                }
+                public void bulb(long ms) { synchronized (log) { log.append("bulb;"); } }
+                public void focusShift(int n) { synchronized (log) { log.append("focus:").append(n).append(';'); } }
+                public void close() { synchronized (log) { log.append("close;"); } }
+            };
+        }
+        public ExposureControl exposure() { return exposure; }
+        String log() { synchronized (log) { return log.toString(); } }
+    }
+
+    private static void waitIdle(RemoteJobs r) throws Exception {
+        r.join(5000);
+        assertTrue(!r.status().running(), "série terminée à temps");
+    }
+
+    private static void testRemoteJobs() throws Exception {
+        FakeCamera cam = new FakeCamera(ShutterScale.indexOf(1, 125), null);
+        RemoteJobs r = new RemoteJobs(cam, INSTANT, Sequencer.SYSTEM_CLOCK);
+        assertTrue(r.status().state == RemoteJobs.State.IDLE, "IDLE au départ");
+
+        r.startShot();
+        waitIdle(r);
+        assertTrue(cam.log().equals("open;take@1/125;close;"), "photo simple, eu " + cam.log());
+        assertTrue(r.status().state == RemoteJobs.State.DONE && r.status().taken == 1, "DONE, 1 prise");
+
+        cam.log.setLength(0);
+        r.startFocusStack(3, 4, -1, 0);
+        waitIdle(r);
+        assertTrue(cam.log().equals("open;take@1/125;focus:-4;take@1/125;focus:-4;take@1/125;close;"), "focus, eu " + cam.log());
+
+        cam.log.setLength(0);
+        r.startBracket(new BracketPlan(3, 3, BracketPlan.Order.DARK_TO_BRIGHT, 0));
+        waitIdle(r);
+        assertTrue(cam.log().equals("open;take@1/250;take@1/125;take@1/60;close;"), "bracket, eu " + cam.log());
+        assertTrue(ShutterScale.label(cam.exposure.index).equals("1/125"), "vitesse restaurée");
+
+        // Refus AVANT déclenchement : paramètres aberrants, plan irréalisable
+        cam.log.setLength(0);
+        final RemoteJobs rr = r;
+        expectIae(new Runnable() { public void run() { rr.startInterval(0, 5000, 0); } }, "0 image");
+        expectIae(new Runnable() { public void run() { rr.startInterval(10, 200, 0); } }, "intervalle < 1 s");
+        expectIae(new Runnable() { public void run() { rr.startFocusStack(1, 5, 1, 0); } }, "focus 1 image");
+        cam.exposure.index = ShutterScale.indexOf(1, 2000);
+        try {
+            r.startBracket(new BracketPlan(9, 9, BracketPlan.Order.CENTER_FIRST, 0));
+            throw new RuntimeException("bracket irréalisable accepté");
+        } catch (IllegalArgumentException e) {
+            assertTrue(cam.log().length() == 0, "rien déclenché");
+        }
+
+        // Une seule série à la fois, et arrêt pendant une attente d'intervalle (horloge réelle)
+        cam.exposure.index = ShutterScale.indexOf(1, 125);
+        RemoteJobs real = new RemoteJobs(cam, Sequencer.SYSTEM_SLEEPER, Sequencer.SYSTEM_CLOCK);
+        cam.log.setLength(0);
+        real.startInterval(100, 60000, 0);
+        long t0 = System.currentTimeMillis();
+        while (real.status().taken == 0 && real.status().index < 0 && System.currentTimeMillis() - t0 < 3000) Thread.sleep(10);
+        try {
+            real.startShot();
+            throw new RuntimeException("deuxième série acceptée");
+        } catch (IllegalStateException expected) { }
+        assertTrue(real.stop(), "stop accepté");
+        real.join(3000);
+        RemoteJobs.Status st = real.status();
+        assertTrue(st.state == RemoteJobs.State.CANCELLED, "CANCELLED (eu " + st.state + ")");
+        assertTrue(cam.log().startsWith("open;take@1/125;") && cam.log().endsWith("close;"), "1 image puis fermeture, eu " + cam.log());
+    }
+
+    private static void testWebRemote() throws Exception {
+        File card = tmpDir("remotecard");
+        java.util.concurrent.Semaphore gate = new java.util.concurrent.Semaphore(0);
+        FakeCamera cam = new FakeCamera(ShutterScale.indexOf(1, 60), gate);
+        com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
+                com.reva6000mp.web.AccessControl.withPin("975310", null));
+        int port = srv.start(0);
+        try {
+            // Sans télécommande : 503 ; sans session : 401
+            String cookie = loginCookie(port, "975310");
+            assertTrue(http(port, "POST", "/api/remote/shoot", cookie, "").status == 503, "pas de remote -> 503");
+            assertTrue(http(port, "GET", "/remote", cookie, null).body.contains("indisponible"), "page : indisponible");
+            RemoteJobs r = new RemoteJobs(cam, INSTANT, Sequencer.SYSTEM_CLOCK);
+            srv.setRemote(r);
+            assertTrue(http(port, "POST", "/api/remote/shoot", null, "").status == 401, "sans PIN -> 401");
+            assertTrue(http(port, "GET", "/api/remote/status", null, null).status == 401, "état sans PIN -> 401");
+
+            Resp page = http(port, "GET", "/remote", cookie, null);
+            assertTrue(page.status == 200 && page.body.contains("Bracketing") && page.body.contains("/api/remote/"), "page télécommande");
+            assertTrue(http(port, "GET", "/", cookie, null).body.contains("href=\"/remote\""), "lien depuis la galerie");
+
+            // Une photo : la requête démarre la série et rend l'état RUNNING (photo bloquée par la gate)
+            Resp shot = http(port, "POST", "/api/remote/shoot", cookie, "");
+            assertTrue(shot.status == 200 && shot.body.contains("\"state\":\"RUNNING\"") && shot.body.contains("\"kind\":\"SHOT\""),
+                    "shoot -> RUNNING, eu " + shot.body);
+            assertTrue(http(port, "POST", "/api/remote/interval", cookie, "frames=5&interval=2").status == 409, "occupé -> 409");
+            gate.release();
+            r.join(3000);
+            Resp st = http(port, "GET", "/api/remote/status", cookie, null);
+            assertTrue(st.body.contains("\"state\":\"DONE\"") && st.body.contains("\"taken\":1"), "DONE, eu " + st.body);
+
+            // Paramètres refusés (400), message lisible ; plan de bracketing irréalisable (400)
+            Resp bad = http(port, "POST", "/api/remote/interval", cookie, "frames=abc&interval=2");
+            assertTrue(bad.status == 400 && bad.body.contains("frames"), "frames invalide -> 400, eu " + bad.body);
+            assertTrue(http(port, "POST", "/api/remote/interval", cookie, "frames=5&interval=0.2").status == 400, "intervalle trop court");
+            cam.exposure.index = ShutterScale.indexOf(1, 2000);
+            Resp br = http(port, "POST", "/api/remote/bracket", cookie, "frames=9&step=9&order=center");
+            assertTrue(br.status == 400 && br.body.contains("1/4000"), "bracket irréalisable -> 400, eu " + br.body);
+            assertTrue(http(port, "POST", "/api/remote/nope", cookie, "").status == 404, "commande inconnue -> 404");
+
+            // Bracketing accepté, vitesse restaurée
+            cam.exposure.index = ShutterScale.indexOf(1, 60);
+            gate.release(3);
+            Resp ok = http(port, "POST", "/api/remote/bracket", cookie, "frames=3&step=3&order=dark");
+            assertTrue(ok.status == 200, "bracket -> 200, eu " + ok.status + " " + ok.body);
+            r.join(3000);
+            assertTrue(cam.log().contains("take@1/125;take@1/60;take@1/30;") && ShutterScale.label(cam.exposure.index).equals("1/60"),
+                    "bracket via web, eu " + cam.log());
+
+            // Requête d'une autre origine (page tierce) : refusée avant toute action
+            String raw = rawHttp(port, "POST /api/remote/shoot HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                    + "\r\nOrigin: http://evil.example\r\nCookie: " + cookie
+                    + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            assertTrue(raw.startsWith("HTTP/1.1 403"), "origine tierce -> 403, eu " + raw.split("\r\n")[0]);
+            String same = rawHttp(port, "POST /api/remote/stop HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                    + "\r\nOrigin: http://127.0.0.1:" + port + "\r\nCookie: " + cookie
+                    + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            assertTrue(same.startsWith("HTTP/1.1 200"), "même origine -> 200, eu " + same.split("\r\n")[0]);
+        } finally {
+            gate.release(100);
+            srv.stop();
+        }
+    }
+
+    /** Requête HTTP brute (pour les en-têtes que HttpURLConnection filtre, comme Origin). */
+    private static String rawHttp(int port, String request) throws Exception {
+        java.net.Socket s = new java.net.Socket(java.net.Proxy.NO_PROXY);
+        try {
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 3000);
+            s.setSoTimeout(3000);
+            s.getOutputStream().write(request.getBytes("UTF-8"));
+            s.getOutputStream().flush();
+            return new String(MockFtp.readAll(s.getInputStream()), "UTF-8");
+        } finally {
+            s.close();
         }
     }
 
