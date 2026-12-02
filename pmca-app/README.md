@@ -119,7 +119,7 @@ sur le réseau peut provoquer ce verrouillage (gêne, pas accès) ; pas de HTTPS
 
 ## Tester le cœur hors boîtier (sans SDK)
 ```bash
-javac -d /tmp/webbuild pmca-app/src/com/reva6000mp/web/*.java
+javac -d /tmp/webbuild pmca-app/src/com/reva6000mp/web/*.java pmca-app/src/com/reva6000mp/photo/*.java
 java -cp /tmp/webbuild com.reva6000mp.web.WebServer /chemin/vers/une/carte 8080
 # puis ouvrir http://localhost:8080/
 ```

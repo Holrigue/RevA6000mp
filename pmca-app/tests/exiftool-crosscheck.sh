@@ -11,7 +11,7 @@ command -v exiftool >/dev/null || { echo "exiftool absent (apt install libimage-
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/cls" "$WORK/files"
-javac -encoding UTF-8 -d "$WORK/cls" src/com/reva6000mp/web/*.java \
+javac -encoding UTF-8 -d "$WORK/cls" src/com/reva6000mp/web/*.java src/com/reva6000mp/photo/*.java \
   tests/com/reva6000mp/test/SonyFixtures.java tests/com/reva6000mp/test/ShutterCrossCheck.java
 java -cp "$WORK/cls" com.reva6000mp.test.SonyFixtures "$WORK/files"
 rm -f "$WORK/files/a6300.jpg"      # autre table Sony : volontairement non pris en charge
