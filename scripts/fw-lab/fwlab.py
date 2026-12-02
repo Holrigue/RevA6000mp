@@ -116,8 +116,22 @@ def cmd_check(a) -> int:
     block0 = data[:img.block_size]
     rebuilt, _info = tpzl.rebuild(img, {0: block0}, workers=1)
     log(f"reconstruction sans modification identique à l'octet : {'OUI' if rebuilt == part else 'NON'}")
-    fs = cramfs.Cramfs(data)
-    log(f"cramfs : {fs.size} o, CRC {'OK' if fs.crc_ok() else fs.crc_ok()}, {len(fs.entries())} entrées")
+    try:
+        fs = cramfs.Cramfs(data)
+    except cramfs.CramfsError as e:
+        log(f"cramfs non reconnu : {e}")
+        magic = bytes.fromhex("453dcd28")
+        hits, pos = [], data.find(magic)
+        while pos >= 0 and len(hits) < 10:
+            hits.append(pos)
+            pos = data.find(magic, pos + 1)
+        log(f"magic cramfs trouvé aux décalages : {[hex(h) for h in hits] or 'aucun'}")
+        for h in hits[:3]:
+            log(f"  0x{h:x} : signature {data[h + 16:h + 32]!r}")
+        nz = next((i for i in range(min(len(data), 1 << 20)) if data[i]), None)
+        log(f"premier octet non nul : {hex(nz) if nz is not None else 'aucun dans le 1er Mio'}")
+        return 1
+    log(f"cramfs (superbloc à {fs.base}) : {fs.size} o, CRC {'OK' if fs.crc_ok() else fs.crc_ok()}, {len(fs.entries())} entrées")
     return 0 if (not viol and rebuilt == part and fs.crc_ok() is not False) else 1
 
 
@@ -243,45 +257,80 @@ def build_tpzl(raw: bytes) -> bytes:
     return bytes(head + body)
 
 
-def cmd_selftest(_a) -> int:
-    if not shutil.which("mkfs.cramfs"):
-        raise SystemExit("mkfs.cramfs requis (paquet util-linux / cramfsprogs)")
-    with tempfile.TemporaryDirectory() as t:
+TESTDATA = os.path.join(HERE, "testdata")
+
+
+def synthetic_root(root: str) -> None:
+    """Arborescence de test déterministe (aucune donnée Sony) : un texte et un binaire de 5 pages."""
+    import random
+    rnd = random.Random(6000)
+    os.makedirs(os.path.join(root, "share", "doc"))
+    os.makedirs(os.path.join(root, "bin"))
+    lines = ["%04d option_%d = %d ; build %x" % (i, i * 7, i * i, i * 1234567) for i in range(400)]
+    open(os.path.join(root, "share", "doc", "version.txt"), "w").write("userland 3.21 original\n" + "\n".join(lines))
+    open(os.path.join(root, "bin", "tool"), "wb").write(bytes(rnd.getrandbits(8) for _ in range(18000)))
+
+
+def synthetic_images(t: str, regenerate: bool = False) -> dict:
+    """{nom: image cramfs} : construites par mkfs.cramfs si présent, sinon les images versionnées de testdata/."""
+    out = {}
+    if shutil.which("mkfs.cramfs"):
         root = os.path.join(t, "usr")
-        os.makedirs(os.path.join(root, "share", "doc"))
-        os.makedirs(os.path.join(root, "bin"))
-        lines = ["%04d option_%d = %d ; build %x" % (i, i * 7, i * i, i * 1234567) for i in range(400)]
-        open(os.path.join(root, "share", "doc", "version.txt"), "w").write("userland 3.21 original\n" + "\n".join(lines))
-        open(os.path.join(root, "bin", "tool"), "wb").write(os.urandom(70000))
-        subprocess.run(["mkfs.cramfs", root, os.path.join(t, "fs")], check=True, stdout=subprocess.DEVNULL)
-        fsimg = open(os.path.join(t, "fs"), "rb").read()
-        part = build_tpzl(fsimg)
-        off, size = 8192, tpzl._align(len(part) + 300000)
-        dump = os.path.join(t, "dump.bin")
-        with open(dump, "wb") as f:
-            f.write(os.urandom(off) + part + b"\0" * (size - len(part)) + os.urandom(4096))
-        img = tpzl.TpzlImage.parse(read_region(dump, off, size))
-        assert not tpzl.hardware_violations(img), "TPZL synthétique invalide"
-        data = img.decompressed()
-        rebuilt, _ = tpzl.rebuild(img, {0: data[:img.block_size]}, workers=1)
-        assert rebuilt == part, "reconstruction sans modification non identique"
-        region = read_region(dump, off, size)
-        new_region, report = patch_partition(region, img, data, "share/doc/version.txt",
-                                             b"3.21 original", b"3.21 REVA-LAB")
-        out = os.path.join(t, "fs-mod")
-        img2 = tpzl.TpzlImage.parse(new_region)
-        open(out, "wb").write(img2.decompressed()[:cramfs.Cramfs(img2.decompressed()).size])
-        r = subprocess.run(["fsck.cramfs", "--extract=" + os.path.join(t, "x"), out], capture_output=True, text=True)
-        assert r.returncode == 0, "fsck.cramfs : " + r.stderr
-        txt = open(os.path.join(t, "x", "share", "doc", "version.txt")).read()
-        assert txt.startswith("userland 3.21 REVA-LAB"), txt[:40]
-        assert open(os.path.join(t, "x", "bin", "tool"), "rb").read() == open(os.path.join(root, "bin", "tool"), "rb").read()
-        log(f"selftest OK : TPZL {len(img.entries)} blocs, identique sans modif, patch ({report['methode']}) "
-            f"vérifié par fsck.cramfs, blocs modifiés {report['blocs_tpzl_modifies']}")
-        # Variante « en place » : modification qui se compresse au moins aussi bien.
-        region3, rep3 = patch_partition(region, img, data, "share/doc/version.txt",
-                                        b"3.21 original", b"3.21 aaaaaaaa")
-        log(f"selftest OK : variante {rep3['methode']}, blocs modifiés {rep3['blocs_tpzl_modifies']}")
+        synthetic_root(root)
+        for name, opts in (("plain", []), ("pad512", ["-p"])):
+            f = os.path.join(t, name)
+            subprocess.run(["mkfs.cramfs", *opts, root, f], check=True, stdout=subprocess.DEVNULL)
+            out[name] = open(f, "rb").read()
+            if regenerate:
+                os.makedirs(TESTDATA, exist_ok=True)
+                open(os.path.join(TESTDATA, f"fs-{name}.cramfs"), "wb").write(out[name])
+    else:
+        for name in ("plain", "pad512"):
+            out[name] = open(os.path.join(TESTDATA, f"fs-{name}.cramfs"), "rb").read()
+    return out
+
+
+def _selftest_one(t: str, name: str, fsimg: bytes) -> None:
+    fs0 = cramfs.Cramfs(fsimg)
+    assert fs0.crc_ok() is not False, f"{name} : CRC de l'image de test"
+    tool0 = fs0.read("bin/tool")
+    part = build_tpzl(fsimg)
+    off, size = 8192, tpzl._align(len(part) + 300000)
+    dump = os.path.join(t, f"dump-{name}")
+    with open(dump, "wb") as f:
+        f.write(os.urandom(off) + part + b"\0" * (size - len(part)) + os.urandom(4096))
+    region = read_region(dump, off, size)
+    img = tpzl.TpzlImage.parse(region)
+    assert not tpzl.hardware_violations(img), "TPZL synthétique invalide"
+    data = img.decompressed()
+    rebuilt, _ = tpzl.rebuild(img, {0: data[:img.block_size]}, workers=1)
+    assert rebuilt == part, "reconstruction sans modification non identique"
+    for find, repl in ((b"3.21 original", b"3.21 REVA-LAB"), (b"3.21 original", b"3.21 aaaaaaaa")):
+        new_region, report = patch_partition(region, img, data, "share/doc/version.txt", find, repl)
+        dec = tpzl.TpzlImage.parse(new_region).decompressed()
+        fs2 = cramfs.Cramfs(dec)
+        assert fs2.read("share/doc/version.txt").startswith(b"userland " + repl), "contenu relu"
+        assert fs2.read("bin/tool") == tool0, "autre fichier modifié"
+        how = "notre lecteur"
+        if shutil.which("fsck.cramfs"):
+            out = os.path.join(t, f"mod-{name}")
+            open(out, "wb").write(dec[:fs2.size])
+            x = os.path.join(t, f"x-{name}-{report['methode'].replace(' ', '')}")
+            r = subprocess.run(["fsck.cramfs", "--extract=" + x, out], capture_output=True, text=True)
+            assert r.returncode == 0, "fsck.cramfs : " + r.stderr
+            assert open(os.path.join(x, "share", "doc", "version.txt"), "rb").read().startswith(b"userland " + repl)
+            assert open(os.path.join(x, "bin", "tool"), "rb").read() == tool0
+            how = "fsck.cramfs"
+        log(f"selftest OK [{name}, superbloc à {fs0.base}] : identique sans modif ; patch {report['methode']} "
+            f"vérifié par {how}, blocs TPZL modifiés {report['blocs_tpzl_modifies']}")
+
+
+def cmd_selftest(a) -> int:
+    if not shutil.which("mkfs.cramfs"):
+        log("mkfs.cramfs absent : images de test versionnées (scripts/fw-lab/testdata/)")
+    with tempfile.TemporaryDirectory() as t:
+        for name, fsimg in synthetic_images(t, a.regenerate).items():
+            _selftest_one(t, name, fsimg)
     return 0
 
 
@@ -301,7 +350,8 @@ def main() -> int:
     sp = sub.add_parser("patch"); common(sp)
     sp.add_argument("--out", required=True); sp.add_argument("--file", required=True)
     sp.add_argument("--find", required=True); sp.add_argument("--replace", required=True)
-    sub.add_parser("selftest")
+    sp = sub.add_parser("selftest")
+    sp.add_argument("--regenerate", action="store_true", help="réécrit testdata/ (nécessite mkfs.cramfs)")
     a = p.parse_args()
     return {"check": cmd_check, "ls": cmd_ls, "cat": cmd_cat, "patch": cmd_patch, "selftest": cmd_selftest}[a.cmd](a)
 

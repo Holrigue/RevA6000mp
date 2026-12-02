@@ -70,10 +70,17 @@ class Cramfs:
     def __init__(self, data: bytes):
         if len(data) < 76:
             raise CramfsError("image trop courte")
-        magic, size, flags = struct.unpack_from("<III", data, 0)
+        # Comme le noyau (cramfs_fill_super) : superbloc à 0, sinon à 512 (image « paddée »,
+        # mkcramfs -p). Les décalages des inodes restent absolus depuis le début de l'image.
+        base = 0
+        magic = struct.unpack_from("<I", data, 0)[0]
+        if magic != MAGIC and len(data) >= 512 + 76 and struct.unpack_from("<I", data, 512)[0] == MAGIC:
+            base = 512
+            magic = MAGIC
         if magic != MAGIC:
-            raise CramfsError(f"magic cramfs absent (0x{magic:08x}) — image non prise en charge")
-        if data[16:32] != SIGNATURE:
+            raise CramfsError(f"magic cramfs absent à 0 et à 512 (0x{magic:08x}) — image non prise en charge")
+        size, flags = struct.unpack_from("<II", data, base + 4)
+        if data[base + 16:base + 32] != SIGNATURE:
             raise CramfsError("signature « Compressed ROMFS » absente")
         if flags & ~SUPPORTED_FLAGS:
             raise CramfsError(f"options cramfs non prises en charge : 0x{flags:x}")
@@ -82,6 +89,7 @@ class Cramfs:
         if size > len(data):
             raise CramfsError(f"taille déclarée {size} > image {len(data)}")
         self.data = data
+        self.base = base
         self.size = size
         self.flags = flags
 
@@ -89,7 +97,7 @@ class Cramfs:
 
     def entries(self) -> list[Entry]:
         out: list[Entry] = []
-        mode, size, _nl, offset = _inode(self.data, 64)
+        mode, size, _nl, offset = _inode(self.data, self.base + 64)
         out.append(Entry("/", mode, size, offset))
         self._walk("", offset, size, out)
         return out
@@ -144,7 +152,7 @@ class Cramfs:
     def crc_ok(self) -> bool | None:
         if not self.flags & FLAG_FSID_V2:
             return None
-        return crc(self.data[:self.size]) == struct.unpack_from("<I", self.data, 32)[0]
+        return crc(self.data[:self.size], self.base) == struct.unpack_from("<I", self.data, self.base + 32)[0]
 
     # ------------------------------------------------------------------ patch
 
@@ -181,9 +189,9 @@ class Cramfs:
         img[start:new_size] = struct.pack(f"<{n}I", *ptrs) + b"".join(pages) + b"\0" * (new_size - cur)
         c = struct.unpack_from("<I", img, e.ipos + 8)[0]
         struct.pack_into("<I", img, e.ipos + 8, (c & 0x3F) | ((start // 4) << 6))
-        struct.pack_into("<I", img, 4, new_size)
+        struct.pack_into("<I", img, self.base + 4, new_size)
         if self.flags & FLAG_FSID_V2:
-            struct.pack_into("<I", img, 32, crc(bytes(img[:new_size])))
+            struct.pack_into("<I", img, self.base + 32, crc(bytes(img[:new_size]), self.base))
         return bytes(img)
 
     def _patch_in_place(self, path: str, new_content: bytes) -> bytes:
@@ -205,8 +213,7 @@ class Cramfs:
                 raise _NoFit(f"page {i} : {len(comp)} B compressés > emplacement de {b - a} B")
             img[a:b] = comp + b"\0" * (b - a - len(comp))
         if self.flags & FLAG_FSID_V2:
-            struct.pack_into("<I", img, 32, 0)
-            struct.pack_into("<I", img, 32, crc(bytes(img[:self.size])))
+            struct.pack_into("<I", img, self.base + 32, crc(bytes(img[:self.size]), self.base))
         return bytes(img)
 
 
@@ -224,8 +231,9 @@ def _smallest_zlib(raw: bytes) -> bytes:
     return best
 
 
-def crc(image: bytes) -> int:
-    """CRC32 cramfs : sur toute l'image, champ fsid.crc (octets 32..35) mis à zéro."""
-    z = bytearray(image)
+def crc(image: bytes, base: int = 0) -> int:
+    """CRC32 cramfs : de superbloc à la fin (le bourrage de 512 o n'est PAS compté, comme
+    mkcramfs -p / fsck.cramfs), champ fsid.crc mis à zéro."""
+    z = bytearray(image[base:])
     z[32:36] = b"\0\0\0\0"
     return zlib.crc32(bytes(z)) & 0xFFFFFFFF

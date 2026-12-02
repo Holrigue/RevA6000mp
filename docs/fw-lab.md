@@ -13,7 +13,7 @@ modifie (l'original est lu, jamais écrit).
 |---|---|---|
 | Partition | `nflasha15` = `/usr`, décalage `0x08B40000`, 100 Mio | sony-a6000-re doc 02 (`partinf.conf`) |
 | Conteneur | TPZL (compression Sony), blocs 64 Kio = 16 registres de 4096 o, alignés sur 512 o | doc 12 |
-| Système de fichiers | cramfs | doc 02 |
+| Système de fichiers | cramfs ; superbloc à 0, ou à 512 après bourrage, comme le noyau le cherche | doc 02 |
 | Taille / CRC dans la mise à jour 3.21 | 84 042 977 o, `df198ecd` | doc 02 |
 
 **Outillage** : `scripts/fw-lab/fwlab.py`, qui importe l'encodeur TPZL **corrigé** d'a6000-fw-decomp
@@ -36,6 +36,7 @@ cache de `/usr` décompressé va dans `references/a6000-qemu/state/fw-lab/` (ign
    ```bash
    python3 scripts/fw-lab/fwlab.py selftest
    ```
+   Avec `mkfs.cramfs` et `fsck.cramfs` (util-linux ; **absents d'Ubuntu 26.04**), l'auto-test fabrique ses images et fait vérifier le résultat par `fsck.cramfs`. Sans eux, il utilise les petites images synthétiques de `scripts/fw-lab/testdata/` et vérifie avec son propre lecteur (contrôle plus faible). Il couvre les deux dispositions de cramfs : superbloc à 0, et superbloc à 512 après un bourrage (`mkcramfs -p`).
 1. **Contrôles sur ton dump**, en lecture seule. La décompression TPZL prend de quelques secondes à une minute, puis le résultat est en cache. Seules les pages modifiées sont recompressées, environ 1 s chacune.
    ```bash
    python3 scripts/fw-lab/fwlab.py check --dump ~/dumps/NAND-3.21.BIN --fw references/a6000-qemu/firmware
