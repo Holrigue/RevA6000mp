@@ -62,6 +62,12 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     /** null = utilisable ; sinon la raison (sondage au démarrage, ou thread UI bloqué). */
     private volatile String unavailable = "vérification de l'appareil photo en cours, réessaie dans quelques secondes";
     private volatile String step = "aucune";
+    /**
+     * Vrai entre takePicture et son callback. Tant qu'une photo est en attente, on ne libère JAMAIS la
+     * caméra : dans a6000-qemu, release() pendant une prise jamais revenue fige le thread UI, puis tout
+     * le système invité. Mieux vaut garder la caméra ouverte et laisser l'app quitter normalement.
+     */
+    private volatile boolean picturePending;
 
     public CameraExCapture(SessionListener listener) {
         this.sessionListener = listener;
@@ -138,11 +144,13 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<Integer> size = new AtomicReference<Integer>();
         step("déclenchement (takePicture)");
+        picturePending = true;
         onUi(new Callable<Void>() {
             public Void call() throws Exception {
                 camera.takePicture(null, null, new Camera.PictureCallback() {
                     public void onPictureTaken(byte[] data, Camera c) {
                         size.set(data == null ? 0 : data.length);
+                        picturePending = false;
                         done.countDown();
                     }
                 });
@@ -198,6 +206,11 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     public void close() {
         session = false;
+        if (picturePending) {
+            step("libération évitée : une photo est encore en attente (la libérer bloquerait le boîtier)");
+            if (sessionListener != null) sessionListener.onSessionEnd();
+            return;
+        }
         if (unavailable != null && unavailable.contains("thread UI")) {
             // Le thread UI ne répond plus : la libération ne pourrait pas s'y exécuter.
             step("libération impossible (thread UI bloqué)");
@@ -244,10 +257,18 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         });
     }
 
-    /** Libère la caméra (sortie de l'app). */
+    /** Libère la caméra (sortie de l'app), sauf si une photo est encore en attente (voir picturePending). */
     public void shutdown() {
         session = false;
+        if (picturePending) {
+            Log.w(TAG, "sortie : libération de la caméra évitée (photo en attente)");
+            return;
+        }
         release();
+    }
+
+    public boolean picturePending() {
+        return picturePending;
     }
 
     // ---------------------------------------------------------------- interne
