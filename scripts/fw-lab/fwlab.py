@@ -238,16 +238,27 @@ def cmd_patch(a) -> int:
         raise SystemExit(f"e2fsck refuse le /usr modifié : {report['e2fsck_apres']}")
     log("copie du dump…")
     tmp = a.out + ".tmp"
-    shutil.copyfile(a.dump, tmp)
-    os.chmod(tmp, 0o600)
-    with open(tmp, "r+b") as f:
-        f.seek(a.offset)
-        f.write(new_region)
-    with open(tmp, "rb") as f:          # contrôle : relecture de la région écrite
-        f.seek(a.offset)
-        if f.read(len(new_region)) != new_region:
-            raise SystemExit("relecture de la copie incorrecte")
-    os.replace(tmp, a.out)
+    if os.path.exists(tmp):
+        raise SystemExit(f"refus : {tmp} existe déjà (reste d'un essai précédent ? le supprimer)")
+    done = False
+    try:
+        shutil.copyfile(a.dump, tmp)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError as e:            # ex. /mnt/c sous WSL (DrvFs) : droits Unix non gérés
+            log(f"avertissement : droits 600 non appliqués ({e}) — préférer le disque Linux de WSL")
+        with open(tmp, "r+b") as f:
+            f.seek(a.offset)
+            f.write(new_region)
+        with open(tmp, "rb") as f:      # contrôle : relecture de la région écrite
+            f.seek(a.offset)
+            if f.read(len(new_region)) != new_region:
+                raise SystemExit("relecture de la copie incorrecte")
+        os.replace(tmp, a.out)
+        done = True
+    finally:
+        if not done and os.path.exists(tmp):
+            os.remove(tmp)               # jamais de copie partielle de 480 Mo laissée derrière
     report["copie"] = os.path.abspath(a.out)
     report["sha256_copie"] = sha256(open(a.out, "rb").read())
     print(json.dumps(report, ensure_ascii=False, indent=2))

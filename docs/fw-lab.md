@@ -57,7 +57,7 @@ cache de `/usr` décompressé va dans `references/a6000-qemu/state/fw-lab/` (ign
    python3 scripts/fw-lab/fwlab.py ls --dump ~/dumps/NAND-3.21.BIN --grep share --max-size 20000
    python3 scripts/fw-lab/fwlab.py cat --dump ~/dumps/NAND-3.21.BIN share/…/fichier.txt | head
    ```
-3. **Produire la copie modifiée.** Le remplacement doit avoir **la même longueur** et apparaître une seule fois :
+3. **Produire la copie modifiée.** Le remplacement doit avoir **la même longueur** et apparaître une seule fois. Mettre `--out` sur le **disque Linux de WSL** (`~/…`) et non sur `/mnt/c` : DrvFs ne gère pas les droits Unix et c'est beaucoup plus lent.
    ```bash
    python3 scripts/fw-lab/fwlab.py patch --dump ~/dumps/NAND-3.21.BIN --out ~/dumps/NAND-3.21-fwlab.BIN \
      --file share/…/fichier.txt --find "TexteExistant" --replace "REVA-LAB-OK!"
@@ -72,6 +72,19 @@ cache de `/usr` décompressé va dans `references/a6000-qemu/state/fw-lab/` (ign
    - `md5sum` d'un ou deux binaires de `/usr` identique à la NAND normale ;
    - RevA6000mp s'installe et se lance.
 6. **Ménage** : supprimer la copie modifiée, `state/a6000-mod.nand*` et, si l'espace manque, le cache `state/fw-lab/`.
+
+## Résultat sur le dump 3.21 de l'utilisateur (2026-12-02) ✅
+- `check` :
+  - TPZL de 2373 blocs, identique à l'image de la mise à jour 3.21 (CRC `df198ecd`) ;
+  - reconstruction sans modification **identique à l'octet** ;
+  - ext2 de 151 816 blocs, 685 fichiers.
+- `patch` de `/usr/share/network/remotecontrol/index.html`, page servie seulement par une fonction réseau Sony :
+  - `<title>RemoteControl</title>` → `<title>REVA-LAB-TEST</title>` ;
+  - **1 bloc ext2 et 1 bloc TPZL** modifiés, **table TPZL identique à celle de Sony** ;
+  - `e2fsck` OK avant et après ;
+  - dump original inchangé (MD5).
+- `run-mod.sh` : provisionnement d'une NAND séparée, démarrage jusqu'à l'écran de prise de vue. `/dev/dnflasha15` monté en `/usr` (ext2, lecture seule), le nouveau titre est visible, et les MD5 de `bootin.elf` et `rcvcmd.elf` sont identiques à l'original.
+- **Conclusion** : la chaîne « déballer → modifier l'ext2 → remballer le TPZL → provisionner → démarrer » est prouvée **dans l'émulateur, à froid**. Rien n'a été flashé sur le boîtier, et la règle 4 reste en vigueur (voir la WBI plus haut).
 
 ## Ce que ce banc prouve, et ce qu'il ne prouve pas
 - ✅ Format et contenu : le vrai noyau et le vrai pilote NAND de Sony lisent la partition reconstruite, à froid, et la modification est visible.
