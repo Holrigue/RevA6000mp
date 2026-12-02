@@ -124,6 +124,21 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 | 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
 | — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |
 
+## À faire — vérifications en attente (état au 2026-12-02)
+Faites depuis la session locale (PC de l'utilisateur). Dumps, photos perso et clé de signature
+restent **hors dépôt**.
+
+| # | Vérification | État / note |
+|---|---|---|
+| 1 | **Installation sur le vrai boîtier** (`pmca-console` v0.18 Windows, `install -f`) | ⏸️ tentée : « Switching to app install mode » puis délai dépassé, le boîtier a disparu de l'USB (aucun `VID_054C` pendant plus de 90 s). Regarder l'**écran du boîtier** (demande de confirmation ? extinction ?), puis relancer. Ensuite : lancer l'app, PIN, serveur web sur le vrai Wi-Fi, `/api/shutter` |
+| 2 | Compteur de déclenchements sur une **vraie photo** (JPEG + ARW) | ⬜ comparer à ExifTool ; photos hors dépôt |
+| 3 | Sauvegarde des dumps NAND (NAS / disque externe), puis suppression des copies en double | ⬜ hors dépôt |
+| 4 | **Reproductibilité depuis zéro** : `build-emulator.sh` sur un arbre vierge, puis `run-emulator.sh` avec `A6K_WIFI_OPEN=1`, `A6K_SD`, QMP/camui, **sans étape manuelle** | ⬜ |
+| 5 | WPA2 dans l'émulateur (facultatif) : `A6K_WIFI=1`, relever les lignes `air …` en validant le mot de passe | ⬜ |
+| 6 | Bracketing étendu (#6) | ⬜ dès que la télécommande web (#1) existe (émulateur d'abord) |
+| 7 | Réinstallation sur le vrai boîtier avec la **même clé** (`debug.keystore` sauvegardé hors dépôt) | rappel : sinon désinstaller d'abord par Gestion des applications |
+| 8 | Débridage OpenMemories-Tweak (écrit dans `Backup.bin`) | décision séparée de l'utilisateur, plus tard |
+
 ## Validation dans `a6000-qemu` (dump NAND du boîtier de l'utilisateur, FW 3.21)
 | Étape | Statut |
 |---|---|
