@@ -43,10 +43,21 @@ A6K_USB=127.0.0.1:7643 python pmca-console.py install -d socket -f RevA6000mp.ap
   l'état du serveur, le **PIN d'accès** et le dossier servi (`/mnt/sdcard`).
 
 ## 4. Accéder au serveur web depuis l'hôte
-1. Associer le boîtier à TestAP : **MENU → Sans fil → Réglage point d'accès**, mot de passe
-   `testpass123`.
-2. Relancer l'app RevA6000mp pour qu'elle affiche l'IP.
+1. Enregistrer TestAP : **MENU → Sans fil → Réglage point d'accès**, mot de passe
+   `testpass123`. Comme le vrai boîtier, il se connecte, obtient une IP (DHCP), puis se
+   **déconnecte** et affiche « Enregistré » : c'est normal (RE_WIFI.md §11).
+2. Lancer l'app RevA6000mp : elle **allume le Wi-Fi** elle-même (`setWifiEnabled(true)`, comme
+   recipe-lab), le boîtier se reconnecte à TestAP et l'écran affiche l'IP dès qu'elle arrive.
+   Le Wi-Fi est éteint à la sortie de l'app si c'est elle qui l'a allumé.
 3. Ouvrir `http://127.0.0.1:18080/`, saisir le PIN affiché.
+
+Diagnostic : avec `A6K_WIFI=1`, le terminal de l'émulateur affiche la trace `ar6003_air`.
+- `air connected to vif 0 0` : l'association a eu lieu (puis la poignée de main WPA2).
+- `air connect: no such network` : le SSID demandé ne correspond à aucun AP virtuel.
+- **Aucune ligne** après avoir validé le mot de passe : la commande CONNECT n'est jamais
+  arrivée au modèle (ou a été ignorée, trop courte) → le refus vient de l'interface du boîtier.
+- `A6K_WIFI_OPEN=1` lance TestAP **sans** mot de passe, pour séparer un problème WPA2 d'un
+  problème d'association.
 
 ## 5. Journaux
 Shell invité : `python3 tools/a6kshell.py --port 46310`. Android tourne dans un chroot

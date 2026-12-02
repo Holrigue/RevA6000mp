@@ -69,10 +69,14 @@ fi
 # ensuite associer le boîtier à TestAP (MENU -> Sans fil -> Réglage point d'accès).
 WIFI_ARGS=()
 WEB_PORT="${A6K_WEB_PORT:-18080}"
+# A6K_WIFI_OPEN=1 : AP ouvert (sans mot de passe) pour isoler un souci de WPA2.
+# Trace « air » du modèle (connected to / connect: no such network / EAPOL) sur stderr.
 if [ "${A6K_WIFI:-0}" = "1" ]; then
+  if [ "${A6K_WIFI_OPEN:-0}" = "1" ]; then AP_SPEC="ssid=TestAP"; else AP_SPEC="ssid=TestAP,psk=testpass123"; fi
   WIFI_ARGS=(-netdev "user,id=w0,net=192.168.77.0/24,hostfwd=tcp:127.0.0.1:${WEB_PORT}-:8080"
              -global ar6003-sdio.netdev=w0
-             -global "ar6003-sdio.aps=ssid=TestAP,psk=testpass123")
+             -global "ar6003-sdio.aps=${AP_SPEC}"
+             -trace "ar6003_air")
 fi
 
 echo "==> Lancement de l'émulateur"
@@ -83,7 +87,7 @@ if [ ${#QMP_ARGS[@]} -gt 0 ]; then
 fi
 echo "    PMCA via USB  : pmca-console.py info -d socket  (A6K_USB=${USB_ADDR})"
 if [ ${#WIFI_ARGS[@]} -gt 0 ]; then
-  echo "    Wi-Fi émulé   : AP TestAP / testpass123 ; serveur web de l'app -> http://127.0.0.1:${WEB_PORT}/"
+  echo "    Wi-Fi émulé   : AP ${AP_SPEC} ; serveur web de l'app -> http://127.0.0.1:${WEB_PORT}/"
 fi
 echo
 
