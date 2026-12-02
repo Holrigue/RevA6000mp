@@ -107,6 +107,8 @@ redémarrer le boîtier émulé.
   associated with CameraEx », « recursive native library load attempt (libcameraex_jni.so) »).
   Le déclenchement à distance ne peut donc pas y être validé. L'app le détecte au démarrage et
   la télécommande répond « appareil photo indisponible » au lieu de rester bloquée.
+  **Contrôle (2026-12-02)** : RemoteShutter d'a6000-fw-decomp, qui déclenche un vrai A6000, donne
+  exactement la même erreur dans l'émulateur. C'est une limite de l'émulateur, pas de notre code.
 - **Réinstallation refusée** (APK signée par une autre clé) : désinstaller une fois par
   MENU → Application → Gestion des applications → Gérer et supprimer → touche Suppr → OK.
   Depuis 32d934f la clé jetable (`pmca-app/debug.keystore`) reste la même d'un build à l'autre.
