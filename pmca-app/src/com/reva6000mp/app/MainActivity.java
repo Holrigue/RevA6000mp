@@ -62,6 +62,40 @@ public class MainActivity extends Activity {
     private String lastIps = "";
     /** Rafraîchit l'écran quand le boîtier obtient (ou perd) une adresse IP. */
     private int noIpTicks;
+
+    /**
+     * Garde-fou : si le thread UI ne traite plus rien pendant 45 s (vu dans a6000-qemu après un
+     * déclenchement : la touche MENU ne passait plus), l'app se termine d'elle-même pour rendre le
+     * boîtier, comme une sortie par MENU. Le serveur web s'arrête avec elle.
+     */
+    private static final long UI_STALL_MS = 45000;
+    private volatile long uiAliveAt = System.currentTimeMillis();
+    private volatile boolean watchdogOn = true;
+    private final Runnable uiHeartbeat = new Runnable() {
+        public void run() {
+            uiAliveAt = System.currentTimeMillis();
+            handler.postDelayed(this, 2000);
+        }
+    };
+
+    private void startUiWatchdog() {
+        handler.post(uiHeartbeat);
+        Thread wd = new Thread(new Runnable() {
+            public void run() {
+                while (watchdogOn) {
+                    try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
+                    long stalled = System.currentTimeMillis() - uiAliveAt;
+                    if (watchdogOn && stalled > UI_STALL_MS) {
+                        Log.e(TAG, "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
+                        setAutoPowerOff(true);
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    }
+                }
+            }
+        }, "reva-ui-watchdog");
+        wd.setDaemon(true);
+        wd.start();
+    }
     private final Runnable ipWatcher = new Runnable() {
         public void run() {
             List<String> list = NetUtil.ipv4Addresses();
@@ -132,6 +166,7 @@ public class MainActivity extends Activity {
         setContentView(layout);
         enableWifi();
         startServer();
+        startUiWatchdog();
     }
 
     /** Allume le Wi-Fi station : le boîtier se reconnecte alors à l'AP enregistré (MENU -> Sans fil). */
@@ -315,6 +350,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        watchdogOn = false;
+        handler.removeCallbacks(uiHeartbeat);
         handler.removeCallbacks(ipWatcher);
         if (remote != null) remote.stop();   // série interrompue entre deux images
         if (cameraGlue != null) cameraGlue.shutdown();

@@ -39,7 +39,9 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     private static final String TAG = "RevA6000mp";
     private static final String CAMERA_EX = "com.sony.scalar.hardware.CameraEx";
     /** Délai max entre takePicture et son callback (pose ≤ 30 s + traitement). */
-    private static final long PICTURE_TIMEOUT_MS = 60000;
+    /** Délai max entre takePicture et son callback (pose ≤ 30 s, traitement compris). Au-delà, la
+     *  caméra est déclarée indisponible (vu dans a6000-qemu : le callback ne revient jamais). */
+    private static final long PICTURE_TIMEOUT_MS = 45000;
     private static final long UI_TIMEOUT_MS = 30000;
     private static final long STOP_CALLBACK_SLACK_MS = 5000;
     private static final int OPEN_TRIES = 6;
@@ -94,7 +96,10 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                     cx.getMethod("open", int.class, Class.forName(CAMERA_EX + "$OpenOptions"));
                     cx.getMethod("getNormalCamera");
                     unavailable = null;
-                    step("sondage OK");
+                    // Ne prouve pas que la caméra marche : dans a6000-qemu la classe se charge malgré
+                    // « Could not load classes associated with CameraEx ». Le délai sur le retour de la
+                    // photo (et sur le thread UI) couvre ce cas au premier déclenchement.
+                    step("classe CameraEx chargée");
                 } catch (Throwable e) {
                     unavailable = "CameraEx ne se charge pas (" + cause(e) + ")";
                     step("sondage en échec : " + cause(e));
@@ -146,7 +151,10 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         });
         step("attente du retour de la photo");
         if (!done.await(PICTURE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            throw new IllegalStateException("pas de retour du boîtier après le déclenchement");
+            unavailable = "la caméra n'a pas renvoyé la photo (" + (PICTURE_TIMEOUT_MS / 1000)
+                    + " s) — quitter et relancer l'app";
+            step("photo jamais revenue");
+            throw new IllegalStateException(unavailable);
         }
         step("photo prise, jpeg " + size.get() + " o");
     }
@@ -326,6 +334,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             }
         });
         if (!done.await(UI_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+            unavailable = "le boîtier ne répond plus (thread UI bloqué) — quitter et relancer l'app";
             throw new UiBlocked();
         }
         Exception e = error.get();

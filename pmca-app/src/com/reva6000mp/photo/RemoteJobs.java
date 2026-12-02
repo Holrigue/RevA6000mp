@@ -112,11 +112,41 @@ public final class RemoteJobs {
         if (why != null) throw new IllegalStateException("appareil photo indisponible : " + why);
     }
 
-    /** Annule la série en cours (effet entre deux images). Sans effet si rien ne tourne. */
+    /** Délai laissé à une série pour s'arrêter d'elle-même après stop(), avant de la déclarer arrêtée. */
+    public static final long FORCE_STOP_MS = 3000;
+    /** Incrémenté à chaque série et à chaque arrêt forcé : un fil bloqué ne réécrit pas l'état d'après. */
+    private int generation;
+
+    /**
+     * Annule la série en cours : effet entre deux images, et interruption des attentes. Si la série
+     * ne s'est pas terminée {@link #FORCE_STOP_MS} plus tard (caméra qui ne répond plus), elle est
+     * déclarée arrêtée quand même : l'état redevient utilisable même si le fil reste bloqué.
+     */
     public synchronized boolean stop() {
         if (state != State.RUNNING || sequencer == null) return false;
         sequencer.cancel();
         if (worker != null) worker.interrupt();   // abrège une attente d'intervalle
+        final int gen = generation;
+        Thread force = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    sleeper.sleep(FORCE_STOP_MS);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                synchronized (RemoteJobs.this) {
+                    if (generation == gen && state == State.RUNNING) {
+                        generation++;
+                        state = State.CANCELLED;
+                        message = "arrêtée ; la caméra ne répondait plus";
+                        sequencer = null;
+                        worker = null;
+                    }
+                }
+            }
+        }, "reva-remote-force-stop");
+        force.setDaemon(true);
+        force.start();
         return true;
     }
 
@@ -217,6 +247,7 @@ public final class RemoteJobs {
     private synchronized void start(Kind k, int frames, final Job job) {
         if (state == State.RUNNING) throw new IllegalStateException("une série est déjà en cours");
         final Sequencer seq = new Sequencer();
+        final int gen = ++generation;
         sequencer = seq;
         state = State.RUNNING;
         kind = k;
@@ -236,6 +267,9 @@ public final class RemoteJobs {
                         errors.add((i < 0 ? "restauration" : "image " + (i + 1)) + " : " + describe(t));
                     }
                 }
+                // La caméra est devenue inutilisable (photo jamais revenue, thread UI bloqué) :
+                // inutile de continuer l'intervallomètre, on arrête la série.
+                if (camera.unavailableReason() != null) seq.cancel();
             }
             public void onDone(int n) {
                 synchronized (RemoteJobs.this) { taken = n; }
@@ -256,8 +290,15 @@ public final class RemoteJobs {
                     msg = describe(t);
                 }
                 synchronized (RemoteJobs.this) {
+                    if (generation != gen) return;     // arrêt déjà forcé : l'état n'est plus le nôtre
                     if (n >= 0) taken = n;
-                    if (end == State.DONE && !errors.isEmpty() && taken == 0) end = State.FAILED;
+                    String why = camera.unavailableReason();
+                    if (why != null && taken == 0) {
+                        end = State.FAILED;
+                        if (msg == null) msg = why;
+                    } else if (end == State.DONE && !errors.isEmpty() && taken == 0) {
+                        end = State.FAILED;
+                    }
                     state = end;
                     message = msg;
                     sequencer = null;
