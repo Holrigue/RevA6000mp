@@ -116,8 +116,8 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 |---|---|---|---|
 | 4 | Compteur de déclenchements (MakerNote Sony 0x9050) | ✅ fait, vérifié vs ExifTool | à confirmer sur une vraie photo d'A6000 |
 | 7 | Téléchargement groupé ZIP + aperçus JPEG des RAW | ✅ fait | — |
-| 6 | **Bracketing étendu (HDR)** : 5–9 images, écarts libres | ⏭️ prochain | API d'exposition CameraEx (dump) |
-| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack) | ⏭️ ensuite | serveur + `Sequencer` existants ; déclenchement réel (dump) |
+| 6 | **Bracketing étendu (HDR)** : 3–15 images, écart 1/3–3 EV | 🟡 cœur ✅ testé (`BracketPlan`, `ShutterStepper`, `Sequencer`) ; glue `CameraExCapture` écrite, **à valider** (émulateur puis boîtier) ; déclenchement depuis la télécommande web (#1) | vitesse via `adjustShutterSpeed` (validé A6000 par a6000-fw-decomp T025) |
+| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack, bracketing) | ⏭️ prochain | serveur + `Sequencer` existants ; déclenchement réel (dump) |
 | 2 | Déclenchement intelligent : détection de mouvement / d'éclairs | 💡 plus tard | calcul testable ; déclenchement (dump) |
 | 3 | Timelapse jour → nuit (« holy grail ») : rampe vitesse/ISO | 💡 plus tard | API d'exposition (dump) |
 | 5 | Calculateurs astro (règle 500/NPF, pixels 3,9 µm) + ND → BULB | 💡 plus tard | aucun (calcul pur) |

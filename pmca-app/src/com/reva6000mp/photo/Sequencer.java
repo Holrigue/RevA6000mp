@@ -129,4 +129,50 @@ public final class Sequencer {
         if (listener != null) listener.onDone(taken);
         return taken;
     }
+
+    /**
+     * Exécute un bracketing étendu autour de la vitesse ACTUELLE du boîtier (mode M).
+     * Avant chaque image, la vitesse est amenée sur sa cible ; après, on attend la fin de la pose
+     * plus {@code plan.settleMs}. Contrairement à l'intervallomètre, une erreur ARRÊTE la série
+     * (une image à la mauvaise exposition fausserait la fusion HDR). La vitesse d'origine est
+     * toujours rétablie à la fin, même en cas d'erreur ou d'annulation.
+     * Le plan est vérifié (bornes 1/4000…30 s) AVANT la première image : rien n'est déclenché
+     * s'il est irréalisable. Renvoie le nombre d'images prises.
+     */
+    public int run(BracketPlan plan, Capture cap, ExposureControl exposure, Sleeper sleeper,
+                   Listener listener) throws Exception {
+        ShutterStepper stepper = new ShutterStepper(exposure, sleeper);
+        int original = stepper.current();
+        List<BracketPlan.Shot> shots = plan.shots(original);   // lève si irréalisable
+        int total = shots.size();
+        int taken = 0;
+        cap.open();
+        try {
+            for (int i = 0; i < total; i++) {
+                if (cancelled) break;
+                BracketPlan.Shot s = shots.get(i);
+                try {
+                    stepper.moveTo(s.speedIndex);
+                    if (listener != null) listener.onShot(i, total, FrameType.LIGHT);
+                    cap.takePicture();
+                    taken++;
+                    sleeper.sleep(ShutterScale.millis(s.speedIndex) + plan.settleMs);
+                } catch (InterruptedException ie) {
+                    throw ie;
+                } catch (Throwable t) {
+                    if (listener != null) listener.onError(i, t);
+                    break;
+                }
+            }
+        } finally {
+            try {
+                stepper.moveTo(original);
+            } catch (Throwable t) {
+                if (listener != null) listener.onError(-1, t);   // -1 : restauration de la vitesse
+            }
+            cap.close();
+        }
+        if (listener != null) listener.onDone(taken);
+        return taken;
+    }
 }

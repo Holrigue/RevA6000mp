@@ -53,3 +53,25 @@ new Sequencer().run(plan, new CameraExCapture(camera), Sequencer.SYSTEM_SLEEPER,
   `startDirectShutter`/`stopDirectShutter`, `shiftFocusPosition`).
 - ⬜ UI de réglage sur le boîtier (saisie des paramètres, boutons) : à câbler
   (le mapping boutons est documenté dans `a6000-qemu`).
+
+## Bracketing étendu (HDR) — backlog #6
+
+Le bracketing natif de l'A6000 se limite à 3 images (3 EV au plus). RevA6000mp prend
+**3 à 15 images** (nombre impair), centrées sur la vitesse réglée, avec un écart libre de
+**1/3 à 3 EV**, dans l'ordre choisi : centre d'abord (0, −, +…), sombre → clair ou clair → sombre.
+
+- **Mode M** : seule la vitesse varie ; diaphragme et ISO restent fixes (profondeur de champ et
+  bruit identiques, idéal pour la fusion HDR).
+- **Pilotage** : le Scalar API n'a pas de setter de vitesse. `ShutterStepper` envoie
+  `CameraEx.adjustShutterSpeed(±1)` (un cran = 1/3 EV) et relit `getShutterSpeed()` après chaque
+  cran, comme RemoteShutter d'a6000-fw-decomp, **validé sur A6000** (journal de tests T025). Le
+  sens d'un cran est appris au premier mouvement. Si la vitesse ne bouge pas (pas en mode M),
+  arrêt avec un message clair.
+- **Sécurité** : plan vérifié **avant** la première image (bornes 1/4000 … 30 s, message expliquant
+  quoi changer) ; une erreur en cours de série l'**arrête** (une image mal exposée fausserait la
+  fusion) ; la vitesse d'origine est **toujours** rétablie. Rien n'est écrit hors de la carte :
+  uniquement les réglages normaux du boîtier, comme avec la molette.
+- **Au-delà de 30 s** (BULB) : volontairement refusé pour l'instant (non validé pour cet usage).
+- **État** : cœur testé hors boîtier (faux boîtier aux deux sens de cran, blocage, restauration) ;
+  glue `CameraExCapture` écrite, **à valider dans `a6000-qemu` puis sur le boîtier**. L'interface
+  pour lancer une série sera la télécommande web (backlog #1).
