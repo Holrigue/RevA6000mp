@@ -32,8 +32,12 @@ else
   bash "${QEMU_DIR}/setup-qemu.sh"
 fi
 
-echo "==> configure + ninja (arm-softmmu)"
-cd "${QEMU_DIR}/qemu/build"
+# Dossier de build (surchargeable pour tester un build vierge sans toucher l'actuel,
+# ex. QEMU_BUILD_DIR=build-test).
+BUILD_DIR="${QEMU_DIR}/qemu/${QEMU_BUILD_DIR:-build}"
+echo "==> configure + ninja (arm-softmmu) dans ${BUILD_DIR}"
+mkdir -p "${BUILD_DIR}"
+cd "${BUILD_DIR}"
 if [ ! -f build.ninja ]; then
   ../configure --target-list=arm-softmmu --enable-gtk --enable-sdl --enable-slirp --disable-werror
 fi
@@ -43,10 +47,11 @@ fi
 # glibc fait renvoyer à memchr un pointeur const -> -Werror=discarded-qualifiers dans
 # subprojects/dtc/libfdt/fdt_overlay.c). --disable-werror ne couvre que le projet racine :
 # le sous-projet dtc a son propre réglage, ajouté seulement s'il est compilé (sinon la libfdt
-# système est utilisée et l'option n'existe pas).
+# système est utilisée et l'option n'existe pas). Détection par le dossier subprojects/dtc du
+# build : `meson introspect --buildoptions` ne liste PAS les options des sous-projets.
 MESON=./pyvenv/bin/meson
 MESON_OPTS=(-Dwerror=false)
-if "${MESON}" introspect --buildoptions 2>/dev/null | grep -q '"dtc:werror"'; then
+if [ -d subprojects/dtc ]; then
   MESON_OPTS+=(-Ddtc:werror=false)
 fi
 "${MESON}" configure "${MESON_OPTS[@]}" >/dev/null
