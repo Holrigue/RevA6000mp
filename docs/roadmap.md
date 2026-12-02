@@ -116,13 +116,50 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 |---|---|---|---|
 | 4 | Compteur de déclenchements (MakerNote Sony 0x9050) | ✅ fait, vérifié vs ExifTool, validé dans l'émulateur (carte SD émulée) | à confirmer sur une vraie photo d'A6000 |
 | 7 | Téléchargement groupé ZIP + aperçus JPEG des RAW | ✅ fait | — |
-| 6 | **Bracketing étendu (HDR)** : 3–15 images, écart 1/3–3 EV | 🟡 cœur ✅ testé (`BracketPlan`, `ShutterStepper`, `Sequencer`) ; glue `CameraExCapture` écrite, **à valider** (émulateur puis boîtier) ; déclenchement depuis la télécommande web (#1) | vitesse via `adjustShutterSpeed` (validé A6000 par a6000-fw-decomp T025) |
-| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack, bracketing) | ⏭️ prochain | serveur + `Sequencer` existants ; déclenchement réel (dump) |
+| 6 | **Bracketing étendu (HDR)** : 3–15 images, écart 1/3–3 EV | 🟡 cœur ✅ testé (`BracketPlan`, `ShutterStepper`, `Sequencer`) ; lancé depuis la télécommande (#1) ; **à valider** (émulateur puis boîtier) | vitesse via `adjustShutterSpeed` (validé A6000 par a6000-fw-decomp T025) |
+| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack, bracketing) | 🟡 page `/remote` + API ✅ testées de bout en bout (faux boîtier) ; glue `CameraExCapture` sur le modèle de RemoteShutter (testé A6000) ; **à valider dans l'émulateur** | serveur + `Sequencer` existants ; déclenchement réel (dump) |
 | 2 | Déclenchement intelligent : détection de mouvement / d'éclairs | 💡 plus tard | calcul testable ; déclenchement (dump) |
 | 3 | Timelapse jour → nuit (« holy grail ») : rampe vitesse/ISO | 💡 plus tard | API d'exposition (dump) |
 | 5 | Calculateurs astro (règle 500/NPF, pixels 3,9 µm) + ND → BULB | 💡 plus tard | aucun (calcul pur) |
 | 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
 | — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |
+
+## Piste future : firmware personnalisé (décision utilisateur du 2026-12-02)
+**On continue avec l'approche app PMCA + RAM** (elle fonctionne). L'utilisateur est **ouvert** à un
+firmware personnalisé plus tard, s'il débloque de gros gains que l'app ne peut pas offrir.
+La règle 4 de `CLAUDE.md` (« ne jamais flasher ») **reste en vigueur** jusqu'à une décision
+explicite de flasher réellement.
+
+- **Faisabilité** (sony-a6000-re, doc 03) : firmware CXD90014 **non signé**, seulement des CRC32 ;
+  la mise à jour 3.21 se remballe à l'octet près (fwtool). L'updater ne contrôle que les CRC, le
+  type de puce d'alimentation et la taille de NAND.
+- **Risque** : faible pour `/usr` (nflasha15) et Android (nflasha16), moyen pour `/system`
+  (nflasha3), **critique** pour le chargeur de démarrage et le microcode Darwin. Un brick réel
+  (nov. 2026) n'a été réparé que par micro-soudure sur le port SWD (sony-a6000-re, doc 11).
+- **Gains candidats** : débit/GOP vidéo (tables dans nflasha15, Phase 3.1). Hors de portée quoi
+  qu'il arrive : 4K, 10 bits, IBIS, tactile (matériel).
+- **Banc d'essai émulateur, avant tout flash réel** :
+  1. démarrage d'une image `/usr` ou `/system` modifiée (provisioning depuis l'updater déballé modifié) ;
+  2. répétition du flashage en mode updater par l'USB virtuel, puis retour au firmware officiel
+     (mode updater A6000 encore « à revérifier » dans a6000-qemu) ;
+  3. non couvrable : chargeur de démarrage et Darwin → **restent interdits**.
+
+## À faire — vérifications en attente (état au 2026-12-02)
+Faites depuis la session locale (PC de l'utilisateur). Dumps, photos perso et clé de signature
+restent **hors dépôt**.
+
+| # | Vérification | État / note |
+|---|---|---|
+| 1 | **Installation sur le vrai boîtier** (`pmca-console` v0.18 Windows, `install -f`) | ⏸️ tentée : « Switching to app install mode » puis délai dépassé, le boîtier a disparu de l'USB (aucun `VID_054C` pendant plus de 90 s). Regarder l'**écran du boîtier** (demande de confirmation ? extinction ?), puis relancer. Ensuite : lancer l'app, PIN, serveur web sur le vrai Wi-Fi, `/api/shutter` |
+| 2 | Compteur de déclenchements sur une **vraie photo** (JPEG + ARW) | ⬜ comparer à ExifTool ; photos hors dépôt |
+| 3 | Sauvegarde des dumps NAND (NAS / disque externe), puis suppression des copies en double | ⬜ hors dépôt |
+| 4 | **Reproductibilité depuis zéro** : `build-emulator.sh` sur un arbre vierge, puis `run-emulator.sh` avec `A6K_WIFI_OPEN=1`, `A6K_SD`, QMP/camui, **sans étape manuelle** | ⬜ |
+| 5 | WPA2 dans l'émulateur (facultatif) : `A6K_WIFI=1`, relever les lignes `air …` en validant le mot de passe | ⬜ |
+| 6 | Bracketing étendu (#6) | ⬜ via `/remote`, émulateur d'abord |
+| 10 | **Banc d'essai firmware, émulateur uniquement** (accord utilisateur) : `docs/fw-lab.md` — `fwlab.py check` (reconstruction identique à l'octet), patch d'un texte inoffensif de `/usr`, démarrage d'une NAND émulée séparée | ⬜ outillage prêt, auto-test OK |
+| 9 | **Télécommande (#1) dans l'émulateur** : photo simple, intervallomètre court, focus, bracketing ; vérifier que la photo **apparaît dans DCIM** (le boîtier l'enregistre-t-il lui-même ?), et les journaux | ⬜ |
+| 7 | Réinstallation sur le vrai boîtier avec la **même clé** (`debug.keystore` sauvegardé hors dépôt) | rappel : sinon désinstaller d'abord par Gestion des applications |
+| 8 | Débridage OpenMemories-Tweak (écrit dans `Backup.bin`) | décision séparée de l'utilisateur, plus tard |
 
 ## Validation dans `a6000-qemu` (dump NAND du boîtier de l'utilisateur, FW 3.21)
 | Étape | Statut |

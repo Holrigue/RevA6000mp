@@ -10,6 +10,8 @@ package com.reva6000mp.web;
 
 import java.util.List;
 
+import com.reva6000mp.photo.BracketPlan;
+
 public final class HtmlUi {
     private HtmlUi() {}
 
@@ -51,6 +53,7 @@ public final class HtmlUi {
         sb.append("</style></head><body>");
         sb.append("<header><h1>RevA6000mp — ").append(esc(cameraName)).append("</h1>");
         sb.append("<small>").append(entries.size()).append(" fichier(s) · RAW + JPEG · plus récents d'abord");
+        sb.append(" · <a href=\"/remote\" style=\"color:#8cf\">Télécommande</a>");
         sb.append(" · <a href=\"/logout\" style=\"color:#8cf\">Déconnexion</a></small>");
         if (shutter != null && shutter.found()) {
             sb.append("<div class=\"sc\">Déclenchements : <b>").append(groupDigits(shutter.count)).append("</b>");
@@ -117,6 +120,98 @@ public final class HtmlUi {
         sb.append("var s=document.getElementById('n');if(s)s.textContent=n+(n>1?' sélectionnées':' sélectionnée');");
         sb.append("var b=document.getElementById('dl');if(b)b.disabled=n===0;return n;}</script>");
         sb.append("</body></html>");
+        return sb.toString();
+    }
+
+    /**
+     * Télécommande : déclenchement, intervallomètre, focus stacking, bracketing étendu.
+     * Les commandes partent en POST (fetch) vers /api/remote/* ; l'état est relu chaque seconde.
+     * Page autonome, sans dépendance externe ; tous les textes dynamiques passent par textContent.
+     */
+    public static String remotePage(String cameraName, boolean available) {
+        StringBuilder sb = new StringBuilder(6000);
+        sb.append("<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">");
+        sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        sb.append("<title>RevA6000mp — télécommande</title><style>");
+        sb.append("body{font:15px/1.4 system-ui,Arial,sans-serif;margin:0;background:#111;color:#eee}");
+        sb.append("header{padding:12px 16px;background:#1b1b1b;border-bottom:1px solid #333}");
+        sb.append("h1{font-size:16px;margin:0}a{color:#8cf}main{padding:12px 16px;max-width:560px;margin:auto}");
+        sb.append("section{background:#1c1c1c;border:1px solid #2c2c2c;border-radius:10px;padding:12px;margin:0 0 12px}");
+        sb.append("h2{font-size:15px;margin:0 0 8px}label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}");
+        sb.append("input,select{background:#222;border:1px solid #444;color:#eee;padding:6px 8px;border-radius:6px;width:7.5em;font-size:15px}");
+        sb.append("button{width:100%;padding:12px;font-size:16px;border:0;border-radius:8px;background:#e6781e;color:#111;font-weight:bold;margin-top:8px}");
+        sb.append("button.big{font-size:20px;padding:18px}button.stop{background:#c33;color:#fff}");
+        sb.append("button:disabled{opacity:.45}#st{position:sticky;top:0;background:#202833;border:1px solid #345;");
+        sb.append("border-radius:10px;padding:10px 12px;margin:0 0 12px}.err{color:#ff8080}.hint{color:#9aa;font-size:13px;margin:4px 0 0}");
+        sb.append("progress{width:100%;height:10px}</style></head><body>");
+        sb.append("<header><h1>RevA6000mp — ").append(esc(cameraName)).append("</h1>");
+        sb.append("<small><a href=\"/\">Galerie</a> · <a href=\"/logout\">Déconnexion</a></small></header><main>");
+        if (!available) {
+            sb.append("<section><h2>Télécommande indisponible</h2><p class=\"hint\">L'app ne pilote pas ");
+            sb.append("l'appareil photo sur ce boîtier (caméra non ouverte).</p></section></main></body></html>");
+            return sb.toString();
+        }
+        sb.append("<div id=\"st\"><div id=\"stt\">État : …</div><progress id=\"pg\" max=\"1\" value=\"0\"></progress>");
+        sb.append("<div id=\"msg\" class=\"err\"></div>");
+        sb.append("<button class=\"stop\" id=\"stop\" data-cmd=\"stop\" disabled>Arrêter la série</button></div>");
+
+        sb.append("<section><h2>Déclencher</h2><form data-cmd=\"shoot\">");
+        sb.append("<button class=\"big\" type=\"submit\">● Photo</button>");
+        sb.append("<p class=\"hint\">Avec les réglages du boîtier. Environ 3 s par photo.</p></form></section>");
+
+        sb.append("<section><h2>Intervallomètre</h2><form data-cmd=\"interval\">");
+        sb.append("<label>Images <input name=\"frames\" type=\"number\" min=\"1\" max=\"9999\" value=\"100\" required></label>");
+        sb.append("<label>Intervalle (s) <input name=\"interval\" type=\"number\" min=\"1\" step=\"0.5\" value=\"5\" required></label>");
+        sb.append("<label>Départ dans (s) <input name=\"delay\" type=\"number\" min=\"0\" step=\"1\" value=\"0\"></label>");
+        sb.append("<button type=\"submit\">Lancer l'intervallomètre</button>");
+        sb.append("<p class=\"hint\">À la vitesse réglée sur le boîtier (30 s max).</p></form></section>");
+
+        sb.append("<section><h2>Focus stacking</h2><form data-cmd=\"focus\">");
+        sb.append("<label>Images <input name=\"frames\" type=\"number\" min=\"2\" max=\"300\" value=\"10\" required></label>");
+        sb.append("<label>Pas de mise au point <input name=\"step\" type=\"number\" min=\"1\" max=\"100\" value=\"5\" required></label>");
+        sb.append("<label>Sens <select name=\"dir\"><option value=\"far\">vers l'infini</option>");
+        sb.append("<option value=\"near\">vers le proche</option></select></label>");
+        sb.append("<button type=\"submit\">Lancer le focus stacking</button>");
+        sb.append("<p class=\"hint\">Faire la MAP sur le plan de départ, en MF.</p></form></section>");
+
+        sb.append("<section><h2>Bracketing étendu (HDR)</h2><form data-cmd=\"bracket\">");
+        sb.append("<label>Images <select name=\"frames\">");
+        for (int n = BracketPlan.MIN_FRAMES; n <= BracketPlan.MAX_FRAMES; n += 2) {
+            sb.append("<option").append(n == 5 ? " selected" : "").append('>').append(n).append("</option>");
+        }
+        sb.append("</select></label><label>Écart <select name=\"step\">");
+        for (int t = 1; t <= BracketPlan.MAX_STEP_THIRDS; t++) {
+            sb.append("<option value=\"").append(t).append('"').append(t == 3 ? " selected" : "").append('>');
+            sb.append(esc(BracketPlan.evLabel(t).replace("+", ""))).append("</option>");
+        }
+        sb.append("</select></label><label>Ordre <select name=\"order\"><option value=\"center\">centre d'abord</option>");
+        sb.append("<option value=\"dark\">sombre → clair</option><option value=\"bright\">clair → sombre</option></select></label>");
+        sb.append("<button type=\"submit\">Lancer le bracketing</button>");
+        sb.append("<p class=\"hint\">Mode M : seule la vitesse varie, autour de celle réglée. ");
+        sb.append("Elle est remise à sa valeur d'origine à la fin.</p></form></section></main>");
+
+        sb.append("<script>\n");
+        sb.append("var K={SHOT:'Photo',INTERVAL:'Intervallomètre',FOCUS_STACK:'Focus stacking',BRACKET:'Bracketing'};\n");
+        sb.append("var S={IDLE:'prêt',RUNNING:'en cours',DONE:'terminé',CANCELLED:'arrêté',FAILED:'échec'};\n");
+        sb.append("var busy=false;function $(i){return document.getElementById(i)}\n");
+        sb.append("function show(s){busy=s.state==='RUNNING';var t='État : '+(S[s.state]||s.state);\n");
+        sb.append(" if(s.kind){t+=' — '+(K[s.kind]||s.kind);if(s.total>0)t+=' — image '+Math.max(0,s.index+1)+' / '+s.total;}\n");
+        sb.append(" if(!busy&&s.kind)t+=' ('+s.taken+' prise(s))';$('stt').textContent=t;\n");
+        sb.append(" $('pg').max=Math.max(1,s.total);$('pg').value=busy?Math.max(0,s.index):s.taken;\n");
+        sb.append(" var m=s.message||'';if(s.errors&&s.errors.length)m+=(m?' — ':'')+s.errors.join(' ; ');$('msg').textContent=m;\n");
+        sb.append(" $('stop').disabled=!busy;var b=document.querySelectorAll('form button');\n");
+        sb.append(" for(var i=0;i<b.length;i++)b[i].disabled=busy;}\n");
+        sb.append("function post(cmd,body){return fetch('/api/remote/'+cmd,{method:'POST',credentials:'same-origin',\n");
+        sb.append(" headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body||''}).then(function(r){\n");
+        sb.append(" return r.json().then(function(j){if(r.status===401){location.href='/login';}\n");
+        sb.append("  if(!r.ok){$('msg').textContent=j.error||('erreur '+r.status);return;}show(j);});});}\n");
+        sb.append("var F=document.querySelectorAll('form');for(var i=0;i<F.length;i++)F[i].addEventListener('submit',function(e){\n");
+        sb.append(" e.preventDefault();$('msg').textContent='';post(this.getAttribute('data-cmd'),new URLSearchParams(new FormData(this)).toString());});\n");
+        sb.append("$('stop').addEventListener('click',function(){post('stop');});\n");
+        sb.append("function poll(){fetch('/api/remote/status',{credentials:'same-origin'}).then(function(r){\n");
+        sb.append(" if(r.status===401){location.href='/login';return;}return r.json().then(show);}).catch(function(){})\n");
+        sb.append(" .then(function(){setTimeout(poll,busy?1000:3000);});}poll();\n");
+        sb.append("</script></body></html>");
         return sb.toString();
     }
 

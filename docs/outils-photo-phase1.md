@@ -75,3 +75,23 @@ Le bracketing natif de l'A6000 se limite à 3 images (3 EV au plus). RevA6000mp 
 - **État** : cœur testé hors boîtier (faux boîtier aux deux sens de cran, blocage, restauration) ;
   glue `CameraExCapture` écrite, **à valider dans `a6000-qemu` puis sur le boîtier**. L'interface
   pour lancer une série sera la télécommande web (backlog #1).
+
+## Télécommande dans le navigateur — backlog #1
+
+Depuis la galerie, lien **Télécommande** (`/remote`, même PIN). Sur le téléphone :
+- **Photo** : un déclenchement avec les réglages du boîtier (≈ 3 s, mesuré par RemoteShutter).
+- **Intervallomètre** : nombre d'images, intervalle (≥ 1 s), délai de départ. À la vitesse réglée
+  sur le boîtier ; le BULB (> 30 s) n'est pas proposé à distance tant qu'il n'est pas validé.
+- **Focus stacking** : nombre d'images, pas de MAP, sens (MF, MAP faite sur le plan de départ).
+- **Bracketing étendu** : 3 à 15 images, écart 1/3 à 3 EV, ordre (voir plus haut).
+- **Arrêter la série** à tout moment (effet entre deux images ; la vitesse d'origine est rétablie).
+
+Une seule série à la fois ; les paramètres sont vérifiés **avant** le premier déclenchement (message
+clair sinon). Les commandes exigent la session PIN et refusent une requête venant d'une autre page
+(origine différente).
+
+Glue boîtier (`CameraExCapture`) calquée sur **RemoteShutter** d'a6000-fw-decomp, exécuté sur un
+vrai A6000 : `CameraEx.open` (réessayé), `Camera.takePicture` sans preview, libération après chaque
+série. **Reste à valider** (émulateur puis boîtier) : enregistrement de la photo sur la carte par
+le boîtier, `shiftFocusPosition` (focus stacking), et la tenue sur une longue série (mise en veille
+automatique du boîtier).
