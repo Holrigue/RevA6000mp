@@ -143,6 +143,13 @@ explicite de flasher réellement.
   2. répétition du flashage en mode updater par l'USB virtuel, puis retour au firmware officiel
      (mode updater A6000 encore « à revérifier » dans a6000-qemu) ;
   3. non couvrable : chargeur de démarrage et Darwin → **restent interdits**.
+- ⚠️ **Constat a6000-fw-decomp (g11/g22)** : sur boîtier réel, **6/6** `/usr` reconstruits n'ont pas
+  démarré, même à contenu identique. Le démarrage normal reprend l'image de démarrage à chaud (WBI,
+  `nflasha5`), qui garde la table et les caches du `/usr` de Sony. Seul un paquet **sans** WBI a
+  démarré, à froid. a6000-qemu démarre toujours à froid : il ne détecte pas ce piège. Un flash réel
+  de `/usr` demanderait donc aussi de traiter la WBI, une zone qu'on ne sait pas valider. Raison de
+  plus pour maintenir la règle 4.
+- `/usr` est un **ext2** de 155 516 928 o, et non un cramfs comme l'écrit sony-a6000-re (vérifié sur le dump).
 
 ## À faire — vérifications en attente (état au 2026-12-02)
 Faites depuis la session locale (PC de l'utilisateur). Dumps, photos perso et clé de signature
@@ -156,7 +163,7 @@ restent **hors dépôt**.
 | 4 | **Reproductibilité depuis zéro** : `build-emulator.sh` sur un arbre vierge, puis `run-emulator.sh` avec `A6K_WIFI_OPEN=1`, `A6K_SD`, QMP/camui, **sans étape manuelle** | ⬜ |
 | 5 | WPA2 dans l'émulateur (facultatif) : `A6K_WIFI=1`, relever les lignes `air …` en validant le mot de passe | ⬜ |
 | 6 | Bracketing étendu (#6) | ⬜ via `/remote`, émulateur d'abord |
-| 10 | **Banc d'essai firmware, émulateur uniquement** (accord utilisateur) : `docs/fw-lab.md` — `fwlab.py check` (reconstruction identique à l'octet), patch d'un texte inoffensif de `/usr`, démarrage d'une NAND émulée séparée | ⬜ outillage prêt, auto-test OK |
+| 10 | **Banc d'essai firmware, émulateur uniquement** (accord utilisateur) : `docs/fw-lab.md` — `fwlab.py check` (reconstruction identique à l'octet), patch d'un texte inoffensif de `/usr`, démarrage d'une NAND émulée séparée | 🟡 `check` sur le dump : TPZL = updater 3.21 et reconstruction identique ✅ ; `/usr` = ext2, outillage adapté ; patch et démarrage à faire |
 | 9 | **Télécommande (#1) dans l'émulateur** : photo simple, intervallomètre court, focus, bracketing ; vérifier que la photo **apparaît dans DCIM** (le boîtier l'enregistre-t-il lui-même ?), et les journaux | ⬜ |
 | 7 | Réinstallation sur le vrai boîtier avec la **même clé** (`debug.keystore` sauvegardé hors dépôt) | rappel : sinon désinstaller d'abord par Gestion des applications |
 | 8 | Débridage OpenMemories-Tweak (écrit dans `Backup.bin`) | décision séparée de l'utilisateur, plus tard |

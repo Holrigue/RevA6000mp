@@ -7,19 +7,26 @@ Le dump d'origine est ouvert en lecture seule ; rien n'est écrit dans le dépô
 Pourquoi le dump et pas l'updater : provision.sh d'a6000-qemu écrit le DUMP entier dans la NAND
 émulée (l'updater ne fournit que le noyau du provisioning). /usr vient donc du dump.
 
-Chaîne (sources : sony-a6000-re docs 02/03/12 ; a6000-fw-decomp scripts/e25_27/tpzl.py, MIT) :
-  dump[0x08B40000, 100 Mio]  --TPZL-->  cramfs  --patch d'un fichier, même taille-->  cramfs'
-  cramfs'  --tpzl.patch_decompressed (encodeur corrigé + hardware_violations)-->  TPZL'
-  copie du dump avec TPZL' à la place  -->  ./provision.sh <copie> state/a6000-mod.nand
+Chaîne (sources : sony-a6000-re docs 02/03/12 ; a6000-fw-decomp docs/gui g09/g11/g22 et
+scripts/e25_27/tpzl.py, MIT) :
+  dump[0x08B40000, 100 Mio] --TPZL--> ext2 (155 516 928 o, blocs 1 Kio)
+  ext2 --octets du fichier remplacés SUR PLACE, même taille--> ext2'   (métadonnées identiques)
+  ext2' --tpzl.patch_decompressed (encodeur corrigé + hardware_violations)--> TPZL'
+        (+ si possible : même table TPZL, blocs modifiés replacés à leur décalage d'origine)
+  copie du dump avec TPZL'  -->  scripts/fw-lab/run-mod.sh (NAND émulée séparée)
+
+ATTENTION (a6000-fw-decomp g22/g11) : sur le VRAI boîtier, 6/6 /usr reconstruits n'ont pas démarré,
+parce que le démarrage normal reprend l'image de démarrage à chaud (WBI, nflasha5) qui garde la table
+et les caches du /usr de Sony. a6000-qemu démarre à froid : un succès ici ne prouve PAS qu'un flash
+réel démarrerait. Ce banc reste un banc d'émulateur.
 
 Commandes :
-  check    --dump D [--fw DIR]        région nflasha15 : TPZL valide, CRC, identique à l'updater ?
-                                       + reconstruction sans modification = identique à l'octet ?
-  ls       --dump D [--grep TXT] [--max-size N]   fichiers de /usr (cramfs)
+  check    --dump D [--fw DIR]        TPZL valide, CRC = updater 3.21, identique à l'updater,
+                                       reconstruction sans modification identique, ext2 lisible
+  ls       --dump D [--grep TXT] [--max-size N]   fichiers de /usr
   cat      --dump D PATH              contenu d'un fichier de /usr
   patch    --dump D --out COPIE --file PATH --find TXT --replace TXT
-                                       remplacement de même longueur, copie du dump vérifiée
-  selftest                             chaîne complète sur des données synthétiques (aucun fichier Sony)
+  selftest                             chaîne complète sur un ext2 synthétique (aucun fichier Sony)
 """
 from __future__ import annotations
 
@@ -28,6 +35,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -38,7 +46,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "references", "a6000-fw-decomp", "scripts"))
 
-import cramfs  # noqa: E402
+import ext2  # noqa: E402
 
 try:
     from e25_27 import tpzl  # noqa: E402  (a6000-fw-decomp, MIT)
@@ -76,11 +84,11 @@ def tpzl_end(img: "tpzl.TpzlImage") -> int:
 
 
 def load(dump: str, offset: int, size: int, cache: bool = True):
-    """(région brute, image TPZL, cramfs décompressé). Le cramfs est mis en cache hors du dépôt."""
+    """(région brute, image TPZL, /usr décompressé). Le décompressé est mis en cache hors du dépôt."""
     region = read_region(dump, offset, size)
     img = tpzl.TpzlImage.parse(region)
     key = sha256(region[:tpzl_end(img)])[:16]
-    path = os.path.join(WORK, f"nflasha15-{key}.cramfs")
+    path = os.path.join(WORK, f"nflasha15-{key}.img")
     if cache and os.path.isfile(path):
         data = open(path, "rb").read()
     else:
@@ -108,36 +116,25 @@ def cmd_check(a) -> int:
         p = os.path.join(a.fw, "unpacked", "firmware.tar_unpacked", "0700_part_image", "dev", "nflasha15")
         if os.path.isfile(p):
             ref = open(p, "rb").read()
-            same = region[:len(ref)] == ref
-            log(f"identique à l'image nflasha15 de l'updater ({len(ref)} o) : {'OUI' if same else 'NON'}")
+            log(f"identique à l'image nflasha15 de l'updater ({len(ref)} o) : {'OUI' if region[:len(ref)] == ref else 'NON'}")
         else:
             log(f"(image updater introuvable : {p})")
-    # Reconstruction SANS modification : le bloc 0 « remplacé » par lui-même.
-    block0 = data[:img.block_size]
-    rebuilt, _info = tpzl.rebuild(img, {0: block0}, workers=1)
-    log(f"reconstruction sans modification identique à l'octet : {'OUI' if rebuilt == part else 'NON'}")
+    rebuilt, _info = tpzl.rebuild(img, {0: data[:img.block_size]}, workers=1)
+    same = rebuilt == part
+    log(f"reconstruction sans modification identique à l'octet : {'OUI' if same else 'NON'}")
     try:
-        fs = cramfs.Cramfs(data)
-    except cramfs.CramfsError as e:
-        log(f"cramfs non reconnu : {e}")
-        magic = bytes.fromhex("453dcd28")
-        hits, pos = [], data.find(magic)
-        while pos >= 0 and len(hits) < 10:
-            hits.append(pos)
-            pos = data.find(magic, pos + 1)
-        log(f"magic cramfs trouvé aux décalages : {[hex(h) for h in hits] or 'aucun'}")
-        for h in hits[:3]:
-            log(f"  0x{h:x} : signature {data[h + 16:h + 32]!r}")
-        nz = next((i for i in range(min(len(data), 1 << 20)) if data[i]), None)
-        log(f"premier octet non nul : {hex(nz) if nz is not None else 'aucun dans le 1er Mio'}")
+        fs = ext2.Ext2(data)
+    except ext2.Ext2Error as e:
+        log(f"ext2 non reconnu : {e}")
         return 1
-    log(f"cramfs (superbloc à {fs.base}) : {fs.size} o, CRC {'OK' if fs.crc_ok() else fs.crc_ok()}, {len(fs.entries())} entrées")
-    return 0 if (not viol and rebuilt == part and fs.crc_ok() is not False) else 1
+    files = [e for e in fs.entries() if e.is_file]
+    log(f"ext2 : {fs.blocks_count} blocs de {fs.bs} o ({fs.size} o), {len(files)} fichiers")
+    return 0 if (not viol and same) else 1
 
 
 def cmd_ls(a) -> int:
     _r, _i, data = load(a.dump, a.offset, a.size, not a.no_cache)
-    for e in cramfs.Cramfs(data).entries():
+    for e in ext2.Ext2(data).entries():
         if not e.is_file or (a.max_size and e.size > a.max_size):
             continue
         if a.grep and a.grep.lower() not in e.path.lower():
@@ -148,7 +145,7 @@ def cmd_ls(a) -> int:
 
 def cmd_cat(a) -> int:
     _r, _i, data = load(a.dump, a.offset, a.size, not a.no_cache)
-    sys.stdout.buffer.write(cramfs.Cramfs(data).read(a.path))
+    sys.stdout.buffer.write(ext2.Ext2(data).read(a.path))
     return 0
 
 
@@ -162,19 +159,34 @@ def guard_out(out: str, dump: str) -> None:
         raise SystemExit("refus : pas de copie du dump dans le dépôt (données perso)")
 
 
+def keep_layout(img, rebuilt: bytes, changed: list[int]) -> bytes | None:
+    """Même table TPZL que Sony si chaque bloc recompressé tient dans son emplacement d'origine."""
+    new = tpzl.TpzlImage.parse(rebuilt)
+    out = bytearray(img.data[:tpzl_end(img)])
+    for i in changed:
+        off, size = img.entries[i]
+        blk = new.block(i).rstrip(b"\0")
+        if len(blk) > size:
+            return None
+        out[off:off + size] = blk + b"\0" * (size - len(blk))
+    return bytes(out)
+
+
 def patch_partition(region: bytes, img, data: bytes, path: str, find: bytes, replace: bytes):
     """Nouvelle région (même taille) + rapport. Toutes les vérifications avant d'écrire quoi que ce soit."""
     if len(find) != len(replace):
         raise SystemExit("--find et --replace doivent avoir la même longueur (en octets)")
-    fs = cramfs.Cramfs(data)
+    fs = ext2.Ext2(data)
     old = fs.read(path)
     if old.count(find) != 1:
         raise SystemExit(f"« {find.decode(errors='replace')} » doit apparaître exactement 1 fois "
                          f"dans {path} (trouvé {old.count(find)} fois)")
     new = old.replace(find, replace)
-    new_cramfs, method = fs.patch_file(path, new)
-    new_cramfs = new_cramfs + b"\0" * (len(data) - len(new_cramfs))   # même longueur décompressée
-    new_tpzl, info = tpzl.patch_decompressed(img, new_cramfs)   # lève si une contrainte matérielle casse
+    new_fs, touched = fs.patch_file(path, new)
+    rebuilt, info = tpzl.patch_decompressed(img, new_fs)        # lève si une contrainte matérielle casse
+    changed = [i["block"] for i in info if i["recompressed"]]
+    same_toc = keep_layout(img, rebuilt, changed)
+    new_tpzl = same_toc if same_toc is not None else rebuilt
     if len(new_tpzl) > len(region):
         raise SystemExit(f"partition reconstruite trop grande : {len(new_tpzl)} > {len(region)}")
     old_end = tpzl_end(img)
@@ -187,33 +199,43 @@ def patch_partition(region: bytes, img, data: bytes, path: str, find: bytes, rep
     if tpzl.hardware_violations(img2):
         raise SystemExit("contrainte matérielle violée après reconstruction")
     data2 = img2.decompressed()
-    fs2 = cramfs.Cramfs(data2)
-    if fs2.crc_ok() is False:
-        raise SystemExit("CRC cramfs faux après patch")
-    if fs2.read(path) != new:
+    if data2 != new_fs:
+        raise SystemExit("le /usr relu ne correspond pas au /usr voulu")
+    diff = [i for i in range(0, len(data), fs.bs) if data[i:i + fs.bs] != data2[i:i + fs.bs]]
+    if sorted(b * fs.bs for b in touched) != diff:
+        raise SystemExit("des blocs ext2 autres que ceux du fichier ont changé")
+    if ext2.Ext2(data2).read(path) != new:
         raise SystemExit("le fichier relu ne correspond pas au contenu voulu")
-    changed = []
-    for e in fs.entries():
-        if e.is_file and e.path != "/" + path.strip("/") and fs.read(e.path) != fs2.read(e.path):
-            changed.append(e.path)
-    if changed:
-        raise SystemExit(f"d'autres fichiers ont changé : {changed[:5]}")
-    blocks = [i["block"] for i in info if i["recompressed"]]
-    return bytes(out), {
+    return bytes(out), new_fs, {
         "fichier": "/usr/" + path.strip("/"),
-        "methode": method,
-        "blocs_tpzl_modifies": blocks,
+        "blocs_ext2_modifies": touched,
+        "blocs_tpzl_modifies": changed,
+        "table_tpzl_identique_a_sony": same_toc is not None,
         "taille_tpzl": [old_end, len(new_tpzl)],
-        "autres_fichiers_identiques": True,
         "contraintes_materielles": "OK",
     }
+
+
+def e2fsck_ok(image: bytes, t: str) -> str:
+    """'OK', 'absent' ou le message d'e2fsck -fn sur une copie temporaire."""
+    if not shutil.which("e2fsck"):
+        return "absent"
+    p = os.path.join(t, "fsck.img")
+    open(p, "wb").write(image)
+    r = subprocess.run(["e2fsck", "-fn", p], capture_output=True, text=True)
+    return "OK" if r.returncode == 0 else (r.stdout + r.stderr)[-400:]
 
 
 def cmd_patch(a) -> int:
     guard_out(a.out, a.dump)
     region, img, data = load(a.dump, a.offset, a.size, not a.no_cache)
-    new_region, report = patch_partition(region, img, data, a.file,
-                                         a.find.encode("utf-8"), a.replace.encode("utf-8"))
+    new_region, new_fs, report = patch_partition(region, img, data, a.file,
+                                                 a.find.encode("utf-8"), a.replace.encode("utf-8"))
+    with tempfile.TemporaryDirectory(dir=WORK if os.path.isdir(WORK) else None) as t:
+        report["e2fsck_avant"] = e2fsck_ok(data, t)
+        report["e2fsck_apres"] = e2fsck_ok(new_fs, t)
+    if report["e2fsck_apres"] not in ("OK", "absent") and report["e2fsck_avant"] == "OK":
+        raise SystemExit(f"e2fsck refuse le /usr modifié : {report['e2fsck_apres']}")
     log("copie du dump…")
     tmp = a.out + ".tmp"
     shutil.copyfile(a.dump, tmp)
@@ -221,7 +243,7 @@ def cmd_patch(a) -> int:
     with open(tmp, "r+b") as f:
         f.seek(a.offset)
         f.write(new_region)
-    with open(tmp, "rb") as f:          # contrôle : seule la région nflasha15 diffère
+    with open(tmp, "rb") as f:          # contrôle : relecture de la région écrite
         f.seek(a.offset)
         if f.read(len(new_region)) != new_region:
             raise SystemExit("relecture de la copie incorrecte")
@@ -248,89 +270,57 @@ def build_tpzl(raw: bytes) -> bytes:
     toc, body, cur = bytearray(), bytearray(), data_off
     for c in blocks:
         ps = tpzl._align(len(c))
-        toc += tpzl.struct.pack("<II", cur, ps)
+        toc += struct.pack("<II", cur, ps)
         body += c + b"\0" * (ps - len(c))
         cur += ps
-    head = bytearray(tpzl.struct.pack("<4sIII", tpzl.MAGIC, tpzl.DEFAULT_BLOCK_LOG2, tpzl.TOC_OFFSET, len(toc)))
+    head = bytearray(struct.pack("<4sIII", tpzl.MAGIC, tpzl.DEFAULT_BLOCK_LOG2, tpzl.TOC_OFFSET, len(toc)))
     head += b"\0" * (tpzl.TOC_OFFSET - len(head)) + toc
     head += b"\0" * (data_off - len(head))
     return bytes(head + body)
 
 
-TESTDATA = os.path.join(HERE, "testdata")
-
-
-def synthetic_root(root: str) -> None:
-    """Arborescence de test déterministe (aucune donnée Sony) : un texte et un binaire de 5 pages."""
+def cmd_selftest(_a) -> int:
+    if not shutil.which("mke2fs"):
+        raise SystemExit("mke2fs requis (paquet e2fsprogs, installé de base sur Ubuntu)")
     import random
     rnd = random.Random(6000)
-    os.makedirs(os.path.join(root, "share", "doc"))
-    os.makedirs(os.path.join(root, "bin"))
-    lines = ["%04d option_%d = %d ; build %x" % (i, i * 7, i * i, i * 1234567) for i in range(400)]
-    open(os.path.join(root, "share", "doc", "version.txt"), "w").write("userland 3.21 original\n" + "\n".join(lines))
-    open(os.path.join(root, "bin", "tool"), "wb").write(bytes(rnd.getrandbits(8) for _ in range(18000)))
-
-
-def synthetic_images(t: str, regenerate: bool = False) -> dict:
-    """{nom: image cramfs} : construites par mkfs.cramfs si présent, sinon les images versionnées de testdata/."""
-    out = {}
-    if shutil.which("mkfs.cramfs"):
-        root = os.path.join(t, "usr")
-        synthetic_root(root)
-        for name, opts in (("plain", []), ("pad512", ["-p"])):
-            f = os.path.join(t, name)
-            subprocess.run(["mkfs.cramfs", *opts, root, f], check=True, stdout=subprocess.DEVNULL)
-            out[name] = open(f, "rb").read()
-            if regenerate:
-                os.makedirs(TESTDATA, exist_ok=True)
-                open(os.path.join(TESTDATA, f"fs-{name}.cramfs"), "wb").write(out[name])
-    else:
-        for name in ("plain", "pad512"):
-            out[name] = open(os.path.join(TESTDATA, f"fs-{name}.cramfs"), "rb").read()
-    return out
-
-
-def _selftest_one(t: str, name: str, fsimg: bytes) -> None:
-    fs0 = cramfs.Cramfs(fsimg)
-    assert fs0.crc_ok() is not False, f"{name} : CRC de l'image de test"
-    tool0 = fs0.read("bin/tool")
-    part = build_tpzl(fsimg)
-    off, size = 8192, tpzl._align(len(part) + 300000)
-    dump = os.path.join(t, f"dump-{name}")
-    with open(dump, "wb") as f:
-        f.write(os.urandom(off) + part + b"\0" * (size - len(part)) + os.urandom(4096))
-    region = read_region(dump, off, size)
-    img = tpzl.TpzlImage.parse(region)
-    assert not tpzl.hardware_violations(img), "TPZL synthétique invalide"
-    data = img.decompressed()
-    rebuilt, _ = tpzl.rebuild(img, {0: data[:img.block_size]}, workers=1)
-    assert rebuilt == part, "reconstruction sans modification non identique"
-    for find, repl in ((b"3.21 original", b"3.21 REVA-LAB"), (b"3.21 original", b"3.21 aaaaaaaa")):
-        new_region, report = patch_partition(region, img, data, "share/doc/version.txt", find, repl)
-        dec = tpzl.TpzlImage.parse(new_region).decompressed()
-        fs2 = cramfs.Cramfs(dec)
-        assert fs2.read("share/doc/version.txt").startswith(b"userland " + repl), "contenu relu"
-        assert fs2.read("bin/tool") == tool0, "autre fichier modifié"
-        how = "notre lecteur"
-        if shutil.which("fsck.cramfs"):
-            out = os.path.join(t, f"mod-{name}")
-            open(out, "wb").write(dec[:fs2.size])
-            x = os.path.join(t, f"x-{name}-{report['methode'].replace(' ', '')}")
-            r = subprocess.run(["fsck.cramfs", "--extract=" + x, out], capture_output=True, text=True)
-            assert r.returncode == 0, "fsck.cramfs : " + r.stderr
-            assert open(os.path.join(x, "share", "doc", "version.txt"), "rb").read().startswith(b"userland " + repl)
-            assert open(os.path.join(x, "bin", "tool"), "rb").read() == tool0
-            how = "fsck.cramfs"
-        log(f"selftest OK [{name}, superbloc à {fs0.base}] : identique sans modif ; patch {report['methode']} "
-            f"vérifié par {how}, blocs TPZL modifiés {report['blocs_tpzl_modifies']}")
-
-
-def cmd_selftest(a) -> int:
-    if not shutil.which("mkfs.cramfs"):
-        log("mkfs.cramfs absent : images de test versionnées (scripts/fw-lab/testdata/)")
     with tempfile.TemporaryDirectory() as t:
-        for name, fsimg in synthetic_images(t, a.regenerate).items():
-            _selftest_one(t, name, fsimg)
+        root = os.path.join(t, "usr")
+        os.makedirs(os.path.join(root, "share", "doc"))
+        os.makedirs(os.path.join(root, "bin"))
+        lines = ["%04d option_%d = %d ; build %x" % (i, i * 7, i * i, i * 1234567) for i in range(400)]
+        open(os.path.join(root, "share", "doc", "version.txt"), "w").write("userland 3.21 original\n" + "\n".join(lines))
+        tool = bytes(rnd.getrandbits(8) for _ in range(300000))   # > 12 blocs : bloc indirect exercé
+        open(os.path.join(root, "bin", "tool"), "wb").write(tool)
+        fsfile = os.path.join(t, "usr.ext2")
+        subprocess.run(["mke2fs", "-q", "-t", "ext2", "-b", "1024", "-d", root, fsfile, "1024"], check=True)
+        fsimg = open(fsfile, "rb").read()
+        fs0 = ext2.Ext2(fsimg)
+        assert fs0.read("bin/tool") == tool, "lecture avec bloc indirect"
+        part = build_tpzl(fsimg)
+        off, size = 8192, tpzl._align(len(part) + 300000)
+        dump = os.path.join(t, "dump")
+        with open(dump, "wb") as f:
+            f.write(os.urandom(off) + part + b"\0" * (size - len(part)) + os.urandom(4096))
+        region = read_region(dump, off, size)
+        img = tpzl.TpzlImage.parse(region)
+        assert not tpzl.hardware_violations(img), "TPZL synthétique invalide"
+        data = img.decompressed()
+        rebuilt, _ = tpzl.rebuild(img, {0: data[:img.block_size]}, workers=1)
+        assert rebuilt == part, "reconstruction sans modification non identique"
+        new_region, new_fs, rep = patch_partition(region, img, data, "share/doc/version.txt",
+                                                  b"3.21 original", b"3.21 REVA-LAB")
+        assert e2fsck_ok(new_fs, t) in ("OK", "absent"), "e2fsck"
+        if shutil.which("debugfs"):
+            p = os.path.join(t, "mod.ext2")
+            open(p, "wb").write(new_fs)
+            r = subprocess.run(["debugfs", "-R", "cat /share/doc/version.txt", p], capture_output=True)
+            assert r.stdout.startswith(b"userland 3.21 REVA-LAB"), "debugfs"
+            r = subprocess.run(["debugfs", "-R", "cat /bin/tool", p], capture_output=True)
+            assert r.stdout == tool, "autre fichier modifié (debugfs)"
+        log(f"selftest OK : TPZL {len(img.entries)} blocs, identique sans modif ; patch vérifié "
+            f"(e2fsck -fn, debugfs) ; blocs ext2 {rep['blocs_ext2_modifies']}, blocs TPZL "
+            f"{rep['blocs_tpzl_modifies']}, table TPZL identique : {rep['table_tpzl_identique_a_sony']}")
     return 0
 
 
@@ -350,8 +340,7 @@ def main() -> int:
     sp = sub.add_parser("patch"); common(sp)
     sp.add_argument("--out", required=True); sp.add_argument("--file", required=True)
     sp.add_argument("--find", required=True); sp.add_argument("--replace", required=True)
-    sp = sub.add_parser("selftest")
-    sp.add_argument("--regenerate", action="store_true", help="réécrit testdata/ (nécessite mkfs.cramfs)")
+    sub.add_parser("selftest")
     a = p.parse_args()
     return {"check": cmd_check, "ls": cmd_ls, "cat": cmd_cat, "patch": cmd_patch, "selftest": cmd_selftest}[a.cmd](a)
 
