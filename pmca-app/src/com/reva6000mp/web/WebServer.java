@@ -79,8 +79,13 @@ public final class WebServer {
     public synchronized int start(int port) throws IOException {
         if (running) return serverSocket.getLocalPort();
         final ServerSocket ss = new ServerSocket();
-        ss.setReuseAddress(true);
-        ss.bind(new InetSocketAddress(port), 16);
+        try {
+            ss.setReuseAddress(true);
+            ss.bind(new InetSocketAddress(port), 16);
+        } catch (IOException e) {
+            try { ss.close(); } catch (IOException ignored) { }
+            throw e;                      // ex. BindException : port déjà pris
+        }
         serverSocket = ss;
         running = true;
         acceptThread = new Thread(new Runnable() {

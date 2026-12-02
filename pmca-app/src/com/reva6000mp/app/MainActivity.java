@@ -106,6 +106,11 @@ public class MainActivity extends Activity {
             showHeader(buildUrls(port, dir));
             handler.postDelayed(ipWatcher, 2000);
             maybeStartSync(root, dir);
+        } catch (java.net.BindException be) {
+            Log.e(TAG, "port " + PORT + " busy", be);
+            showHeader("Le port " + PORT + " est déjà utilisé :\nune autre instance de RevA6000mp tourne"
+                    + " sans doute.\nÉteins puis rallume le boîtier, et relance l'app depuis le menu."
+                    + "\n\n[MENU] pour quitter");
         } catch (Throwable t) {
             Log.e(TAG, "cannot start web server", t);
             showHeader("Erreur au démarrage du serveur :\n" + t);

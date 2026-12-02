@@ -64,14 +64,30 @@ en bout, depuis WSL et depuis Windows. Avec le mot de passe, le boîtier répond
 the access point » (cause pas encore isolée : saisie clavier via QMP ou poignée de main) →
 **utiliser l'AP ouvert** pour les tests en attendant.
 
-## 5. Journaux
+## 5. Carte SD émulée (fichiers de test)
+Avec des fichiers **synthétiques** seulement (pas de photos perso dans les journaux partagés) :
+```bash
+python3 tools/mksd.py state/sd.img 1                      # image FAT de 1 Go
+mmd   -i state/sd.img@@4194304 ::DCIM ::DCIM/100MSDCF
+mcopy -i state/sd.img@@4194304 a6000.jpg ::DCIM/100MSDCF/DSC00001.JPG
+A6K_SD=state/sd.img A6K_WIFI=1 A6K_WIFI_OPEN=1 scripts/run-emulator.sh
+```
+Au premier boot : « Image Database File not found. Create? » → OK. Validé : `/api/shutter`
+renvoie le compteur identique à ExifTool (fixtures `SonyFixtures`, `tests/exiftool-crosscheck.sh`).
+
+## 6. Journaux
 Shell invité : `python3 tools/a6kshell.py --port 46310`. Android tourne dans un chroot
 `/android` :
 ```sh
 LD_LIBRARY_PATH=/system/lib busybox chroot /android /system/bin/logcat -d | grep -i reva
 ```
-(`am` est un script qui a besoin de tout l'environnement Android : préférer le lancement par
-l'UI via QMP.)
+Attendu : `wifi on: true state 2`, `serving /mnt/sdcard on port 8080`, aucun `FATAL`.
+
+**Ne pas utiliser `am start`** depuis le shell invité : il se bloque (la propriété
+`ANDROID_PROPERTY_WORKSPACE` désigne un descripteur que seul `init` fournit), mais lance quand
+même une instance de l'app. Un lancement ultérieur par le menu échoue alors avec « port 8080
+déjà utilisé ». Lancer **uniquement par le menu** (MENU → Application) ; en cas de doublon,
+redémarrer le boîtier émulé.
 
 ## Pièges connus
 - **Touches via QMP** (`input-send-event`) : MENU ne réagit qu'avec un appui **long (~900 ms)** ;
