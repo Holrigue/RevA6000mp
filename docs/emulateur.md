@@ -109,6 +109,10 @@ redémarrer le boîtier émulé.
   la télécommande répond « appareil photo indisponible » au lieu de rester bloquée.
   **Contrôle (2026-12-02)** : RemoteShutter d'a6000-fw-decomp, qui déclenche un vrai A6000, donne
   exactement la même erreur dans l'émulateur. C'est une limite de l'émulateur, pas de notre code.
+- **Après une photo à distance dans l'émulateur** : la photo ne revient jamais. L'app le signale
+  au bout de 45 s (« indisponible », 409), garde la caméra ouverte (la libérer figerait le boîtier)
+  et quitte normalement par MENU. Mais l'invité se fige **ensuite**, puisque la caméra native reste
+  « en photo », comme avec RemoteShutter. Relancer l'émulateur, depuis `.pristine` en cas de doute.
 - **Réinstallation refusée** (APK signée par une autre clé) : désinstaller une fois par
   MENU → Application → Gestion des applications → Gérer et supprimer → touche Suppr → OK.
   Depuis 32d934f la clé jetable (`pmca-app/debug.keystore`) reste la même d'un build à l'autre.
