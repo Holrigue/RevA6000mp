@@ -16,6 +16,7 @@ import java.util.List;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Environment;
@@ -60,16 +61,60 @@ public class MainActivity extends Activity {
     private int servedPort;
     private String lastIps = "";
     /** Rafraîchit l'écran quand le boîtier obtient (ou perd) une adresse IP. */
+    private int noIpTicks;
     private final Runnable ipWatcher = new Runnable() {
         public void run() {
-            String ips = String.valueOf(NetUtil.ipv4Addresses());
+            List<String> list = NetUtil.ipv4Addresses();
+            String ips = String.valueOf(list);
             if (!ips.equals(lastIps) && server != null) {
                 lastIps = ips;
                 showHeader(buildUrls(servedPort, servedDir));
             }
+            // Wi-Fi sans adresse depuis 30 s (ex. après une série) : on redemande la connexion.
+            if (list.isEmpty()) {
+                if (++noIpTicks % 15 == 0) reconnectWifi();
+            } else {
+                noIpTicks = 0;
+            }
             handler.postDelayed(this, 2000);
         }
     };
+
+    // Annonces au framework Sony, comme recipe-lab (TransferMode) : l'activité au premier plan
+    // avant d'utiliser le Wi-Fi, et l'extinction automatique coupée pendant une série.
+    private static final String ACTION_APO = "com.android.server.DAConnectionManagerService.apo";
+    private static final String ACTION_APP_INFO = "com.android.server.DAConnectionManagerService.AppInfoReceive";
+
+    private void notifyAppInfo() {
+        try {
+            Intent i = new Intent(ACTION_APP_INFO);
+            i.putExtra("package_name", getComponentName().getPackageName());
+            i.putExtra("class_name", getComponentName().getClassName());
+            sendBroadcast(i);
+        } catch (Throwable t) {
+            Log.e(TAG, "app info", t);
+        }
+    }
+
+    private void setAutoPowerOff(boolean enable) {
+        try {
+            Intent i = new Intent(ACTION_APO);
+            i.putExtra("apo_info", enable ? "APO/NORMAL" : "APO/NO");
+            sendBroadcast(i);
+        } catch (Throwable t) {
+            Log.e(TAG, "apo", t);
+        }
+    }
+
+    private void reconnectWifi() {
+        try {
+            if (wifi != null && wifi.getWifiState() == WifiManager.WIFI_STATE_ENABLED) {
+                Log.i(TAG, "wifi sans adresse : reconnect " + wifi.reconnect());
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "wifi reconnect", t);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +136,7 @@ public class MainActivity extends Activity {
 
     /** Allume le Wi-Fi station : le boîtier se reconnecte alors à l'AP enregistré (MENU -> Sans fil). */
     private void enableWifi() {
+        notifyAppInfo();
         try {
             wifi = (WifiManager) getSystemService(Context.WIFI_SERVICE);
             if (wifi == null) return;
@@ -112,7 +158,16 @@ public class MainActivity extends Activity {
                 public void info(String m) { Log.i(TAG, m); }
                 public void error(String m, Throwable t) { Log.e(TAG, m, t); }
             });
-            cameraGlue = new CameraExCapture();
+            cameraGlue = new CameraExCapture(new CameraExCapture.SessionListener() {
+                public void onSessionStart() {
+                    notifyAppInfo();
+                    setAutoPowerOff(false);      // une série longue ne doit pas éteindre le boîtier
+                }
+                public void onSessionEnd() {
+                    setAutoPowerOff(true);
+                    handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // vérif Wi-Fi rapide
+                }
+            });
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
             int port = server.start(PORT);
@@ -262,6 +317,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(ipWatcher);
         if (remote != null) remote.stop();   // série interrompue entre deux images
         if (cameraGlue != null) cameraGlue.shutdown();
+        setAutoPowerOff(true);
         NasSync sync = activeSync;
         if (sync != null) sync.cancel();   // la sync ne continue pas en fond sans UI
         if (server != null) {
