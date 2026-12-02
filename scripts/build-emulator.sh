@@ -35,8 +35,23 @@ fi
 echo "==> configure + ninja (arm-softmmu)"
 cd "${QEMU_DIR}/qemu/build"
 if [ ! -f build.ninja ]; then
-  ../configure --target-list=arm-softmmu --enable-gtk --enable-sdl --enable-slirp
+  ../configure --target-list=arm-softmmu --enable-gtk --enable-sdl --enable-slirp --disable-werror
 fi
+
+# Avertissements non bloquants, appliqués aussi à un arbre DÉJÀ configuré (meson
+# configure est idempotent). Nécessaire avec les toolchains récentes (ex. Ubuntu 26.04 :
+# glibc fait renvoyer à memchr un pointeur const -> -Werror=discarded-qualifiers dans
+# subprojects/dtc/libfdt/fdt_overlay.c). --disable-werror ne couvre que le projet racine :
+# le sous-projet dtc a son propre réglage, ajouté seulement s'il est compilé (sinon la libfdt
+# système est utilisée et l'option n'existe pas).
+MESON=./pyvenv/bin/meson
+MESON_OPTS=(-Dwerror=false)
+if "${MESON}" introspect --buildoptions 2>/dev/null | grep -q '"dtc:werror"'; then
+  MESON_OPTS+=(-Ddtc:werror=false)
+fi
+"${MESON}" configure "${MESON_OPTS[@]}" >/dev/null
+echo "    meson : ${MESON_OPTS[*]}"
+
 ninja qemu-system-arm
 
 echo
