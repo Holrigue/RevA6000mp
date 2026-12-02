@@ -110,7 +110,9 @@ if [ -n "${ANDROID_KEYSTORE:-}" ]; then
   : "${ANDROID_KEY_ALIAS:?ANDROID_KEYSTORE défini : pose aussi ANDROID_KEY_ALIAS}"
   : "${ANDROID_KEY_PASSWORD:?ANDROID_KEYSTORE défini : pose aussi ANDROID_KEY_PASSWORD}"
 else
-  KS="$OUT/debug.keystore"
+  # Hors de out/ (effacé à chaque build) : même clé d'un build à l'autre, sinon une
+  # réinstallation par-dessus l'app existante est refusée. *.keystore est ignoré par git.
+  KS="$ROOT/debug.keystore"
   if [ ! -f "$KS" ]; then
     echo "    (génération d'une clé jetable)"
     "$JAVA/keytool" -genkeypair -keystore "$KS" -storepass reva6000 -keypass reva6000 \
