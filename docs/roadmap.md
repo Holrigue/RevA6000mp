@@ -156,6 +156,7 @@ restent **hors dépôt**.
 | 4 | **Reproductibilité depuis zéro** : `build-emulator.sh` sur un arbre vierge, puis `run-emulator.sh` avec `A6K_WIFI_OPEN=1`, `A6K_SD`, QMP/camui, **sans étape manuelle** | ⬜ |
 | 5 | WPA2 dans l'émulateur (facultatif) : `A6K_WIFI=1`, relever les lignes `air …` en validant le mot de passe | ⬜ |
 | 6 | Bracketing étendu (#6) | ⬜ via `/remote`, émulateur d'abord |
+| 10 | **Banc d'essai firmware, émulateur uniquement** (accord utilisateur) : `docs/fw-lab.md` — `fwlab.py check` (reconstruction identique à l'octet), patch d'un texte inoffensif de `/usr`, démarrage d'une NAND émulée séparée | ⬜ outillage prêt, auto-test OK |
 | 9 | **Télécommande (#1) dans l'émulateur** : photo simple, intervallomètre court, focus, bracketing ; vérifier que la photo **apparaît dans DCIM** (le boîtier l'enregistre-t-il lui-même ?), et les journaux | ⬜ |
 | 7 | Réinstallation sur le vrai boîtier avec la **même clé** (`debug.keystore` sauvegardé hors dépôt) | rappel : sinon désinstaller d'abord par Gestion des applications |
 | 8 | Débridage OpenMemories-Tweak (écrit dans `Backup.bin`) | décision séparée de l'utilisateur, plus tard |
