@@ -128,6 +128,7 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 | Étape | Statut |
 |---|---|
 | a) Boot jusqu'à l'écran de prise de vue | ✅ validé (WSL2 Ubuntu 26.04, dump 3.21 lu 2× identique) |
-| b) Installation de l'APK RevA6000mp via l'USB virtuel (pmca-socket) | ⏭️ en cours |
-| c) App lancée : serveur web joignable, PIN affiché | ⬜ |
-| d) Journaux (logcat / klog) en cas de plantage | ⬜ |
+| b) Installation de l'APK RevA6000mp via l'USB virtuel (pmca-socket) | ✅ « Task completed successfully », com.reva6000mp 0.1.0 |
+| c) App lancée : écran + PIN affichés, serveur en écoute sur 8080, `GET /` -> page de connexion | ✅ (depuis l'intérieur de l'émulateur) |
+| c') Accès depuis l'hôte via Wi-Fi émulé, connexion par PIN, galerie | ⏭️ en cours |
+| d) Journaux (logcat / klog) | ⬜ — voir `docs/emulateur.md` |

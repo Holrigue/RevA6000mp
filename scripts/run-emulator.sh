@@ -64,6 +64,16 @@ if [ "${A6K_QMP:-1}" != "0" ]; then
   rm -f state/qmp.sock
   QMP_ARGS=(-qmp "unix:state/qmp.sock,server=on,wait=off")
 fi
+# Wi-Fi émulé (opt-in, A6K_WIFI=1) : point d'accès virtuel TestAP + redirection du serveur web
+# de l'app (port 8080 du boîtier) vers 127.0.0.1:${A6K_WEB_PORT:-18080} sur l'hôte. Il faut
+# ensuite associer le boîtier à TestAP (MENU -> Sans fil -> Réglage point d'accès).
+WIFI_ARGS=()
+WEB_PORT="${A6K_WEB_PORT:-18080}"
+if [ "${A6K_WIFI:-0}" = "1" ]; then
+  WIFI_ARGS=(-netdev "user,id=w0,net=192.168.77.0/24,hostfwd=tcp:127.0.0.1:${WEB_PORT}-:8080"
+             -global ar6003-sdio.netdev=w0
+             -global "ar6003-sdio.aps=ssid=TestAP,psk=testpass123")
+fi
 
 echo "==> Lancement de l'émulateur"
 echo "    shell invité  : python3 tools/a6kshell.py --port ${SHELL_PORT}"
@@ -72,6 +82,9 @@ if [ ${#QMP_ARGS[@]} -gt 0 ]; then
   echo "    UI web caméra : python3 tools/camui.py --qmp state/qmp.sock   (http://localhost:8642)"
 fi
 echo "    PMCA via USB  : pmca-console.py info -d socket  (A6K_USB=${USB_ADDR})"
+if [ ${#WIFI_ARGS[@]} -gt 0 ]; then
+  echo "    Wi-Fi émulé   : AP TestAP / testpass123 ; serveur web de l'app -> http://127.0.0.1:${WEB_PORT}/"
+fi
 echo
 
-exec env A6K_SHELL="${SHELL_PORT}" ./run.sh -M "usb-socket=${USB_ADDR}" ${QMP_ARGS[@]+"${QMP_ARGS[@]}"} "$@"
+exec env A6K_SHELL="${SHELL_PORT}" ./run.sh -M "usb-socket=${USB_ADDR}" ${QMP_ARGS[@]+"${QMP_ARGS[@]}"} ${WIFI_ARGS[@]+"${WIFI_ARGS[@]}"} "$@"

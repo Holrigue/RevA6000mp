@@ -51,7 +51,7 @@ command -v javac >/dev/null || { echo "manquant: javac (pose JAVA_HOME)" >&2; MI
 if [ "$MISSING" = "1" ]; then
   echo "" >&2
   echo "Prérequis absents. Soit le SDK Android officiel (build-tools + platform), soit sous" >&2
-  echo "Ubuntu/Debian : sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23" >&2
+  echo "Ubuntu/Debian : sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 default-jdk-headless" >&2
   echo "NDK non requis pour cette version (pas de code natif)." >&2
   exit 1
 fi

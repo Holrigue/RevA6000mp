@@ -120,7 +120,7 @@ java -cp /tmp/webbuild com.reva6000mp.web.WebServer /chemin/vers/une/carte 8080
 Deux options, auto-détectées par `build.sh` :
 ```bash
 # a) Ubuntu/Debian, sans SDK officiel (utilisé par la CI) :
-sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23
+sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 default-jdk-headless
 ./build.sh
 # b) SDK Android officiel :
 ANDROID_SDK=~/Android/Sdk BUILD_TOOLS=30.0.3 ./build.sh
