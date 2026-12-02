@@ -54,13 +54,30 @@ telnet <ip-du-boîtier>
 dd if=/dev/nflasha of=/android/mnt/sdcard/NAND.BIN bs=131072
 busybox md5sum /dev/nflasha /android/mnt/sdcard/NAND.BIN    # les deux sommes doivent être identiques
 ```
-Alternative sans Wi-Fi : le shell *updater* de Sony-PMCA-RE en USB
-(`pmca-console updatershell`, puis `pull /dev/nflasha <dossier>/nflasha.bin`).
+### Alternative USB (sans Tweak ni Wi-Fi) — méthode utilisée et validée
+Le shell *updater* de Sony-PMCA-RE : le boîtier redémarre en mode mise à jour (le firmware
+n'est **pas** modifié) et on **lit** la NAND par USB.
+```
+pmca-console updatershell -m ILCE-6000
+pull /dev/nflasha <dossier>\nflasha.bin
+```
+- **Windows** : préciser `-m ILCE-6000`. Sans lui, si le boîtier est déjà en mode updater
+  (cas où il faut valider « OK » à l'écran après le délai de 30 s), on obtient
+  « Cannot determine camera model ».
+- Pas de `md5sum` côté boîtier dans ce mode : **faire deux lectures** (`pull` deux fois vers
+  deux fichiers) et vérifier qu'elles sont identiques (`Get-FileHash` / `md5sum`).
+- Validé avec pmca-console v0.18 sur un A6000 en 3.21 : deux lectures identiques,
+  506 462 208 octets.
 
-- Taille ≈ **483 Mio**. Le boîtier a peu de RAM libre (≈ 20 Mo) : fermer les autres apps,
+- Taille ≈ **483 Mio** (506 462 208 octets). Le boîtier a peu de RAM libre (≈ 20 Mo) : fermer les autres apps,
   ne pas lancer le dump pendant une installation d'app.
 - **Ne jamais** lancer de commande avec `of=/dev/nflasha*` : écrire la NAND peut briquer le boîtier.
 - Recopier `NAND.BIN` sur l'ordinateur et **revérifier son MD5** : il doit être identique.
+
+Préparer l'émulateur une fois : `scripts/build-emulator.sh` (QEMU + l'assistant invité
+`provision/a6kcopy`, requis par le provisioning). Au premier lancement, `run-emulator.sh`
+provisionne `state/a6000.nand` puis en fait aussitôt une copie intacte en lecture seule
+(`state/a6000.nand.pristine`), avant tout boot.
 
 Le dump brut est donné **tel quel** à l'émulateur (pas de `fwtool` : `fwtool.py` sert à
 déballer l'**updater Sony 3.21**, l'autre entrée requise — `data/README.md` étapes 1-2) :

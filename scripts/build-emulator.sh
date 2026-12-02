@@ -59,6 +59,22 @@ echo "    meson : ${MESON_OPTS[*]}"
 
 ninja qemu-system-arm
 
+# Assistant invité provision/a6kcopy (requis par provision.sh, absent du dépôt a6000-qemu) :
+# binaire ARM freestanding, commande reprise de l'en-tête de provision/a6kcopy.c.
+# -Ttext-segment : certaines toolchains lient à l'adresse 0, que le noyau refuse.
+(
+  cd "${QEMU_DIR}"
+  if [ ! -x provision/a6kcopy ] || [ provision/a6kcopy.c -nt provision/a6kcopy ]; then
+    command -v arm-none-eabi-gcc >/dev/null || {
+      echo "ERREUR : arm-none-eabi-gcc absent (paquet gcc-arm-none-eabi)" >&2; exit 1; }
+    echo "==> provision/a6kcopy (arm-none-eabi-gcc)"
+    arm-none-eabi-gcc -march=armv7-a -marm -O2 -nostdlib -static \
+      -ffreestanding -Wl,-Ttext-segment=0x10000 -o provision/a6kcopy provision/a6kcopy.c
+  else
+    echo "==> provision/a6kcopy à jour"
+  fi
+)
+
 echo
 echo "==> OK : $(pwd)/qemu-system-arm"
 echo "Lancement (avec TON dump) : A6K_NAND_DUMP=/chemin/nflasha.bin scripts/run-emulator.sh"

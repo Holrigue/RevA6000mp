@@ -123,3 +123,11 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 | 5 | Calculateurs astro (règle 500/NPF, pixels 3,9 µm) + ND → BULB | 💡 plus tard | aucun (calcul pur) |
 | 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
 | — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |
+
+## Validation dans `a6000-qemu` (dump NAND du boîtier de l'utilisateur, FW 3.21)
+| Étape | Statut |
+|---|---|
+| a) Boot jusqu'à l'écran de prise de vue | ✅ validé (WSL2 Ubuntu 26.04, dump 3.21 lu 2× identique) |
+| b) Installation de l'APK RevA6000mp via l'USB virtuel (pmca-socket) | ⏭️ en cours |
+| c) App lancée : serveur web joignable, PIN affiché | ⬜ |
+| d) Journaux (logcat / klog) en cas de plantage | ⬜ |
