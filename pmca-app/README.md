@@ -48,6 +48,10 @@ pmca-app/
       FocusStackPlan.java      plan focus stacking (pas de MAP, sens)
       Sequencer.java           exécute un plan contre Capture (cadence, dérive min)
       Capture.java  FrameType.java   abstraction de déclenchement + types d'image
+      BracketPlan.java         bracketing étendu HDR : 3-15 images, écart 1/3-3 EV, ordre
+      ShutterScale.java        échelle des vitesses A6000 au 1/3 EV (1/4000 … 30 s)
+      ShutterStepper.java      amène la vitesse sur une cible (adjustShutterSpeed, sens appris)
+      ExposureControl.java     lecture/réglage de la vitesse (implémenté par CameraExCapture)
     isp/                     UTILITAIRE — Java pur :
       GammaTable.java          génère une table gamma ISP 96xu32 (portage octet-identique
                                de make_hwgamma.py). NB : les Picture Profiles / S-Log « clés
@@ -120,7 +124,7 @@ java -cp /tmp/webbuild com.reva6000mp.web.WebServer /chemin/vers/une/carte 8080
 Deux options, auto-détectées par `build.sh` :
 ```bash
 # a) Ubuntu/Debian, sans SDK officiel (utilisé par la CI) :
-sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23
+sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 default-jdk-headless
 ./build.sh
 # b) SDK Android officiel :
 ANDROID_SDK=~/Android/Sdk BUILD_TOOLS=30.0.3 ./build.sh

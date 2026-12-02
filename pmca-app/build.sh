@@ -51,7 +51,7 @@ command -v javac >/dev/null || { echo "manquant: javac (pose JAVA_HOME)" >&2; MI
 if [ "$MISSING" = "1" ]; then
   echo "" >&2
   echo "Prérequis absents. Soit le SDK Android officiel (build-tools + platform), soit sous" >&2
-  echo "Ubuntu/Debian : sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23" >&2
+  echo "Ubuntu/Debian : sudo apt install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 default-jdk-headless" >&2
   echo "NDK non requis pour cette version (pas de code natif)." >&2
   exit 1
 fi
@@ -85,6 +85,17 @@ javac -encoding UTF-8 -source 8 -target 8 \
 if find "$OUT/classes" -path '*com/sony/*' | grep -q .; then
   echo "ERREUR : des classes com.sony.* se retrouveraient dans l'APK" >&2; exit 1
 fi
+# Le Dalvik d'Android 2.3 ne résout pas un invokeinterface vers une méthode d'Object
+# (ex. list.toString() -> NoSuchMethodError: java.util.List.toString), que javac récent émet.
+# Écrire String.valueOf(x) / appeler via Object. Le build échoue si un tel appel subsiste.
+BAD="$(for c in $(find "$OUT/classes" -name '*.class'); do
+  "$JAVA/javap" -c -p "$c" | grep -E 'invokeinterface.*InterfaceMethod [^ ]+\.(toString|hashCode|equals|getClass):' \
+    | sed "s|^ *|${c#$OUT/classes/}: |" || true
+done)"
+if [ -n "$BAD" ]; then
+  echo "ERREUR : appel d'une méthode d'Object via une interface (crash sur Android 2.3) :" >&2
+  echo "$BAD" >&2; exit 1
+fi
 
 echo "[3/5] $DEXER — dex (minSdk 10)"
 if [ "$DEXER" = "d8" ]; then
@@ -110,7 +121,9 @@ if [ -n "${ANDROID_KEYSTORE:-}" ]; then
   : "${ANDROID_KEY_ALIAS:?ANDROID_KEYSTORE défini : pose aussi ANDROID_KEY_ALIAS}"
   : "${ANDROID_KEY_PASSWORD:?ANDROID_KEYSTORE défini : pose aussi ANDROID_KEY_PASSWORD}"
 else
-  KS="$OUT/debug.keystore"
+  # Hors de out/ (effacé à chaque build) : même clé d'un build à l'autre, sinon une
+  # réinstallation par-dessus l'app existante est refusée. *.keystore est ignoré par git.
+  KS="$ROOT/debug.keystore"
   if [ ! -f "$KS" ]; then
     echo "    (génération d'une clé jetable)"
     "$JAVA/keytool" -genkeypair -keystore "$KS" -storepass reva6000 -keypass reva6000 \

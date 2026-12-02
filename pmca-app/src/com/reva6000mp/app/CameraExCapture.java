@@ -15,6 +15,9 @@
  *   takePicture()  -> burstableTakePicture()
  *   bulb(ms)       -> startDirectShutter() ; attente ms ; stopDirectShutter(cb)
  *   focusShift(n)  -> shiftFocusPosition(n)
+ *   getShutterSpeed()       -> createParametersModifier(getNormalCamera().getParameters()).getShutterSpeed()
+ *   adjustShutterSpeed(dir) -> adjustShutterSpeed(dir)   (bracketing étendu, mode M)
+ * Les deux derniers suivent RemoteShutter d'a6000-fw-decomp, validé sur A6000 (journal T025).
  */
 package com.reva6000mp.app;
 
@@ -23,9 +26,12 @@ import java.util.concurrent.TimeUnit;
 
 import com.sony.scalar.hardware.CameraEx;
 
-import com.reva6000mp.photo.Capture;
+import android.util.Pair;
 
-public final class CameraExCapture implements Capture {
+import com.reva6000mp.photo.Capture;
+import com.reva6000mp.photo.ExposureControl;
+
+public final class CameraExCapture implements Capture, ExposureControl {
     /** Marge d'attente du callback de fin d'obturateur au-delà de la pose. */
     private static final long STOP_CALLBACK_SLACK_MS = 5000;
 
@@ -63,6 +69,18 @@ public final class CameraExCapture implements Capture {
 
     public void focusShift(int steps) {
         camera.shiftFocusPosition(steps);
+    }
+
+    public int[] getShutterSpeed() {
+        CameraEx.ParametersModifier pm =
+                camera.createParametersModifier(camera.getNormalCamera().getParameters());
+        Pair<Integer, Integer> p = pm.getShutterSpeed();
+        if (p == null || p.first == null || p.second == null) return null;
+        return new int[] {p.first.intValue(), p.second.intValue()};
+    }
+
+    public void adjustShutterSpeed(int direction) {
+        camera.adjustShutterSpeed(direction);
     }
 
     public void close() {

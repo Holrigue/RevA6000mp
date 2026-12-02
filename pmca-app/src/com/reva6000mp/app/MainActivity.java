@@ -15,8 +15,11 @@ import java.io.File;
 import java.util.List;
 
 import android.app.Activity;
+import android.content.Context;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -41,6 +44,25 @@ public class MainActivity extends Activity {
     private TextView text;
     /** Sync en cours (annulée à la fermeture de l'app). */
     private volatile NasSync activeSync;
+    /** Le boîtier ne reste pas connecté à l'AP enregistré : l'app doit allumer le Wi-Fi elle-même. */
+    private WifiManager wifi;
+    /** Vrai si c'est l'app qui a allumé le Wi-Fi (on l'éteint alors à la sortie). */
+    private boolean wifiTurnedOnByUs;
+    private final Handler handler = new Handler();
+    private File servedDir;
+    private int servedPort;
+    private String lastIps = "";
+    /** Rafraîchit l'écran quand le boîtier obtient (ou perd) une adresse IP. */
+    private final Runnable ipWatcher = new Runnable() {
+        public void run() {
+            String ips = String.valueOf(NetUtil.ipv4Addresses());
+            if (!ips.equals(lastIps) && server != null) {
+                lastIps = ips;
+                showHeader(buildUrls(servedPort, servedDir));
+            }
+            handler.postDelayed(this, 2000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,7 +72,23 @@ public class MainActivity extends Activity {
         text.setTextSize(18);
         text.setPadding(24, 24, 24, 24);
         setContentView(text);
+        enableWifi();
         startServer();
+    }
+
+    /** Allume le Wi-Fi station : le boîtier se reconnecte alors à l'AP enregistré (MENU -> Sans fil). */
+    private void enableWifi() {
+        try {
+            wifi = (WifiManager) getSystemService(Context.WIFI_SERVICE);
+            if (wifi == null) return;
+            int st = wifi.getWifiState();
+            if (st != WifiManager.WIFI_STATE_ENABLED && st != WifiManager.WIFI_STATE_ENABLING) {
+                wifiTurnedOnByUs = wifi.setWifiEnabled(true);
+                Log.i(TAG, "wifi on: " + wifiTurnedOnByUs + " state " + wifi.getWifiState());
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "wifi on", t);
+        }
     }
 
     private void startServer() {
@@ -62,11 +100,20 @@ public class MainActivity extends Activity {
                 public void error(String m, Throwable t) { Log.e(TAG, m, t); }
             });
             int port = server.start(PORT);
-            show(buildUrls(port, dir));
+            servedPort = port;
+            servedDir = dir;
+            lastIps = String.valueOf(NetUtil.ipv4Addresses());
+            showHeader(buildUrls(port, dir));
+            handler.postDelayed(ipWatcher, 2000);
             maybeStartSync(root, dir);
+        } catch (java.net.BindException be) {
+            Log.e(TAG, "port " + PORT + " busy", be);
+            showHeader("Le port " + PORT + " est déjà utilisé :\nune autre instance de RevA6000mp tourne"
+                    + " sans doute.\nÉteins puis rallume le boîtier, et relance l'app depuis le menu."
+                    + "\n\n[MENU] pour quitter");
         } catch (Throwable t) {
             Log.e(TAG, "cannot start web server", t);
-            show("Erreur au démarrage du serveur :\n" + t);
+            showHeader("Erreur au démarrage du serveur :\n" + t);
         }
     }
 
@@ -94,6 +141,10 @@ public class MainActivity extends Activity {
     }
 
     private void runSync(StorageRoot root, SyncConfig cfg, File stateFile) {
+        // Le Wi-Fi vient d'être allumé : attendre une adresse IP (60 s max) avant NTP/FTP.
+        for (int i = 0; i < 60 && NetUtil.ipv4Addresses().isEmpty() && !isFinishing(); i++) {
+            try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+        }
         if (cfg.hasNtp()) {
             try {
                 Sntp.TimeResult tr = Sntp.request(cfg.ntpServer, 5000);
@@ -138,7 +189,8 @@ public class MainActivity extends Activity {
         sb.append("RevA6000mp — serveur web actif\n\n");
         List<String> ips = NetUtil.ipv4Addresses();
         if (ips.isEmpty()) {
-            sb.append("(Wi-Fi non connecté — active le Wi-Fi/point d'accès du boîtier)\n");
+            sb.append("Wi-Fi : connexion en cours…\n(si rien ne vient : enregistre ton point d'accès\n"
+                    + "dans MENU -> Sans fil -> Réglage point d'accès)\n");
         } else {
             sb.append("Ouvre dans un navigateur :\n");
             for (int i = 0; i < ips.size(); i++) {
@@ -154,13 +206,12 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    /** Écran = en-tête (URL, PIN ; remplacé quand l'IP change) + journal (sync, ajouté). */
     private final StringBuilder screen = new StringBuilder();
+    private String header = "";
 
-    private void show(final String msg) {
-        synchronized (screen) {
-            screen.setLength(0);
-            screen.append(msg);
-        }
+    private void showHeader(final String msg) {
+        synchronized (screen) { header = msg; }
         render();
     }
 
@@ -173,7 +224,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         final String msg;
-        synchronized (screen) { msg = screen.toString(); }
+        synchronized (screen) { msg = header + screen.toString(); }
         runOnUiThread(new Runnable() {
             public void run() { if (text != null) text.setText(msg); }
         });
@@ -191,11 +242,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(ipWatcher);
         NasSync sync = activeSync;
         if (sync != null) sync.cancel();   // la sync ne continue pas en fond sans UI
         if (server != null) {
             server.stop();
             server = null;
+        }
+        if (wifiTurnedOnByUs && wifi != null) {
+            try { wifi.setWifiEnabled(false); } catch (Throwable t) { Log.e(TAG, "wifi off", t); }
         }
         super.onDestroy();
     }

@@ -37,7 +37,11 @@ import com.reva6000mp.monitor.RgbHistogram;
 import com.reva6000mp.monitor.Waveform;
 import com.reva6000mp.monitor.Zebra;
 import com.reva6000mp.photo.Capture;
+import com.reva6000mp.photo.BracketPlan;
+import com.reva6000mp.photo.ExposureControl;
 import com.reva6000mp.photo.FocusStackPlan;
+import com.reva6000mp.photo.ShutterScale;
+import com.reva6000mp.photo.ShutterStepper;
 import com.reva6000mp.photo.FrameType;
 import com.reva6000mp.photo.IntervalPlan;
 import com.reva6000mp.photo.Sequencer;
@@ -63,6 +67,10 @@ public final class Tests {
         run("FocusStackPlan steps", new T() { public void go() throws Exception { testFocusStackPlan(); } });
         run("Sequencer intervallomètre (mock)", new T() { public void go() throws Exception { testSequencerInterval(); } });
         run("Sequencer focus stacking (mock)", new T() { public void go() throws Exception { testSequencerFocus(); } });
+        run("ShutterScale (échelle 1/3 EV A6000)", new T() { public void go() throws Exception { testShutterScale(); } });
+        run("BracketPlan (ordres, bornes)", new T() { public void go() throws Exception { testBracketPlan(); } });
+        run("ShutterStepper (sens appris, blocage)", new T() { public void go() throws Exception { testShutterStepper(); } });
+        run("Sequencer bracketing (mock)", new T() { public void go() throws Exception { testSequencerBracket(); } });
         run("GammaTable (vs référence)", new T() { public void go() throws Exception { testGammaTable(); } });
         run("Histogram luma", new T() { public void go() throws Exception { testHistogram(); } });
         run("Zebra seuil/bande", new T() { public void go() throws Exception { testZebra(); } });
@@ -541,6 +549,156 @@ public final class Tests {
         assertTrue(taken == 3, "3 images (eu " + taken + ")");
         assertTrue(cap.log.toString().equals("open;take;focus:5;take;focus:5;take;close;"),
                 "séquence focus attendue, eu : " + cap.log);
+    }
+
+    // ----------------------------------------------------------- bracketing étendu (#6)
+
+    private static void testShutterScale() throws Exception {
+        assertTrue(ShutterScale.size() == 52, "52 positions 1/4000..30s (eu " + ShutterScale.size() + ")");
+        assertTrue(ShutterScale.label(0).equals("1/4000") && ShutterScale.label(51).equals("30\""), "bornes");
+        assertTrue(ShutterScale.label(ShutterScale.indexOf(4, 10)).equals("0.4\""), "0.4\"");
+        assertTrue(ShutterScale.label(ShutterScale.indexOf(13, 10)).equals("1.3\""), "1.3\"");
+        // Chaque cran ~ 1/3 EV (tolérance de l'arrondi Sony : 1/3 ± 0,13)
+        for (int i = 1; i < ShutterScale.size(); i++) {
+            double ev = Math.log(ShutterScale.seconds(i) / ShutterScale.seconds(i - 1)) / Math.log(2);
+            assertTrue(ev > 0.2 && ev < 0.47, "cran " + i + " = " + ev + " EV");
+        }
+        // 3 crans = 1 EV : 1/250 -> 1/125 -> 1/60
+        int i250 = ShutterScale.indexOf(1, 250);
+        assertTrue(ShutterScale.label(i250 + 3).equals("1/125") && ShutterScale.label(i250 + 6).equals("1/60"), "1 EV = 3 crans");
+        assertTrue(ShutterScale.indexOf(1, 252) == i250, "lecture proche arrondie");
+        assertTrue(ShutterScale.indexOf(60, 1) == -1 && ShutterScale.indexOf(0, 1) == -1, "hors échelle -> -1");
+        assertTrue(ShutterScale.millis(ShutterScale.indexOf(1, 4000)) == 1, "millis min 1");
+    }
+
+    private static void testBracketPlan() throws Exception {
+        int c = ShutterScale.indexOf(1, 125);
+        BracketPlan p = new BracketPlan(5, 3, BracketPlan.Order.CENTER_FIRST, 0);
+        java.util.List<BracketPlan.Shot> sh = p.shots(c);
+        StringBuilder l = new StringBuilder();
+        for (BracketPlan.Shot s : sh) l.append(s.label()).append(' ');
+        assertTrue(l.toString().equals("1/125 1/250 1/60 1/500 1/30 "), "centre d'abord, eu " + l);
+        assertTrue(sh.get(4).evLabel().equals("+2 EV") && sh.get(3).evLabel().equals("−2 EV"), "libellés EV");
+        assertTrue(p.spanThirds() == 12, "4 EV d'amplitude");
+
+        BracketPlan d = new BracketPlan(9, 2, BracketPlan.Order.DARK_TO_BRIGHT, 0);
+        java.util.List<BracketPlan.Shot> ds = d.shots(c);
+        assertTrue(ds.size() == 9 && ds.get(0).offsetThirds == -8 && ds.get(8).offsetThirds == 8, "9 images ±2 2/3 EV");
+        for (int i = 1; i < ds.size(); i++) assertTrue(ds.get(i).speedIndex == ds.get(i - 1).speedIndex + 2, "croissant");
+        assertTrue(BracketPlan.evLabel(-8).equals("−2 2/3 EV") && BracketPlan.evLabel(1).equals("+1/3 EV"), "evLabel");
+
+        BracketPlan b = new BracketPlan(3, 9, BracketPlan.Order.BRIGHT_TO_DARK, 0);
+        assertTrue(b.shots(c).get(0).offsetThirds == 9, "clair d'abord");
+
+        // Bornes : refus explicite, jamais tronqué en silence
+        expectIae(new Runnable() { public void run() { new BracketPlan(4, 3, BracketPlan.Order.CENTER_FIRST, 0); } }, "pair refusé");
+        expectIae(new Runnable() { public void run() { new BracketPlan(17, 3, BracketPlan.Order.CENTER_FIRST, 0); } }, "> 15 refusé");
+        expectIae(new Runnable() { public void run() { new BracketPlan(5, 10, BracketPlan.Order.CENTER_FIRST, 0); } }, "> 3 EV refusé");
+        final BracketPlan wide = new BracketPlan(9, 9, BracketPlan.Order.CENTER_FIRST, 0);
+        expectIae(new Runnable() { public void run() { wide.shots(ShutterScale.indexOf(1, 1000)); } }, "trop rapide refusé");
+        expectIae(new Runnable() { public void run() { wide.shots(ShutterScale.indexOf(2, 1)); } }, "> 30 s refusé");
+        try { wide.shots(ShutterScale.indexOf(1, 1000)); } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage().contains("1/4000"), "message explicite : " + e.getMessage());
+        }
+    }
+
+    private static void expectIae(Runnable r, String what) {
+        try { r.run(); } catch (IllegalArgumentException e) { return; }
+        throw new RuntimeException("IllegalArgumentException attendue : " + what);
+    }
+
+    /** Faux boîtier : vitesse sur l'échelle ; un adjust(+1) déplace l'index de {@code plusEffect}. */
+    static final class FakeExposure implements ExposureControl {
+        int index;
+        final int plusEffect;
+        boolean locked;
+        int adjusts;
+        final StringBuilder log;
+        FakeExposure(int index, int plusEffect, StringBuilder log) { this.index = index; this.plusEffect = plusEffect; this.log = log; }
+        public int[] getShutterSpeed() {
+            String l = ShutterScale.label(index);
+            // Renvoie la fraction comme le boîtier : 1/250 -> {1,250}, 0.4" -> {4,10}, 30" -> {30,1}
+            if (l.startsWith("1/")) return new int[] {1, Integer.parseInt(l.substring(2))};
+            String v = l.substring(0, l.length() - 1);
+            if (v.contains(".")) return new int[] {Integer.parseInt(v.replace(".", "")), 10};
+            return new int[] {Integer.parseInt(v), 1};
+        }
+        public void adjustShutterSpeed(int dir) {
+            adjusts++;
+            if (locked) return;
+            index = Math.max(0, Math.min(ShutterScale.slowest(), index + dir * plusEffect));
+        }
+    }
+
+    private static void testShutterStepper() throws Exception {
+        for (int effect = -1; effect <= 1; effect += 2) {
+            FakeExposure fe = new FakeExposure(ShutterScale.indexOf(1, 125), effect, null);
+            ShutterStepper st = new ShutterStepper(fe, INSTANT);
+            int target = ShutterScale.indexOf(1, 30);
+            st.moveTo(target);
+            assertTrue(fe.index == target, "cible atteinte (sens " + effect + ")");
+            assertTrue(st.learnedPlusEffect() == effect, "sens appris " + effect);
+            // Sens inversé : au pire un cran perdu au premier mouvement
+            assertTrue(fe.adjusts <= 6 + 2, "pas de boucle (" + fe.adjusts + " crans)");
+            int before = fe.adjusts;
+            st.moveTo(ShutterScale.indexOf(1, 500));
+            assertTrue(fe.adjusts - before == 12, "sens mémorisé : 12 crans exacts (eu " + (fe.adjusts - before) + ")");
+        }
+        FakeExposure stuck = new FakeExposure(ShutterScale.indexOf(1, 125), 1, null);
+        stuck.locked = true;
+        try {
+            new ShutterStepper(stuck, INSTANT).moveTo(ShutterScale.indexOf(1, 60));
+            throw new RuntimeException("blocage non détecté");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().contains("mode M") && stuck.adjusts == 3, "abandon après 3 crans sans effet");
+        }
+    }
+
+    private static void testSequencerBracket() throws Exception {
+        final StringBuilder log = new StringBuilder();
+        final FakeExposure fe = new FakeExposure(ShutterScale.indexOf(1, 125), -1, log);
+        Capture cap = new Capture() {
+            public void open() { log.append("open;"); }
+            public void takePicture() { log.append("take@").append(ShutterScale.label(fe.index)).append(';'); }
+            public void bulb(long ms) { log.append("bulb;"); }
+            public void focusShift(int n) { log.append("focus;"); }
+            public void close() { log.append("close@").append(ShutterScale.label(fe.index)).append(';'); }
+        };
+        BracketPlan plan = new BracketPlan(5, 3, BracketPlan.Order.CENTER_FIRST, 0);
+        int taken = new Sequencer().run(plan, cap, fe, INSTANT, null);
+        assertTrue(taken == 5, "5 images (eu " + taken + ")");
+        assertTrue(log.toString().equals("open;take@1/125;take@1/250;take@1/60;take@1/500;take@1/30;close@1/125;"),
+                "vitesses + restauration, eu : " + log);
+
+        // Plan irréalisable : rien n'est déclenché, rien n'est ouvert
+        log.setLength(0);
+        fe.index = ShutterScale.indexOf(1, 2000);
+        try {
+            new Sequencer().run(plan, cap, fe, INSTANT, null);
+            throw new RuntimeException("plan irréalisable accepté");
+        } catch (IllegalArgumentException e) {
+            assertTrue(log.length() == 0, "aucun déclenchement, eu : " + log);
+        }
+
+        // Blocage en cours de série : arrêt + erreur signalée, pas d'image à la mauvaise vitesse
+        log.setLength(0);
+        fe.index = ShutterScale.indexOf(1, 125);
+        final int[] errors = {0};
+        Capture lockAfterFirst = new Capture() {
+            public void open() { log.append("open;"); }
+            public void takePicture() { log.append("take;"); fe.locked = true; }
+            public void bulb(long ms) {}
+            public void focusShift(int n) {}
+            public void close() { log.append("close;"); }
+        };
+        taken = new Sequencer().run(plan, lockAfterFirst, fe, INSTANT, new Sequencer.Listener() {
+            public void onShot(int i, int t, FrameType ty) {}
+            public void onError(int i, Throwable t) { errors[0]++; }
+            public void onDone(int n) {}
+        });
+        fe.locked = false;
+        assertTrue(taken == 1 && log.toString().equals("open;take;close;"), "arrêt après blocage, eu : " + log);
+        assertTrue(errors[0] >= 1, "erreur signalée");
     }
 
     private static final Sequencer.Sleeper INSTANT = new Sequencer.Sleeper() {

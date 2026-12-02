@@ -114,12 +114,22 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 
 | # | Fonctionnalité | Statut | Dépendances |
 |---|---|---|---|
-| 4 | Compteur de déclenchements (MakerNote Sony 0x9050) | ✅ fait, vérifié vs ExifTool | à confirmer sur une vraie photo d'A6000 |
+| 4 | Compteur de déclenchements (MakerNote Sony 0x9050) | ✅ fait, vérifié vs ExifTool, validé dans l'émulateur (carte SD émulée) | à confirmer sur une vraie photo d'A6000 |
 | 7 | Téléchargement groupé ZIP + aperçus JPEG des RAW | ✅ fait | — |
-| 6 | **Bracketing étendu (HDR)** : 5–9 images, écarts libres | ⏭️ prochain | API d'exposition CameraEx (dump) |
-| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack) | ⏭️ ensuite | serveur + `Sequencer` existants ; déclenchement réel (dump) |
+| 6 | **Bracketing étendu (HDR)** : 3–15 images, écart 1/3–3 EV | 🟡 cœur ✅ testé (`BracketPlan`, `ShutterStepper`, `Sequencer`) ; glue `CameraExCapture` écrite, **à valider** (émulateur puis boîtier) ; déclenchement depuis la télécommande web (#1) | vitesse via `adjustShutterSpeed` (validé A6000 par a6000-fw-decomp T025) |
+| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack, bracketing) | ⏭️ prochain | serveur + `Sequencer` existants ; déclenchement réel (dump) |
 | 2 | Déclenchement intelligent : détection de mouvement / d'éclairs | 💡 plus tard | calcul testable ; déclenchement (dump) |
 | 3 | Timelapse jour → nuit (« holy grail ») : rampe vitesse/ISO | 💡 plus tard | API d'exposition (dump) |
 | 5 | Calculateurs astro (règle 500/NPF, pixels 3,9 µm) + ND → BULB | 💡 plus tard | aucun (calcul pur) |
 | 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
 | — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |
+
+## Validation dans `a6000-qemu` (dump NAND du boîtier de l'utilisateur, FW 3.21)
+| Étape | Statut |
+|---|---|
+| a) Boot jusqu'à l'écran de prise de vue | ✅ validé (WSL2 Ubuntu 26.04, dump 3.21 lu 2× identique) |
+| b) Installation de l'APK RevA6000mp via l'USB virtuel (pmca-socket) | ✅ « Task completed successfully », com.reva6000mp 0.1.0 |
+| c) App lancée : écran + PIN affichés, serveur en écoute sur 8080, `GET /` -> page de connexion | ✅ (depuis l'intérieur de l'émulateur) |
+| c') Accès depuis l'hôte via Wi-Fi émulé, connexion par PIN, galerie | ✅ AP ouvert : IP 192.168.77.x, `/login` (mauvais PIN 401, bon PIN 303 + cookie), galerie 200, `/api/shutter` 200 ; depuis WSL **et** Windows (`127.0.0.1:18080`). AP WPA2 : « Cannot find the access point », cause à isoler (trace `ar6003_air`) |
+| d) Journaux (logcat / klog) | ✅ `wifi on: true`, `serving /mnt/sdcard on port 8080`, aucun FATAL |
+| e) Compteur de déclenchements sur carte SD émulée (fichiers **synthétiques** `SonyFixtures`) | ✅ `/api/shutter` = 23456 / 23450, identique à ExifTool 13.50 ; galerie liste JPG + ARW |
