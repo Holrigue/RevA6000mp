@@ -359,7 +359,9 @@ public final class WebServer {
         }
         RemoteJobs r = remote;
         if (r == null) throw new HttpException(503, "télécommande indisponible sur ce boîtier");
-        String form = Utf8.string(req.body(in, MAX_REMOTE_FORM));
+        // Corps facultatif pour ces commandes (curl -X POST n'envoie pas de Content-Length).
+        String form = req.header("Content-Length") == null && req.header("Transfer-Encoding") == null
+                ? "" : Utf8.string(req.body(in, MAX_REMOTE_FORM));
         try {
             if (cmd.equals("shoot")) {
                 r.startShot();
@@ -422,6 +424,9 @@ public final class WebServer {
         StringBuilder j = new StringBuilder("{\"available\":").append(r != null);
         if (r != null) {
             RemoteJobs.Status st = r.status();
+            String why = r.unavailableReason();
+            j.append(",\"unavailable\":");
+            if (why == null) j.append("null"); else MediaIndex.jsonQuote(j, why);
             j.append(",\"state\":\"").append(st.state.name()).append('"');
             j.append(",\"kind\":");
             if (st.kind == null) j.append("null"); else j.append('"').append(st.kind.name()).append('"');

@@ -16,6 +16,7 @@ import java.util.List;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Environment;
@@ -60,16 +61,114 @@ public class MainActivity extends Activity {
     private int servedPort;
     private String lastIps = "";
     /** Rafraîchit l'écran quand le boîtier obtient (ou perd) une adresse IP. */
+    private int noIpTicks;
+
+    /**
+     * Garde-fou : si le thread UI ne traite plus rien pendant 45 s (vu dans a6000-qemu après un
+     * déclenchement : la touche MENU ne passait plus), l'app se termine d'elle-même pour rendre le
+     * boîtier, comme une sortie par MENU. Le serveur web s'arrête avec elle.
+     */
+    private static final long UI_STALL_MS = 45000;
+    private volatile long uiAliveAt = android.os.SystemClock.elapsedRealtime();
+    private volatile boolean watchdogOn = true;
+    private final Runnable uiHeartbeat = new Runnable() {
+        public void run() {
+            uiAliveAt = android.os.SystemClock.elapsedRealtime();
+            handler.postDelayed(this, 2000);
+        }
+    };
+
+    private void startUiWatchdog() {
+        handler.post(uiHeartbeat);
+        Thread wd = new Thread(new Runnable() {
+            public void run() {
+                Log.i(TAG, "garde-fou UI actif (" + (UI_STALL_MS / 1000) + " s)");
+                while (watchdogOn) {
+                    try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
+                    // Horloge monotone : insensible aux changements d'heure du boîtier.
+                    long stalled = android.os.SystemClock.elapsedRealtime() - uiAliveAt;
+                    if (watchdogOn && stalled > 10000) {
+                        Log.w(TAG, "thread UI sans réponse depuis " + (stalled / 1000) + " s");
+                    }
+                    if (watchdogOn && stalled > UI_STALL_MS) {
+                        Log.e(TAG, "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
+                        setAutoPowerOff(true);                  // asynchrone, ne bloque pas
+                        try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    }
+                }
+            }
+        }, "reva-ui-watchdog");
+        wd.setDaemon(true);
+        wd.start();
+    }
     private final Runnable ipWatcher = new Runnable() {
         public void run() {
-            String ips = String.valueOf(NetUtil.ipv4Addresses());
+            List<String> list = NetUtil.ipv4Addresses();
+            String ips = String.valueOf(list);
             if (!ips.equals(lastIps) && server != null) {
                 lastIps = ips;
                 showHeader(buildUrls(servedPort, servedDir));
             }
+            // Wi-Fi sans adresse depuis 30 s (ex. après une série) : on redemande la connexion.
+            if (list.isEmpty()) {
+                if (++noIpTicks % 15 == 0) reconnectWifi();
+            } else {
+                noIpTicks = 0;
+            }
             handler.postDelayed(this, 2000);
         }
     };
+
+    // Annonces au framework Sony, comme recipe-lab (TransferMode) : l'activité au premier plan
+    // avant d'utiliser le Wi-Fi, et l'extinction automatique coupée pendant une série.
+    private static final String ACTION_APO = "com.android.server.DAConnectionManagerService.apo";
+    private static final String ACTION_APP_INFO = "com.android.server.DAConnectionManagerService.AppInfoReceive";
+
+    private void notifyAppInfo() {
+        try {
+            Intent i = new Intent(ACTION_APP_INFO);
+            i.putExtra("package_name", getComponentName().getPackageName());
+            i.putExtra("class_name", getComponentName().getClassName());
+            sendBroadcast(i);
+        } catch (Throwable t) {
+            Log.e(TAG, "app info", t);
+        }
+    }
+
+    /** Asynchrone : un appel système bloqué ne doit jamais bloquer une série ni le garde-fou. */
+    private void setAutoPowerOff(final boolean enable) {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Intent i = new Intent(ACTION_APO);
+                    i.putExtra("apo_info", enable ? "APO/NORMAL" : "APO/NO");
+                    sendBroadcast(i);
+                } catch (Throwable t) {
+                    Log.e(TAG, "apo", t);
+                }
+            }
+        }, "reva-apo");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Hors du thread UI : un appel au service Wi-Fi peut bloquer (et figer l'écran et MENU). */
+    private void reconnectWifi() {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    if (wifi != null && wifi.getWifiState() == WifiManager.WIFI_STATE_ENABLED) {
+                        Log.i(TAG, "wifi sans adresse : reconnect " + wifi.reconnect());
+                    }
+                } catch (Throwable t) {
+                    Log.e(TAG, "wifi reconnect", t);
+                }
+            }
+        }, "reva-wifi-reconnect");
+        t.setDaemon(true);
+        t.start();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -87,10 +186,12 @@ public class MainActivity extends Activity {
         setContentView(layout);
         enableWifi();
         startServer();
+        startUiWatchdog();
     }
 
     /** Allume le Wi-Fi station : le boîtier se reconnecte alors à l'AP enregistré (MENU -> Sans fil). */
     private void enableWifi() {
+        notifyAppInfo();
         try {
             wifi = (WifiManager) getSystemService(Context.WIFI_SERVICE);
             if (wifi == null) return;
@@ -112,7 +213,17 @@ public class MainActivity extends Activity {
                 public void info(String m) { Log.i(TAG, m); }
                 public void error(String m, Throwable t) { Log.e(TAG, m, t); }
             });
-            cameraGlue = new CameraExCapture();
+            cameraGlue = new CameraExCapture(new CameraExCapture.SessionListener() {
+                public void onSessionStart() {
+                    notifyAppInfo();
+                    setAutoPowerOff(false);      // une série longue ne doit pas éteindre le boîtier
+                }
+                public void onSessionEnd() {
+                    setAutoPowerOff(true);
+                    handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // vérif Wi-Fi rapide
+                }
+            });
+            cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
             int port = server.start(PORT);
@@ -259,9 +370,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        watchdogOn = false;
+        handler.removeCallbacks(uiHeartbeat);
         handler.removeCallbacks(ipWatcher);
         if (remote != null) remote.stop();   // série interrompue entre deux images
         if (cameraGlue != null) cameraGlue.shutdown();
+        setAutoPowerOff(true);
         NasSync sync = activeSync;
         if (sync != null) sync.cancel();   // la sync ne continue pas en fond sans UI
         if (server != null) {

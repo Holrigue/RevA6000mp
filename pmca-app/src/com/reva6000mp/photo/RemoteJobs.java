@@ -19,7 +19,14 @@ public final class RemoteJobs {
         Capture capture();
         /** Contrôle de la vitesse (bracketing) ; null si indisponible. */
         ExposureControl exposure();
+        /** null si l'appareil photo est utilisable, sinon la raison (affichée telle quelle). */
+        String unavailableReason();
+        /** Étape en cours côté boîtier (diagnostic), ex. « ouverture », « déclenchement ». */
+        String currentStep();
     }
+
+    /** Au-delà, l'état signale que la série semble bloquée (sans l'interrompre). */
+    public static final long STUCK_AFTER_MS = 90000;
 
     public enum Kind { SHOT, INTERVAL, FOCUS_STACK, BRACKET }
 
@@ -82,15 +89,81 @@ public final class RemoteJobs {
         this.clock = clock;
     }
 
+    private long stepSinceMs;
+    private String lastStep;
+
     public synchronized Status status() {
-        return new Status(state, kind, index, total, taken, message, new ArrayList<String>(errors));
+        // Caméra déclarée inutilisable pendant une série : la série échoue tout de suite, où que
+        // son fil soit bloqué (libération qui ne revient pas, etc.). Le fil ne réécrira pas l'état.
+        if (state == State.RUNNING) {
+            String why = camera.unavailableReason();
+            if (why != null) {
+                generation++;
+                state = State.FAILED;
+                message = why;
+                sequencer = null;
+                worker = null;
+            }
+        }
+        String msg = message;
+        if (state == State.RUNNING) {
+            String step = camera.currentStep();
+            long now = clock.now();
+            if (step == null || !step.equals(lastStep)) {
+                lastStep = step;
+                stepSinceMs = now;
+            }
+            long stuck = now - stepSinceMs;
+            msg = "étape : " + step + (stuck > STUCK_AFTER_MS ? " — semble bloqué depuis " + (stuck / 1000) + " s" : "");
+        }
+        return new Status(state, kind, index, total, taken, msg, new ArrayList<String>(errors));
     }
 
-    /** Annule la série en cours (effet entre deux images). Sans effet si rien ne tourne. */
+    /** Raison pour laquelle l'appareil photo est inutilisable, ou null. */
+    public String unavailableReason() {
+        return camera.unavailableReason();
+    }
+
+    private void checkAvailable() {
+        String why = camera.unavailableReason();
+        if (why != null) throw new IllegalStateException("appareil photo indisponible : " + why);
+    }
+
+    /** Délai laissé à une série pour s'arrêter d'elle-même après stop(), avant de la déclarer arrêtée. */
+    public static final long FORCE_STOP_MS = 3000;
+    /** Incrémenté à chaque série et à chaque arrêt forcé : un fil bloqué ne réécrit pas l'état d'après. */
+    private int generation;
+
+    /**
+     * Annule la série en cours : effet entre deux images, et interruption des attentes. Si la série
+     * ne s'est pas terminée {@link #FORCE_STOP_MS} plus tard (caméra qui ne répond plus), elle est
+     * déclarée arrêtée quand même : l'état redevient utilisable même si le fil reste bloqué.
+     */
     public synchronized boolean stop() {
         if (state != State.RUNNING || sequencer == null) return false;
         sequencer.cancel();
         if (worker != null) worker.interrupt();   // abrège une attente d'intervalle
+        final int gen = generation;
+        Thread force = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    sleeper.sleep(FORCE_STOP_MS);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                synchronized (RemoteJobs.this) {
+                    if (generation == gen && state == State.RUNNING) {
+                        generation++;
+                        state = State.CANCELLED;
+                        message = "arrêtée ; la caméra ne répondait plus";
+                        sequencer = null;
+                        worker = null;
+                    }
+                }
+            }
+        }, "reva-remote-force-stop");
+        force.setDaemon(true);
+        force.start();
         return true;
     }
 
@@ -104,6 +177,7 @@ public final class RemoteJobs {
     // ------------------------------------------------------------------ lancement
 
     public void startShot() {
+        checkAvailable();
         start(Kind.SHOT, 1, new Job() {
             public int run(Sequencer seq, Sequencer.Listener l) throws Exception {
                 Capture cap = camera.capture();
@@ -137,6 +211,7 @@ public final class RemoteJobs {
         List<IntervalPlan.Phase> phases = new ArrayList<IntervalPlan.Phase>();
         phases.add(new IntervalPlan.Phase(FrameType.LIGHT, frames, 0.0, intervalMs));
         final IntervalPlan plan = new IntervalPlan(phases, startDelayMs, 0);
+        checkAvailable();
         start(Kind.INTERVAL, frames, new Job() {
             public int run(Sequencer seq, Sequencer.Listener l) throws Exception {
                 return seq.run(plan, camera.capture(), sleeper, clock, l);
@@ -152,6 +227,7 @@ public final class RemoteJobs {
             throw new IllegalArgumentException("pas de mise au point entre 1 et " + MAX_FOCUS_STEP);
         }
         final FocusStackPlan plan = new FocusStackPlan(frames, stepSize, direction, settleMs);
+        checkAvailable();
         start(Kind.FOCUS_STACK, frames, new Job() {
             public int run(Sequencer seq, Sequencer.Listener l) throws Exception {
                 return seq.run(plan, camera.capture(), sleeper, l);
@@ -164,6 +240,7 @@ public final class RemoteJobs {
      * un plan irréalisable est refusé (IllegalArgumentException) avec un message explicite.
      */
     public void startBracket(final BracketPlan plan) throws Exception {
+        checkAvailable();
         final ExposureControl exp = camera.exposure();
         if (exp == null) throw new IllegalStateException("réglage de la vitesse indisponible");
         synchronized (this) {
@@ -187,6 +264,7 @@ public final class RemoteJobs {
     private synchronized void start(Kind k, int frames, final Job job) {
         if (state == State.RUNNING) throw new IllegalStateException("une série est déjà en cours");
         final Sequencer seq = new Sequencer();
+        final int gen = ++generation;
         sequencer = seq;
         state = State.RUNNING;
         kind = k;
@@ -194,6 +272,7 @@ public final class RemoteJobs {
         total = frames;
         taken = 0;
         message = null;
+        lastStep = null;
         errors.clear();
         final Sequencer.Listener listener = new Sequencer.Listener() {
             public void onShot(int i, int t, FrameType type) {
@@ -205,6 +284,9 @@ public final class RemoteJobs {
                         errors.add((i < 0 ? "restauration" : "image " + (i + 1)) + " : " + describe(t));
                     }
                 }
+                // La caméra est devenue inutilisable (photo jamais revenue, thread UI bloqué) :
+                // inutile de continuer l'intervallomètre, on arrête la série.
+                if (camera.unavailableReason() != null) seq.cancel();
             }
             public void onDone(int n) {
                 synchronized (RemoteJobs.this) { taken = n; }
@@ -225,8 +307,15 @@ public final class RemoteJobs {
                     msg = describe(t);
                 }
                 synchronized (RemoteJobs.this) {
+                    if (generation != gen) return;     // arrêt déjà forcé : l'état n'est plus le nôtre
                     if (n >= 0) taken = n;
-                    if (end == State.DONE && !errors.isEmpty() && taken == 0) end = State.FAILED;
+                    String why = camera.unavailableReason();
+                    if (why != null && taken == 0) {
+                        end = State.FAILED;
+                        if (msg == null) msg = why;
+                    } else if (end == State.DONE && !errors.isEmpty() && taken == 0) {
+                        end = State.FAILED;
+                    }
                     state = end;
                     message = msg;
                     sequencer = null;

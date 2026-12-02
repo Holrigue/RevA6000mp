@@ -958,6 +958,9 @@ public final class Tests {
             };
         }
         public ExposureControl exposure() { return exposure; }
+        volatile String unavailable;
+        public String unavailableReason() { return unavailable; }
+        public String currentStep() { return "test"; }
         String log() { synchronized (log) { return log.toString(); } }
     }
 
@@ -1017,6 +1020,70 @@ public final class Tests {
         RemoteJobs.Status st = real.status();
         assertTrue(st.state == RemoteJobs.State.CANCELLED, "CANCELLED (eu " + st.state + ")");
         assertTrue(cam.log().startsWith("open;take@1/125;") && cam.log().endsWith("close;"), "1 image puis fermeture, eu " + cam.log());
+
+        // Caméra qui ne rend jamais la photo et ignore les interruptions : stop() doit quand même
+        // rendre la main (arrêt forcé) et permettre une nouvelle série.
+        final java.util.concurrent.CountDownLatch freeze = new java.util.concurrent.CountDownLatch(1);
+        RemoteJobs.Camera frozen = new RemoteJobs.Camera() {
+            public Capture capture() {
+                return new Capture() {
+                    public void open() {}
+                    public void takePicture() {
+                        while (true) {
+                            try { freeze.await(); return; } catch (InterruptedException ignored) { }
+                        }
+                    }
+                    public void bulb(long ms) {}
+                    public void focusShift(int n) {}
+                    public void close() {}
+                };
+            }
+            public ExposureControl exposure() { return null; }
+            public String unavailableReason() { return null; }
+            public String currentStep() { return "attente du retour de la photo"; }
+        };
+        RemoteJobs fr = new RemoteJobs(frozen, Sequencer.SYSTEM_SLEEPER, Sequencer.SYSTEM_CLOCK);
+        fr.startShot();
+        Thread.sleep(100);
+        assertTrue(fr.status().running() && fr.status().message.contains("attente du retour"), "étape visible");
+        assertTrue(fr.stop(), "stop accepté");
+        long t1 = System.currentTimeMillis();
+        while (fr.status().running() && System.currentTimeMillis() - t1 < 6000) Thread.sleep(50);
+        RemoteJobs.Status fs = fr.status();
+        assertTrue(fs.state == RemoteJobs.State.CANCELLED && fs.message.contains("ne répondait plus"),
+                "arrêt forcé, eu " + fs.state + " / " + fs.message);
+        fr.startShot();                                    // une nouvelle série est possible
+        assertTrue(fr.status().running(), "nouvelle série après arrêt forcé");
+        freeze.countDown();                                // le vieux fil se termine sans écraser l'état
+        fr.join(3000);
+        Thread.sleep(100);
+        assertTrue(fr.status().state == RemoteJobs.State.DONE, "état de la nouvelle série, eu " + fr.status().state);
+
+        // Caméra déclarée indisponible PENDANT une série dont le fil reste bloqué : FAILED tout de suite
+        java.util.concurrent.Semaphore g2 = new java.util.concurrent.Semaphore(0);
+        FakeCamera stuckCam = new FakeCamera(ShutterScale.indexOf(1, 125), g2);
+        RemoteJobs sj = new RemoteJobs(stuckCam, INSTANT, Sequencer.SYSTEM_CLOCK);
+        sj.startShot();
+        Thread.sleep(50);
+        assertTrue(sj.status().running(), "série en cours (fil bloqué)");
+        stuckCam.unavailable = "la caméra n'a pas renvoyé la photo";
+        RemoteJobs.Status ss = sj.status();
+        assertTrue(ss.state == RemoteJobs.State.FAILED && ss.message.contains("pas renvoyé"), "FAILED, eu " + ss.state);
+        g2.release(10);                                    // le vieux fil finit sans réécrire l'état
+        Thread.sleep(100);
+        assertTrue(sj.status().state == RemoteJobs.State.FAILED, "état conservé");
+        stuckCam.unavailable = null;
+
+        // Appareil photo indisponible : refus immédiat, rien n'est lancé
+        cam.log.setLength(0);
+        cam.unavailable = "CameraEx ne se charge pas";
+        try {
+            r.startShot();
+            throw new RuntimeException("série lancée sans appareil photo");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().contains("CameraEx ne se charge pas") && cam.log().length() == 0, "refus clair : " + e.getMessage());
+        }
+        cam.unavailable = null;
     }
 
     private static void testWebRemote() throws Exception {
@@ -1058,6 +1125,10 @@ public final class Tests {
             Resp br = http(port, "POST", "/api/remote/bracket", cookie, "frames=9&step=9&order=center");
             assertTrue(br.status == 400 && br.body.contains("1/4000"), "bracket irréalisable -> 400, eu " + br.body);
             assertTrue(http(port, "POST", "/api/remote/nope", cookie, "").status == 404, "commande inconnue -> 404");
+            cam.unavailable = "test indisponible";
+            Resp na = http(port, "POST", "/api/remote/shoot", cookie, "");
+            assertTrue(na.status == 409 && na.body.contains("test indisponible"), "indisponible -> 409, eu " + na.body);
+            cam.unavailable = null;
 
             // Bracketing accepté, vitesse restaurée
             cam.exposure.index = ShutterScale.indexOf(1, 60);
@@ -1077,6 +1148,9 @@ public final class Tests {
                     + "\r\nOrigin: http://127.0.0.1:" + port + "\r\nCookie: " + cookie
                     + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             assertTrue(same.startsWith("HTTP/1.1 200"), "même origine -> 200, eu " + same.split("\r\n")[0]);
+            String nobody = rawHttp(port, "POST /api/remote/stop HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                    + "\r\nCookie: " + cookie + "\r\nConnection: close\r\n\r\n");
+            assertTrue(nobody.startsWith("HTTP/1.1 200"), "POST sans Content-Length -> 200, eu " + nobody.split("\r\n")[0]);
         } finally {
             gate.release(100);
             srv.stop();

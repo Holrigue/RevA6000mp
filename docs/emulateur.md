@@ -99,6 +99,20 @@ redémarrer le boîtier émulé.
 - La busybox du boîtier n'a ni `wget` ni `nc` : pour tester en interne, pousser un petit
   client ARM (et le supprimer ensuite).
 - Toujours repartir de `state/a6000.nand.pristine` en cas de NAND émulée abîmée.
+- **Ne jamais tuer QEMU pendant une installation d'APK, ni juste après.** `packages.xml` reste
+  alors périmé, avec ensuite « Not granting CAMERA… previously installed without » et une
+  installation refusée (`-104`). Dans ce cas, restaurer `state/a6000.nand.pristine`.
+- **Caméra des apps PMCA non émulée** : le README d'a6000-qemu marque « Android/PMCA app runtime »
+  et « live view » ⬜. Dans l'émulateur, `CameraEx` ne se charge pas (« Could not load classes
+  associated with CameraEx », « recursive native library load attempt (libcameraex_jni.so) »).
+  Le déclenchement à distance ne peut donc pas y être validé. L'app le détecte au démarrage et
+  la télécommande répond « appareil photo indisponible » au lieu de rester bloquée.
+  **Contrôle (2026-12-02)** : RemoteShutter d'a6000-fw-decomp, qui déclenche un vrai A6000, donne
+  exactement la même erreur dans l'émulateur. C'est une limite de l'émulateur, pas de notre code.
+- **Après une photo à distance dans l'émulateur** : la photo ne revient jamais. L'app le signale
+  au bout de 45 s (« indisponible », 409), garde la caméra ouverte (la libérer figerait le boîtier)
+  et quitte normalement par MENU. Mais l'invité se fige **ensuite**, puisque la caméra native reste
+  « en photo », comme avec RemoteShutter. Relancer l'émulateur, depuis `.pristine` en cas de doute.
 - **Réinstallation refusée** (APK signée par une autre clé) : désinstaller une fois par
   MENU → Application → Gestion des applications → Gérer et supprimer → touche Suppr → OK.
   Depuis 32d934f la clé jetable (`pmca-app/debug.keystore`) reste la même d'un build à l'autre.
