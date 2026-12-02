@@ -168,6 +168,7 @@ public class MainActivity extends Activity {
                     handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // vérif Wi-Fi rapide
                 }
             });
+            cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
             int port = server.start(PORT);

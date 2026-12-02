@@ -958,6 +958,9 @@ public final class Tests {
             };
         }
         public ExposureControl exposure() { return exposure; }
+        volatile String unavailable;
+        public String unavailableReason() { return unavailable; }
+        public String currentStep() { return "test"; }
         String log() { synchronized (log) { return log.toString(); } }
     }
 
@@ -1017,6 +1020,17 @@ public final class Tests {
         RemoteJobs.Status st = real.status();
         assertTrue(st.state == RemoteJobs.State.CANCELLED, "CANCELLED (eu " + st.state + ")");
         assertTrue(cam.log().startsWith("open;take@1/125;") && cam.log().endsWith("close;"), "1 image puis fermeture, eu " + cam.log());
+
+        // Appareil photo indisponible : refus immédiat, rien n'est lancé
+        cam.log.setLength(0);
+        cam.unavailable = "CameraEx ne se charge pas";
+        try {
+            r.startShot();
+            throw new RuntimeException("série lancée sans appareil photo");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().contains("CameraEx ne se charge pas") && cam.log().length() == 0, "refus clair : " + e.getMessage());
+        }
+        cam.unavailable = null;
     }
 
     private static void testWebRemote() throws Exception {
@@ -1058,6 +1072,10 @@ public final class Tests {
             Resp br = http(port, "POST", "/api/remote/bracket", cookie, "frames=9&step=9&order=center");
             assertTrue(br.status == 400 && br.body.contains("1/4000"), "bracket irréalisable -> 400, eu " + br.body);
             assertTrue(http(port, "POST", "/api/remote/nope", cookie, "").status == 404, "commande inconnue -> 404");
+            cam.unavailable = "test indisponible";
+            Resp na = http(port, "POST", "/api/remote/shoot", cookie, "");
+            assertTrue(na.status == 409 && na.body.contains("test indisponible"), "indisponible -> 409, eu " + na.body);
+            cam.unavailable = null;
 
             // Bracketing accepté, vitesse restaurée
             cam.exposure.index = ShutterScale.indexOf(1, 60);

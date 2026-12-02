@@ -57,6 +57,9 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     private Camera camera;
     /** Vrai entre open() et close() (une série) : sinon les lectures de vitesse sont ponctuelles. */
     private volatile boolean session;
+    /** null = utilisable ; sinon la raison (sondage au démarrage, ou thread UI bloqué). */
+    private volatile String unavailable = "vérification de l'appareil photo en cours, réessaie dans quelques secondes";
+    private volatile String step = "aucune";
 
     public CameraExCapture(SessionListener listener) {
         this.sessionListener = listener;
@@ -68,18 +71,68 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     public ExposureControl exposure() { return this; }
 
+    public String unavailableReason() { return unavailable; }
+
+    public String currentStep() { return step; }
+
+    private void step(String s) {
+        step = s;
+        Log.i(TAG, "caméra : " + s);
+    }
+
+    /**
+     * Charge la classe CameraEx HORS du thread UI, une fois, avec un délai. Dans a6000-qemu, son
+     * chargement échoue (« Could not load classes associated with CameraEx », la caméra des apps PMCA
+     * n'y est pas encore émulée) : la télécommande le dit au lieu de se bloquer.
+     */
+    public void probe() {
+        final Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    step("sondage : chargement de CameraEx");
+                    Class<?> cx = Class.forName(CAMERA_EX);
+                    cx.getMethod("open", int.class, Class.forName(CAMERA_EX + "$OpenOptions"));
+                    cx.getMethod("getNormalCamera");
+                    unavailable = null;
+                    step("sondage OK");
+                } catch (Throwable e) {
+                    unavailable = "CameraEx ne se charge pas (" + cause(e) + ")";
+                    step("sondage en échec : " + cause(e));
+                }
+            }
+        }, "reva-camera-probe");
+        t.setDaemon(true);
+        t.start();
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    t.join(20000);
+                } catch (InterruptedException ignored) {
+                    return;
+                }
+                if (t.isAlive()) {
+                    unavailable = "CameraEx ne se charge pas (délai de 20 s dépassé)";
+                    step("sondage bloqué");
+                }
+            }
+        }, "reva-camera-probe-wd").start();
+    }
+
     // ---------------------------------------------------------------- Capture
 
     public void open() throws Exception {
         if (sessionListener != null) sessionListener.onSessionStart();
         session = true;
+        step("ouverture");
         ensureOpen();
+        step("ouverte");
     }
 
     public void takePicture() throws Exception {
         ensureOpen();
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<Integer> size = new AtomicReference<Integer>();
+        step("déclenchement (takePicture)");
         onUi(new Callable<Void>() {
             public Void call() throws Exception {
                 camera.takePicture(null, null, new Camera.PictureCallback() {
@@ -91,10 +144,11 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                 return null;
             }
         });
+        step("attente du retour de la photo");
         if (!done.await(PICTURE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
             throw new IllegalStateException("pas de retour du boîtier après le déclenchement");
         }
-        Log.i(TAG, "photo prise, jpeg " + size.get() + " o");
+        step("photo prise, jpeg " + size.get() + " o");
     }
 
     public void bulb(final long millis) throws Exception {
@@ -135,6 +189,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     public void close() {
         session = false;
+        step("libération");
         try {
             onUi(new Callable<Void>() { public Void call() { releaseCamera(); return null; } });
         } catch (Exception e) {
@@ -213,6 +268,11 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             } catch (Exception e) {
                 last = e;
                 Log.w(TAG, "ouverture caméra, essai " + (i + 1) + " : " + cause(e));
+                if (e instanceof UiBlocked) {
+                    // Le thread UI ne répond plus (ex. CameraEx.open bloqué) : inutile d'insister.
+                    unavailable = "CameraEx.open ne répond pas (thread UI bloqué) — relancer l'app";
+                    throw e;
+                }
                 release();
                 // « Fail to connect to cameraex service » juste après une libération : on réessaie.
                 Thread.sleep(OPEN_RETRY_MS);
@@ -243,6 +303,11 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         return String.valueOf(t);
     }
 
+    /** Le thread UI n'a pas exécuté l'appel dans le délai. */
+    static final class UiBlocked extends IllegalStateException {
+        UiBlocked() { super("le boîtier ne répond pas (thread UI occupé)"); }
+    }
+
     /** Exécute sur le thread UI et attend le résultat (direct si on y est déjà). */
     private <T> T onUi(final Callable<T> c) throws Exception {
         if (Looper.myLooper() == Looper.getMainLooper()) return c.call();
@@ -261,7 +326,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             }
         });
         if (!done.await(UI_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            throw new IllegalStateException("le boîtier ne répond pas (thread UI occupé)");
+            throw new UiBlocked();
         }
         Exception e = error.get();
         if (e instanceof InvocationTargetException && e.getCause() instanceof Exception) throw (Exception) e.getCause();

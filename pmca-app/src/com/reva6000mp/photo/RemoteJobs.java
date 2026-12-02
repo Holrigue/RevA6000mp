@@ -19,7 +19,14 @@ public final class RemoteJobs {
         Capture capture();
         /** Contrôle de la vitesse (bracketing) ; null si indisponible. */
         ExposureControl exposure();
+        /** null si l'appareil photo est utilisable, sinon la raison (affichée telle quelle). */
+        String unavailableReason();
+        /** Étape en cours côté boîtier (diagnostic), ex. « ouverture », « déclenchement ». */
+        String currentStep();
     }
+
+    /** Au-delà, l'état signale que la série semble bloquée (sans l'interrompre). */
+    public static final long STUCK_AFTER_MS = 90000;
 
     public enum Kind { SHOT, INTERVAL, FOCUS_STACK, BRACKET }
 
@@ -82,8 +89,27 @@ public final class RemoteJobs {
         this.clock = clock;
     }
 
+    private long stepSinceMs;
+    private String lastStep;
+
     public synchronized Status status() {
-        return new Status(state, kind, index, total, taken, message, new ArrayList<String>(errors));
+        String msg = message;
+        if (state == State.RUNNING) {
+            String step = camera.currentStep();
+            long now = clock.now();
+            if (step == null || !step.equals(lastStep)) {
+                lastStep = step;
+                stepSinceMs = now;
+            }
+            long stuck = now - stepSinceMs;
+            msg = "étape : " + step + (stuck > STUCK_AFTER_MS ? " — semble bloqué depuis " + (stuck / 1000) + " s" : "");
+        }
+        return new Status(state, kind, index, total, taken, msg, new ArrayList<String>(errors));
+    }
+
+    private void checkAvailable() {
+        String why = camera.unavailableReason();
+        if (why != null) throw new IllegalStateException("appareil photo indisponible : " + why);
     }
 
     /** Annule la série en cours (effet entre deux images). Sans effet si rien ne tourne. */
@@ -104,6 +130,7 @@ public final class RemoteJobs {
     // ------------------------------------------------------------------ lancement
 
     public void startShot() {
+        checkAvailable();
         start(Kind.SHOT, 1, new Job() {
             public int run(Sequencer seq, Sequencer.Listener l) throws Exception {
                 Capture cap = camera.capture();
@@ -137,6 +164,7 @@ public final class RemoteJobs {
         List<IntervalPlan.Phase> phases = new ArrayList<IntervalPlan.Phase>();
         phases.add(new IntervalPlan.Phase(FrameType.LIGHT, frames, 0.0, intervalMs));
         final IntervalPlan plan = new IntervalPlan(phases, startDelayMs, 0);
+        checkAvailable();
         start(Kind.INTERVAL, frames, new Job() {
             public int run(Sequencer seq, Sequencer.Listener l) throws Exception {
                 return seq.run(plan, camera.capture(), sleeper, clock, l);
@@ -152,6 +180,7 @@ public final class RemoteJobs {
             throw new IllegalArgumentException("pas de mise au point entre 1 et " + MAX_FOCUS_STEP);
         }
         final FocusStackPlan plan = new FocusStackPlan(frames, stepSize, direction, settleMs);
+        checkAvailable();
         start(Kind.FOCUS_STACK, frames, new Job() {
             public int run(Sequencer seq, Sequencer.Listener l) throws Exception {
                 return seq.run(plan, camera.capture(), sleeper, l);
@@ -164,6 +193,7 @@ public final class RemoteJobs {
      * un plan irréalisable est refusé (IllegalArgumentException) avec un message explicite.
      */
     public void startBracket(final BracketPlan plan) throws Exception {
+        checkAvailable();
         final ExposureControl exp = camera.exposure();
         if (exp == null) throw new IllegalStateException("réglage de la vitesse indisponible");
         synchronized (this) {
@@ -194,6 +224,7 @@ public final class RemoteJobs {
         total = frames;
         taken = 0;
         message = null;
+        lastStep = null;
         errors.clear();
         final Sequencer.Listener listener = new Sequencer.Listener() {
             public void onShot(int i, int t, FrameType type) {
