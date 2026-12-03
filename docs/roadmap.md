@@ -116,15 +116,20 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 |---|---|---|---|
 | 4 | Compteur de déclenchements (MakerNote Sony 0x9050) | ✅ fait, vérifié vs ExifTool, validé dans l'émulateur (carte SD émulée) | à confirmer sur une vraie photo d'A6000 |
 | 7 | Téléchargement groupé ZIP + aperçus JPEG des RAW | ✅ fait | — |
-| 6 | **Bracketing étendu (HDR)** : 3–15 images, écart 1/3–3 EV | 🟡 cœur ✅ testé (`BracketPlan`, `ShutterStepper`, `Sequencer`) ; lancé depuis la télécommande (#1) ; **à valider** (émulateur puis boîtier) | vitesse via `adjustShutterSpeed` (validé A6000 par a6000-fw-decomp T025) |
-| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack, bracketing) | 🟡 page `/remote` + API ✅ testées de bout en bout (faux boîtier) ; glue `CameraExCapture` sur le modèle de RemoteShutter (testé A6000) ; **à valider dans l'émulateur** | serveur + `Sequencer` existants ; déclenchement réel (dump) |
+| 6 | **Bracketing étendu (HDR)** : 3–15 images, écart 1/3–3 EV | ✅ **validé sur le vrai A6000** (2026-12-03, RAW+JPEG, mode M) : 5 images en ≈ 29 s, expositions visiblement différentes, 5 paires ARW+JPG. vitesse d'origine **rétablie** (confirmé à l'écran) ; le journal trace désormais la vitesse lue, les crans et la relecture | vitesse via `adjustShutterSpeed` (validé A6000 par a6000-fw-decomp T025) |
+| 1 | **Télécommande via le navigateur** (déclencher, intervallomètre, focus stack, bracketing) | ✅ **validée sur le vrai A6000** (2026-12-03, abdf976) : Photo, intervallomètre (3 × 5 s, écart mesuré 5,0 s), bracketing ; refus propre en RAW seul. Retour de la photo ≈ 2–3 s (RAW+JPEG et JPEG) ; un seul cas isolé à ~40 s (1re prise d'une session). Règles apprises : qualité **RAW seul → le boîtier redémarre** (recipe-lab #100) → refusé par l'app ; mode **Continu → rafale** → refusé ; déclencher sur une instance CameraEx neuve, comme RemoteShutter. Reste : focus stacking sur boîtier ; l'extinction auto (1 min par défaut) arrête l'app et le serveur | serveur + `Sequencer` existants |
 | 2 | Déclenchement intelligent : détection de mouvement / d'éclairs | 💡 plus tard | calcul testable ; déclenchement (dump) |
 | 3 | Timelapse jour → nuit (« holy grail ») : rampe vitesse/ISO | 💡 plus tard | API d'exposition (dump) |
 | 5 | Calculateurs astro (règle 500/NPF, pixels 3,9 µm) + ND → BULB | 💡 plus tard | aucun (calcul pur) |
 | 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
 | — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |
 
-## Piste future : firmware personnalisé (décision utilisateur du 2026-12-02)
+## Firmware personnalisé — politique par paliers EN VIGUEUR (confirmée le 2026-12-03)
+Voir [`firmware-politique-proposee.md`](firmware-politique-proposee.md) : G0 filet de sécurité → G1 statique + émulateur
+→ G2 canari sans WBI → G3 un changement par paquet, feu vert de l'utilisateur à chaque flash. Priorité
+d'abord : la **piste RAM du débit** (patch d'`av-cam` en RAM, comme recipe-lab pour la gamma), qui ne flashe rien.
+
+## Historique : piste future firmware (décision utilisateur du 2026-12-02)
 **On continue avec l'approche app PMCA + RAM** (elle fonctionne). L'utilisateur est **ouvert** à un
 firmware personnalisé plus tard, s'il débloque de gros gains que l'app ne peut pas offrir.
 La règle 4 de `CLAUDE.md` (« ne jamais flasher ») **reste en vigueur** jusqu'à une décision
@@ -162,7 +167,7 @@ restent **hors dépôt**.
 | 3 | Sauvegarde des dumps NAND (NAS / disque externe), puis suppression des copies en double | ⬜ hors dépôt |
 | 4 | **Reproductibilité depuis zéro** : `build-emulator.sh` sur un arbre vierge, puis `run-emulator.sh` avec `A6K_WIFI_OPEN=1`, `A6K_SD`, QMP/camui, **sans étape manuelle** | ⬜ |
 | 5 | WPA2 dans l'émulateur (facultatif) : `A6K_WIFI=1`, relever les lignes `air …` en validant le mot de passe | ⬜ |
-| 6 | Bracketing étendu (#6) | ⬜ via `/remote`, émulateur d'abord |
+| 6 | Bracketing étendu (#6) | ✅ sur le vrai A6000 (2026-12-03), vitesse d'origine rétablie (confirmé à l'écran) |
 | 10 | **Banc d'essai firmware, émulateur uniquement** (accord utilisateur) : `docs/fw-lab.md` — `fwlab.py check` (reconstruction identique à l'octet), patch d'un texte inoffensif de `/usr`, démarrage d'une NAND émulée séparée | ✅ dans l'émulateur (démarrage à froid) : patch d'un texte de `/usr`, 1 bloc ext2 / 1 bloc TPZL, table TPZL identique à Sony, e2fsck OK, démarrage jusqu'à l'écran de prise de vue, modification visible, binaires intacts. **Pas de flash réel** (règle 4, piège de la WBI) |
 | 9 | **Télécommande (#1) dans l'émulateur** — page, PIN, état et Wi-Fi ✅ ; déclenchement **impossible dans a6000-qemu** : **contrôle RemoteShutter (outil validé sur un vrai A6000) : même erreur CameraEx** → limite de l'émulateur confirmée, la photo à distance se valide **uniquement sur boîtier**. Échec propre validé dans l'émulateur (a84f236) : délai de 45 s → FAILED + 409 avec la raison, écran réactif, MENU quitte ; l'invité se fige ensuite, car la caméra native n'est pas émulée : photo simple, intervallomètre court, focus, bracketing ; vérifier que la photo **apparaît dans DCIM** (le boîtier l'enregistre-t-il lui-même ?), et les journaux | ⬜ |
 | 7 | Réinstallation sur le vrai boîtier avec la **même clé** (`debug.keystore` sauvegardé hors dépôt) | rappel : sinon désinstaller d'abord par Gestion des applications |

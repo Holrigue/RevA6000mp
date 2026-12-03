@@ -63,6 +63,8 @@ public final class WebServer {
     private volatile boolean running;
     /** Télécommande (null = boîtier non piloté : les routes /api/remote/* répondent 503). */
     private volatile RemoteJobs remote;
+    /** Journal de diagnostic lisible via /api/log (null = route absente). */
+    private volatile DiagLog diagLog;
 
     /** Sécurisé par défaut : PIN aléatoire à 6 chiffres (voir {@link #accessControl()}). */
     public WebServer(StorageRoot root, String cameraName, Logger log) {
@@ -74,6 +76,11 @@ public final class WebServer {
         this.cameraName = cameraName == null ? "A6000" : cameraName;
         this.log = log == null ? SILENT : log;
         this.access = access == null ? AccessControl.withRandomPin() : access;
+    }
+
+    /** Rend le journal de diagnostic lisible via GET /api/log (après connexion par PIN). */
+    public void setDiagLog(DiagLog log) {
+        this.diagLog = log;
     }
 
     /** Active la télécommande (déclenchement, intervallomètre, focus stacking, bracketing). */
@@ -259,6 +266,14 @@ public final class WebServer {
         }
         if (p.equals("/remote")) {
             return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.remotePage(cameraName, remote != null)), head);
+        }
+        if (p.equals("/api/log")) {
+            DiagLog d = diagLog;
+            if (d == null) throw new HttpException(404, "pas de journal");
+            byte[] b = d.tail(64 * 1024);
+            writeHead(out, 200, "text/plain; charset=utf-8", b.length, "Cache-Control", "no-store");
+            if (!head) out.write(b);
+            return 200;
         }
         if (p.equals("/api/remote/status")) {
             return send(out, 200, "application/json; charset=utf-8", Utf8.bytes(remoteStatusJson()), head);

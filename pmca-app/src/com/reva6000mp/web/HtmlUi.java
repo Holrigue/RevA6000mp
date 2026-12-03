@@ -145,7 +145,8 @@ public final class HtmlUi {
         sb.append("border-radius:10px;padding:10px 12px;margin:0 0 12px}.err{color:#ff8080}.hint{color:#9aa;font-size:13px;margin:4px 0 0}");
         sb.append("progress{width:100%;height:10px}</style></head><body>");
         sb.append("<header><h1>RevA6000mp — ").append(esc(cameraName)).append("</h1>");
-        sb.append("<small><a href=\"/\">Galerie</a> · <a href=\"/logout\">Déconnexion</a></small></header><main>");
+        sb.append("<small><a href=\"/\">Galerie</a> · <a href=\"/api/log\">Journal</a> · ");
+        sb.append("<a href=\"/logout\">Déconnexion</a></small></header><main>");
         if (!available) {
             sb.append("<section><h2>Télécommande indisponible</h2><p class=\"hint\">L'app ne pilote pas ");
             sb.append("l'appareil photo sur ce boîtier (caméra non ouverte).</p></section></main></body></html>");

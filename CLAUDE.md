@@ -8,7 +8,13 @@ app Android PMCA + injection mémoire volatile RAM. Voir [`docs/`](docs/).
    uniquement via `OpenMemories-Tweak` (voies documentées).
 2. **Hooks bas niveau = 100 % volatiles en RAM** (réversibles au retrait batterie).
 3. **Valider dans `a6000-qemu` avant tout test matériel.**
-4. **Ne jamais flasher d'image firmware tierce** ; les décomps ne donnent que des offsets RAM.
+4. **Firmware personnalisé = politique par paliers** (confirmée par l'utilisateur le 2026-12-03,
+   [`docs/firmware-politique-proposee.md`](docs/firmware-politique-proposee.md)) : G0 filet de
+   sécurité (2 dumps, kit SWD ou boîtier donneur, paquet « retour Sony » préparé AVANT) → G1 statique
+   + émulateur (`fw-lab`, audit complet) → G2 canari inoffensif sans WBI → G3 **un** changement par
+   paquet. **Chaque flash réel exige le feu vert explicite de l'utilisateur, dans la session.**
+   Toujours interdits : chargeur de démarrage, microcode Darwin, table des partitions. Préférer une
+   voie RAM (ex. patch d'`av-cam` en RAM) quand elle existe.
 5. **Jamais implémenter** : 4K, 10-bit, IBIS mécanique, tactile (limites matérielles).
 
 ## Données & secrets

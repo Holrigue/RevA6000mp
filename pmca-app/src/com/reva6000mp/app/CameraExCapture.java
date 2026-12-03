@@ -34,6 +34,7 @@ import android.util.Pair;
 import com.reva6000mp.photo.Capture;
 import com.reva6000mp.photo.ExposureControl;
 import com.reva6000mp.photo.RemoteJobs;
+import com.reva6000mp.web.DiagLog;
 
 public final class CameraExCapture implements Capture, ExposureControl, RemoteJobs.Camera {
     private static final String TAG = "RevA6000mp";
@@ -69,9 +70,29 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
      */
     private volatile boolean picturePending;
 
-    public CameraExCapture(SessionListener listener) {
+    /** Journal sur la carte (null = aucun) : le vrai boîtier n'a pas de logcat accessible. */
+    private final DiagLog diag;
+
+    public CameraExCapture(SessionListener listener, DiagLog diag) {
         this.sessionListener = listener;
+        this.diag = diag;
     }
+
+    /**
+     * Libération différée après une lecture ponctuelle (validation d'un bracketing) : enchaîner
+     * ouverture / libération / ouverture fait claquer l'obturateur à chaque fois sur le vrai boîtier
+     * (rafale de déclics observée le 2026-12-03). On garde donc la caméra ouverte quelques secondes,
+     * le temps que la série démarre ; sinon on la rend.
+     */
+    private static final long IDLE_RELEASE_MS = 15000;
+    private final Runnable idleRelease = new Runnable() {
+        public void run() {
+            if (!session && !picturePending && cameraEx != null) {
+                step("libération (inactivité)");
+                releaseCamera();
+            }
+        }
+    };
 
     // ---------------------------------------------------------------- RemoteJobs.Camera
 
@@ -86,6 +107,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     private void step(String s) {
         step = s;
         Log.i(TAG, "caméra : " + s);
+        if (diag != null) diag.info("caméra : " + s);
     }
 
     /**
@@ -134,23 +156,50 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     public void open() throws Exception {
         if (sessionListener != null) sessionListener.onSessionStart();
         session = true;
+        ui.removeCallbacks(idleRelease);
         step("ouverture");
         ensureOpen();
         step("ouverte");
+        checkDriveMode();
+        checkQuality();
     }
 
+    /**
+     * Déclenchement calqué À LA LETTRE sur RemoteShutter (a6000-fw-decomp, Main.shoot, qui enregistre
+     * JPEG + ARW sur un vrai A6000) : dans un seul passage sur le thread UI, on LIBÈRE la caméra, on la
+     * ROUVRE (réessais 400 ms) et on appelle takePicture sur cette instance neuve, sans aucun appel de
+     * paramètres entre les deux ; la caméra est libérée dans le callback.
+     * Vrai A6000, 2026-12-03 : takePicture appelé juste après createParametersModifier(getParameters())
+     * sur la même instance → le boîtier a redémarré (aucune exception Java, horloge repartie à zéro).
+     * Les réglages faits avant (vitesse du bracketing) sont conservés par le boîtier (T025).
+     */
     public void takePicture() throws Exception {
-        ensureOpen();
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<Integer> size = new AtomicReference<Integer>();
-        step("déclenchement (takePicture)");
-        picturePending = true;
+        step("déclenchement : libération + réouverture + takePicture (comme RemoteShutter)");
         onUi(new Callable<Void>() {
             public Void call() throws Exception {
+                releaseCamera();
+                Exception last = null;
+                for (int i = 0; i < OPEN_TRIES && cameraEx == null; i++) {
+                    try {
+                        Class<?> cx = Class.forName(CAMERA_EX);
+                        Method open = cx.getMethod("open", int.class, Class.forName(CAMERA_EX + "$OpenOptions"));
+                        cameraEx = open.invoke(null, 0, null);
+                        camera = (Camera) cx.getMethod("getNormalCamera").invoke(cameraEx);
+                    } catch (Exception e) {
+                        last = e;
+                        releaseCamera();
+                        Thread.sleep(OPEN_RETRY_MS);   // RemoteShutter attend aussi sur le thread UI
+                    }
+                }
+                if (cameraEx == null) throw new IllegalStateException("impossible de rouvrir l'appareil photo : " + cause(last), last);
+                picturePending = true;
                 camera.takePicture(null, null, new Camera.PictureCallback() {
                     public void onPictureTaken(byte[] data, Camera c) {
                         size.set(data == null ? 0 : data.length);
                         picturePending = false;
+                        releaseCamera();                 // comme RemoteShutter : libérée dans le callback
                         done.countDown();
                     }
                 });
@@ -165,7 +214,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             step("photo jamais revenue");
             throw new IllegalStateException(unavailable);
         }
-        step("photo prise, jpeg " + size.get() + " o");
+        step("photo prise, jpeg " + size.get() + " o (caméra libérée)");
     }
 
     public void bulb(final long millis) throws Exception {
@@ -233,7 +282,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         boolean transientOpen = !session && !isOpen();
         ensureOpen();
         try {
-            return onUi(new Callable<int[]>() {
+            int[] f = onUi(new Callable<int[]>() {
                 public int[] call() throws Exception {
                     Method create = cameraEx.getClass().getMethod("createParametersModifier", Camera.Parameters.class);
                     Object pm = create.invoke(cameraEx, camera.getParameters());
@@ -242,13 +291,21 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                     return new int[] {((Integer) p.first).intValue(), ((Integer) p.second).intValue()};
                 }
             });
+            // Trace du bracketing : vitesse de départ, relecture après chaque cran, restauration.
+            if (diag != null) diag.info("vitesse lue : " + (f == null ? "?" : f[0] + "/" + f[1]));
+            return f;
         } finally {
-            if (transientOpen) release();   // lecture ponctuelle (validation d'un plan)
+            // Lecture ponctuelle (validation d'un plan) : libération différée, pas immédiate.
+            if (transientOpen) {
+                ui.removeCallbacks(idleRelease);
+                ui.postDelayed(idleRelease, IDLE_RELEASE_MS);
+            }
         }
     }
 
     public void adjustShutterSpeed(final int direction) throws Exception {
         ensureOpen();
+        if (diag != null) diag.info("vitesse : cran " + (direction > 0 ? "+1" : "-1"));
         onUi(new Callable<Void>() {
             public Void call() throws Exception {
                 cameraEx.getClass().getMethod("adjustShutterSpeed", int.class).invoke(cameraEx, direction);
@@ -304,6 +361,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             } catch (Exception e) {
                 last = e;
                 Log.w(TAG, "ouverture caméra, essai " + (i + 1) + " : " + cause(e));
+                if (diag != null) diag.warn("ouverture caméra, essai " + (i + 1) + " : " + cause(e));
                 if (e instanceof UiBlocked) {
                     // Le thread UI ne répond plus (ex. CameraEx.open bloqué) : inutile d'insister.
                     unavailable = "CameraEx.open ne répond pas (thread UI bloqué) — relancer l'app";
@@ -337,6 +395,59 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             t = t.getCause();
         }
         return String.valueOf(t);
+    }
+
+    /**
+     * Une série à distance suppose le mode d'entraînement « vue par vue » : en Continu, un seul
+     * takePicture déclenche une rafale (vu sur le vrai A6000 le 2026-12-03). On refuse avec un
+     * message clair plutôt que de changer le réglage de l'utilisateur. Si la lecture échoue
+     * (API absente), on continue en le journalisant.
+     */
+    private void checkDriveMode() throws Exception {
+        String mode = null;
+        try {
+            mode = onUi(new Callable<String>() {
+                public String call() throws Exception {
+                    Method create = cameraEx.getClass().getMethod("createParametersModifier", Camera.Parameters.class);
+                    Object pm = create.invoke(cameraEx, camera.getParameters());
+                    Object m = pm.getClass().getMethod("getDriveMode").invoke(pm);
+                    return m == null ? null : String.valueOf(m);
+                }
+            });
+        } catch (Exception e) {
+            step("mode d'entraînement illisible (" + cause(e) + "), on continue");
+            return;
+        }
+        step("mode d'entraînement : " + mode);
+        if (mode != null && !"single".equals(mode)) {
+            throw new IllegalStateException("le boîtier est en mode d'entraînement « " + mode
+                    + " » : passer en « Vue par vue » (Single) pour la télécommande");
+        }
+    }
+
+    /**
+     * Qualité « RAW seul » interdite : un takePicture d'app avec storage-fmt=raw FAIT REDÉMARRER
+     * l'A6000 (recipe-lab, issue #100 ; reproduit le 2026-12-03 sur le boîtier de l'utilisateur :
+     * en RAW+JPEG la même prise fonctionne). On refuse avec un message clair, sans changer le
+     * réglage. Lecture par les paramètres Android ordinaires, comme recipe-lab (Params.java).
+     */
+    private void checkQuality() throws Exception {
+        String fmt;
+        try {
+            fmt = onUi(new Callable<String>() {
+                public String call() {
+                    return camera.getParameters().get("storage-fmt");
+                }
+            });
+        } catch (Exception e) {
+            step("qualité illisible (" + cause(e) + ") : série refusée par prudence");
+            throw new IllegalStateException("qualité d'image illisible : impossible de vérifier qu'elle n'est pas en RAW seul");
+        }
+        step("qualité : " + fmt);
+        if ("raw".equals(fmt)) {
+            throw new IllegalStateException("qualité « RAW » seul : passer en « RAW+JPEG » ou « JPEG » "
+                    + "(MENU → Qualité). En RAW seul, un déclenchement par une app fait redémarrer l'A6000.");
+        }
     }
 
     /** Le thread UI exécute-t-il encore un appel posté (2 s max) ? */

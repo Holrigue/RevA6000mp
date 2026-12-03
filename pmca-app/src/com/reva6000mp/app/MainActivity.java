@@ -37,6 +37,7 @@ import com.reva6000mp.sync.SyncConfig;
 import com.reva6000mp.sync.UploadState;
 import com.reva6000mp.web.NetUtil;
 import com.reva6000mp.web.StorageRoot;
+import com.reva6000mp.web.DiagLog;
 import com.reva6000mp.web.WebServer;
 
 public class MainActivity extends Activity {
@@ -62,6 +63,33 @@ public class MainActivity extends Activity {
     private String lastIps = "";
     /** Rafraîchit l'écran quand le boîtier obtient (ou perd) une adresse IP. */
     private int noIpTicks;
+    private volatile DiagLog diag;
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (diag != null) diag.info("activité en pause" + (isFinishing() ? " (fin)" : " (le système reprend la main ?)"));
+    }
+
+    /** Tout plantage non rattrapé est écrit dans le journal de la carte avant la fin du processus. */
+    private void installCrashLog(final DiagLog d) {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            public void uncaughtException(Thread t, Throwable e) {
+                try { d.error("PLANTAGE dans le fil " + t.getName(), e); } catch (Throwable ignored) { }
+                if (previous != null) previous.uncaughtException(t, e);
+                else System.exit(1);
+            }
+        });
+    }
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
 
     /**
      * Garde-fou : si le thread UI ne traite plus rien pendant 45 s (vu dans a6000-qemu après un
@@ -92,6 +120,7 @@ public class MainActivity extends Activity {
                     }
                     if (watchdogOn && stalled > UI_STALL_MS) {
                         Log.e(TAG, "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
+                        if (diag != null) diag.line("E", "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
                         setAutoPowerOff(true);                  // asynchrone, ne bloque pas
                         try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
                         android.os.Process.killProcess(android.os.Process.myPid());
@@ -191,7 +220,8 @@ public class MainActivity extends Activity {
 
     /** Allume le Wi-Fi station : le boîtier se reconnecte alors à l'AP enregistré (MENU -> Sans fil). */
     private void enableWifi() {
-        notifyAppInfo();
+        // Plus d'AppInfoReceive : RemoteShutter, qui enregistre ses photos sur A6000, n'en envoie
+        // jamais, et le boîtier redémarre après nos prises (2026-12-03). Bissection en cours.
         try {
             wifi = (WifiManager) getSystemService(Context.WIFI_SERVICE);
             if (wifi == null) return;
@@ -209,20 +239,32 @@ public class MainActivity extends Activity {
         try {
             File dir = resolveCardRoot();
             StorageRoot root = new StorageRoot(dir);
+            // Journal sur la carte (REVA/ n'est jamais servi par /files) ; lisible via /api/log.
+            final DiagLog d = new DiagLog(new File(dir, "REVA/reva-log.txt"));
+            diag = d;
+            installCrashLog(d);
+            d.info("=== démarrage RevA6000mp " + appVersion() + " (Android " + android.os.Build.VERSION.RELEASE
+                    + ", " + android.os.Build.MODEL + ")");
             server = new WebServer(root, "Sony A6000", new WebServer.Logger() {
-                public void info(String m) { Log.i(TAG, m); }
-                public void error(String m, Throwable t) { Log.e(TAG, m, t); }
+                public void info(String m) { Log.i(TAG, m); d.info(m); }
+                public void error(String m, Throwable t) { Log.e(TAG, m, t); d.error(m, t); }
             });
+            server.setDiagLog(d);
             cameraGlue = new CameraExCapture(new CameraExCapture.SessionListener() {
+                // Extinction auto coupée pendant une série, rétablie à la fin (accord utilisateur,
+                // 2026-12-03) : sinon l'A6000 s'éteint ~1 min après le début d'une longue série.
+                // Le redémarrage vu le 2026-12-03 venait de la qualité RAW seul, pas de cette annonce.
+                // AppInfoReceive reste retiré (RemoteShutter n'en envoie pas). À valider sur boîtier.
                 public void onSessionStart() {
-                    notifyAppInfo();
-                    setAutoPowerOff(false);      // une série longue ne doit pas éteindre le boîtier
+                    if (d != null) d.info("extinction auto : coupée (série en cours)");
+                    setAutoPowerOff(false);
                 }
                 public void onSessionEnd() {
+                    if (d != null) d.info("extinction auto : rétablie");
                     setAutoPowerOff(true);
                     handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // vérif Wi-Fi rapide
                 }
-            });
+            }, d);
             cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
@@ -330,7 +372,7 @@ public class MainActivity extends Activity {
             sb.append("\nPIN d'accès : ").append(server.accessControl().pin()).append('\n');
         }
         sb.append("\nDossier servi : ").append(dir.getPath());
-        sb.append("\n\n[MENU] pour quitter");
+        sb.append("\n\n[OK] une photo   [MENU] pour quitter");
         return sb.toString();
     }
 
@@ -365,11 +407,25 @@ public class MainActivity extends Activity {
             finish();
             return true;
         }
+        // Touche OK / centre : une photo, sans navigateur (test de bissection du redémarrage :
+        // déclencher sans aucune requête web pendant la prise, comme le bouton SHUTTER de RemoteShutter).
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
+                && event.getRepeatCount() == 0 && remote != null) {
+            try {
+                if (diag != null) diag.info("photo demandée par la touche OK");
+                remote.startShot();
+                appendLine("\n[OK] photo demandée…");
+            } catch (Throwable t) {
+                appendLine("\n[OK] refusé : " + t.getMessage());
+            }
+            return true;
+        }
         return super.onKeyDown(keyCode, event);
     }
 
     @Override
     protected void onDestroy() {
+        if (diag != null) diag.info("sortie de l'app (onDestroy" + (isFinishing() ? ", finish" : ", par le système") + ")");
         watchdogOn = false;
         handler.removeCallbacks(uiHeartbeat);
         handler.removeCallbacks(ipWatcher);

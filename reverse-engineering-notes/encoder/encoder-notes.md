@@ -33,3 +33,26 @@ et **tout hook bas niveau volatile en RAM**. Donc :
 
 ## Source & crédit
 `RafalB82/sony-a6000-re` (`docs/en/06`, `09`, `10`). Non vérifié sur boîtier par nous.
+
+## Mise à jour 2026-12-03 — piste « débit par patch RAM » (lecture seule, session locale)
+Statut : **[S]** constat statique sur l'`av-cam.bin` 3.21 local de l'utilisateur (jamais versionné) ·
+**[?]** interprétation. Rien de vérifié sur le boîtier ni dans l'émulateur.
+
+- Les **constantes de débit présentes dans `/usr` sont seulement de l'affichage (UI)**. Les modifier ne
+  change pas l'encodeur.
+- Le paramétrage H.264 est dans **`av-cam.bin`** (`nflasha3`, chargé en RAM à PA `0x83541000`) :
+  `ExCodecEncMp4::SetSeqPrmMp4Core`, `BeginEncPrmMp4Core`, `SetParamActEncMp4Core`, `GetFixQpVal`.
+  Les fonctions de l'encodeur sont vers **VA `0x43612000–0x43614700`**, d'après les chaînes.
+- Un littéral **`28000000` est à `0x43614654`**, près de `SetSeqPrmMp4Core` / `BeginEncPrmMp4Core`.
+  **[?]** Il pourrait s'agir du plafond AVCHD de 28 Mb/s (le maximum natif de l'A6000, voir plus haut),
+  donc d'un candidat de patch RAM. Ni ses lecteurs ni son usage n'ont été analysés.
+- Prochaines étapes, quand la piste reprendra :
+  1. Trouver les références au littéral (`ldr rX, =0x01AB3F00`), voir s'il sert de borne ou de
+     valeur, et chercher la table des débits par mode (MP4 12M/6M, AVCHD 17/24/28M).
+  2. Confirmer la correspondance VA → PA de la copie RAM d'`av-cam`.
+  3. Patch RAM volatile avec garde-fou de signature, sur le modèle de recipe-lab. Le résultat ne se
+     vérifie **que sur le boîtier** : l'émulateur n'a pas d'encodeur.
+  4. Attention : le débit réel est aussi limité par le matériel (MCAVC) et la carte SD. Un plafond
+     relevé ne garantit pas un flux valide.
+- Cette piste est **en pause**. La session locale a arrêté le désassemblage et ne le reprendra pas de
+  son côté.
