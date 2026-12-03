@@ -73,13 +73,15 @@ Le bracketing natif de l'A6000 se limite à 3 images (3 EV au plus). RevA6000mp 
   uniquement les réglages normaux du boîtier, comme avec la molette.
 - **Au-delà de 30 s** (BULB) : volontairement refusé pour l'instant (non validé pour cet usage).
 - **État** : cœur testé hors boîtier (faux boîtier aux deux sens de cran, blocage, restauration) ;
-  glue `CameraExCapture` écrite, **à valider dans `a6000-qemu` puis sur le boîtier**. L'interface
-  pour lancer une série sera la télécommande web (backlog #1).
+  **validé sur le vrai A6000** (2026-12-03, RAW+JPEG, mode M) : 5 images en ≈ 29 s (≈ 6 s d'une
+  image à l'autre), expositions différentes, 5 paires ARW+JPG, vitesse d'origine rétablie (vérifié à l'écran). Lancé depuis la télécommande web.
+  Le journal (`/api/log`) trace la vitesse lue au départ, chaque cran et la relecture finale.
 
 ## Télécommande dans le navigateur — backlog #1
 
 Depuis la galerie, lien **Télécommande** (`/remote`, même PIN). Sur le téléphone :
-- **Photo** : un déclenchement avec les réglages du boîtier (≈ 3 s, mesuré par RemoteShutter).
+- **Photo** : un déclenchement avec les réglages du boîtier (≈ 2–3 s jusqu'au retour, mesuré sur
+  le vrai A6000 en RAW+JPEG comme en JPEG ; rarement plus long à la première prise d'une session).
 - **Intervallomètre** : nombre d'images, intervalle (≥ 1 s), délai de départ. À la vitesse réglée
   sur le boîtier ; le BULB (> 30 s) n'est pas proposé à distance tant qu'il n'est pas validé.
 - **Focus stacking** : nombre d'images, pas de MAP, sens (MF, MAP faite sur le plan de départ).
@@ -97,6 +99,9 @@ clair sinon). Les commandes exigent la session PIN et refusent une requête vena
 
 Glue boîtier (`CameraExCapture`) calquée sur **RemoteShutter** d'a6000-fw-decomp, exécuté sur un
 vrai A6000 : `CameraEx.open` (réessayé), `Camera.takePicture` sans preview, libération après chaque
-série. **Reste à valider** (émulateur puis boîtier) : enregistrement de la photo sur la carte par
-le boîtier, `shiftFocusPosition` (focus stacking), et la tenue sur une longue série (mise en veille
-automatique du boîtier).
+série. **Validé sur le vrai A6000** (2026-12-03) : Photo, intervallomètre (3 × 5 s, écart mesuré
+5,0 s), bracketing, refus en RAW seul ; les photos sont bien enregistrées dans DCIM par le boîtier.
+Intervalle minimal pratique en RAW+JPEG : ≈ 5–6 s. **Reste à valider** : `shiftFocusPosition`
+(focus stacking) et les longues séries. L'**extinction automatique** du boîtier (1 min par défaut)
+ferme l'app et arrête le serveur environ une minute sans activité : la régler plus longue dans les
+menus Sony pour une longue séance.

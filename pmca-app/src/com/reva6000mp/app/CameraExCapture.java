@@ -282,7 +282,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         boolean transientOpen = !session && !isOpen();
         ensureOpen();
         try {
-            return onUi(new Callable<int[]>() {
+            int[] f = onUi(new Callable<int[]>() {
                 public int[] call() throws Exception {
                     Method create = cameraEx.getClass().getMethod("createParametersModifier", Camera.Parameters.class);
                     Object pm = create.invoke(cameraEx, camera.getParameters());
@@ -291,6 +291,9 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                     return new int[] {((Integer) p.first).intValue(), ((Integer) p.second).intValue()};
                 }
             });
+            // Trace du bracketing : vitesse de départ, relecture après chaque cran, restauration.
+            if (diag != null) diag.info("vitesse lue : " + (f == null ? "?" : f[0] + "/" + f[1]));
+            return f;
         } finally {
             // Lecture ponctuelle (validation d'un plan) : libération différée, pas immédiate.
             if (transientOpen) {
@@ -302,6 +305,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     public void adjustShutterSpeed(final int direction) throws Exception {
         ensureOpen();
+        if (diag != null) diag.info("vitesse : cran " + (direction > 0 ? "+1" : "-1"));
         onUi(new Callable<Void>() {
             public Void call() throws Exception {
                 cameraEx.getClass().getMethod("adjustShutterSpeed", int.class).invoke(cameraEx, direction);
