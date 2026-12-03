@@ -86,6 +86,11 @@ Depuis la galerie, lien **Télécommande** (`/remote`, même PIN). Sur le télé
 - **Bracketing étendu** : 3 à 15 images, écart 1/3 à 3 EV, ordre (voir plus haut).
 - **Arrêter la série** à tout moment (effet entre deux images ; la vitesse d'origine est rétablie).
 
+**Prérequis sur le boîtier (vérifiés par l'app, qui refuse sinon, sans changer le réglage) :**
+qualité **RAW+JPEG ou JPEG** — en **RAW seul**, un déclenchement par une app fait **redémarrer**
+l'A6000 (recipe-lab, issue #100 ; reproduit sur le boîtier de l'utilisateur) — et mode d'entraînement
+**vue par vue** (en Continu, un déclenchement donne une rafale).
+
 Une seule série à la fois ; les paramètres sont vérifiés **avant** le premier déclenchement (message
 clair sinon). Les commandes exigent la session PIN et refusent une requête venant d'une autre page
 (origine différente).

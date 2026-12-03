@@ -161,6 +161,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         ensureOpen();
         step("ouverte");
         checkDriveMode();
+        checkQuality();
     }
 
     /**
@@ -417,6 +418,31 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         if (mode != null && !"single".equals(mode)) {
             throw new IllegalStateException("le boîtier est en mode d'entraînement « " + mode
                     + " » : passer en « Vue par vue » (Single) pour la télécommande");
+        }
+    }
+
+    /**
+     * Qualité « RAW seul » interdite : un takePicture d'app avec storage-fmt=raw FAIT REDÉMARRER
+     * l'A6000 (recipe-lab, issue #100 ; reproduit le 2026-12-03 sur le boîtier de l'utilisateur :
+     * en RAW+JPEG la même prise fonctionne). On refuse avec un message clair, sans changer le
+     * réglage. Lecture par les paramètres Android ordinaires, comme recipe-lab (Params.java).
+     */
+    private void checkQuality() throws Exception {
+        String fmt;
+        try {
+            fmt = onUi(new Callable<String>() {
+                public String call() {
+                    return camera.getParameters().get("storage-fmt");
+                }
+            });
+        } catch (Exception e) {
+            step("qualité illisible (" + cause(e) + ") : série refusée par prudence");
+            throw new IllegalStateException("qualité d'image illisible : impossible de vérifier qu'elle n'est pas en RAW seul");
+        }
+        step("qualité : " + fmt);
+        if ("raw".equals(fmt)) {
+            throw new IllegalStateException("qualité « RAW » seul : passer en « RAW+JPEG » ou « JPEG » "
+                    + "(MENU → Qualité). En RAW seul, un déclenchement par une app fait redémarrer l'A6000.");
         }
     }
 
