@@ -163,18 +163,42 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         checkDriveMode();
     }
 
+    /**
+     * Déclenchement calqué À LA LETTRE sur RemoteShutter (a6000-fw-decomp, Main.shoot, qui enregistre
+     * JPEG + ARW sur un vrai A6000) : dans un seul passage sur le thread UI, on LIBÈRE la caméra, on la
+     * ROUVRE (réessais 400 ms) et on appelle takePicture sur cette instance neuve, sans aucun appel de
+     * paramètres entre les deux ; la caméra est libérée dans le callback.
+     * Vrai A6000, 2026-12-03 : takePicture appelé juste après createParametersModifier(getParameters())
+     * sur la même instance → le boîtier a redémarré (aucune exception Java, horloge repartie à zéro).
+     * Les réglages faits avant (vitesse du bracketing) sont conservés par le boîtier (T025).
+     */
     public void takePicture() throws Exception {
-        ensureOpen();
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<Integer> size = new AtomicReference<Integer>();
-        step("déclenchement (takePicture)");
-        picturePending = true;
+        step("déclenchement : libération + réouverture + takePicture (comme RemoteShutter)");
         onUi(new Callable<Void>() {
             public Void call() throws Exception {
+                releaseCamera();
+                Exception last = null;
+                for (int i = 0; i < OPEN_TRIES && cameraEx == null; i++) {
+                    try {
+                        Class<?> cx = Class.forName(CAMERA_EX);
+                        Method open = cx.getMethod("open", int.class, Class.forName(CAMERA_EX + "$OpenOptions"));
+                        cameraEx = open.invoke(null, 0, null);
+                        camera = (Camera) cx.getMethod("getNormalCamera").invoke(cameraEx);
+                    } catch (Exception e) {
+                        last = e;
+                        releaseCamera();
+                        Thread.sleep(OPEN_RETRY_MS);   // RemoteShutter attend aussi sur le thread UI
+                    }
+                }
+                if (cameraEx == null) throw new IllegalStateException("impossible de rouvrir l'appareil photo : " + cause(last), last);
+                picturePending = true;
                 camera.takePicture(null, null, new Camera.PictureCallback() {
                     public void onPictureTaken(byte[] data, Camera c) {
                         size.set(data == null ? 0 : data.length);
                         picturePending = false;
+                        releaseCamera();                 // comme RemoteShutter : libérée dans le callback
                         done.countDown();
                     }
                 });
@@ -189,7 +213,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             step("photo jamais revenue");
             throw new IllegalStateException(unavailable);
         }
-        step("photo prise, jpeg " + size.get() + " o");
+        step("photo prise, jpeg " + size.get() + " o (caméra libérée)");
     }
 
     public void bulb(final long millis) throws Exception {
