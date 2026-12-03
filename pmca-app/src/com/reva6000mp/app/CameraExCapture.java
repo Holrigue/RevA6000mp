@@ -34,6 +34,7 @@ import android.util.Pair;
 import com.reva6000mp.photo.Capture;
 import com.reva6000mp.photo.ExposureControl;
 import com.reva6000mp.photo.RemoteJobs;
+import com.reva6000mp.web.DiagLog;
 
 public final class CameraExCapture implements Capture, ExposureControl, RemoteJobs.Camera {
     private static final String TAG = "RevA6000mp";
@@ -69,9 +70,29 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
      */
     private volatile boolean picturePending;
 
-    public CameraExCapture(SessionListener listener) {
+    /** Journal sur la carte (null = aucun) : le vrai boîtier n'a pas de logcat accessible. */
+    private final DiagLog diag;
+
+    public CameraExCapture(SessionListener listener, DiagLog diag) {
         this.sessionListener = listener;
+        this.diag = diag;
     }
+
+    /**
+     * Libération différée après une lecture ponctuelle (validation d'un bracketing) : enchaîner
+     * ouverture / libération / ouverture fait claquer l'obturateur à chaque fois sur le vrai boîtier
+     * (rafale de déclics observée le 2026-12-03). On garde donc la caméra ouverte quelques secondes,
+     * le temps que la série démarre ; sinon on la rend.
+     */
+    private static final long IDLE_RELEASE_MS = 15000;
+    private final Runnable idleRelease = new Runnable() {
+        public void run() {
+            if (!session && !picturePending && cameraEx != null) {
+                step("libération (inactivité)");
+                releaseCamera();
+            }
+        }
+    };
 
     // ---------------------------------------------------------------- RemoteJobs.Camera
 
@@ -86,6 +107,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     private void step(String s) {
         step = s;
         Log.i(TAG, "caméra : " + s);
+        if (diag != null) diag.info("caméra : " + s);
     }
 
     /**
@@ -134,6 +156,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     public void open() throws Exception {
         if (sessionListener != null) sessionListener.onSessionStart();
         session = true;
+        ui.removeCallbacks(idleRelease);
         step("ouverture");
         ensureOpen();
         step("ouverte");
@@ -243,7 +266,11 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                 }
             });
         } finally {
-            if (transientOpen) release();   // lecture ponctuelle (validation d'un plan)
+            // Lecture ponctuelle (validation d'un plan) : libération différée, pas immédiate.
+            if (transientOpen) {
+                ui.removeCallbacks(idleRelease);
+                ui.postDelayed(idleRelease, IDLE_RELEASE_MS);
+            }
         }
     }
 
@@ -304,6 +331,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             } catch (Exception e) {
                 last = e;
                 Log.w(TAG, "ouverture caméra, essai " + (i + 1) + " : " + cause(e));
+                if (diag != null) diag.warn("ouverture caméra, essai " + (i + 1) + " : " + cause(e));
                 if (e instanceof UiBlocked) {
                     // Le thread UI ne répond plus (ex. CameraEx.open bloqué) : inutile d'insister.
                     unavailable = "CameraEx.open ne répond pas (thread UI bloqué) — relancer l'app";

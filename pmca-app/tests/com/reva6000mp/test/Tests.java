@@ -74,6 +74,7 @@ public final class Tests {
         run("Sequencer bracketing (mock)", new T() { public void go() throws Exception { testSequencerBracket(); } });
         run("RemoteJobs (séries, refus, arrêt)", new T() { public void go() throws Exception { testRemoteJobs(); } });
         run("Web : télécommande de bout en bout", new T() { public void go() throws Exception { testWebRemote(); } });
+        run("DiagLog + /api/log (PIN)", new T() { public void go() throws Exception { testDiagLog(); } });
         run("GammaTable (vs référence)", new T() { public void go() throws Exception { testGammaTable(); } });
         run("Histogram luma", new T() { public void go() throws Exception { testHistogram(); } });
         run("Zebra seuil/bande", new T() { public void go() throws Exception { testZebra(); } });
@@ -1153,6 +1154,35 @@ public final class Tests {
             assertTrue(nobody.startsWith("HTTP/1.1 200"), "POST sans Content-Length -> 200, eu " + nobody.split("\r\n")[0]);
         } finally {
             gate.release(100);
+            srv.stop();
+        }
+    }
+
+    private static void testDiagLog() throws Exception {
+        File card = tmpDir("diagcard");
+        com.reva6000mp.web.DiagLog d = new com.reva6000mp.web.DiagLog(new File(card, "REVA/reva-log.txt"));
+        d.info("caméra : ouverture");
+        d.error("PLANTAGE", new IllegalStateException("boum"));
+        String all = new String(d.tail(100000), "UTF-8");
+        assertTrue(all.contains("I caméra : ouverture") && all.contains("IllegalStateException: boum"), "contenu : " + all);
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 2000; i++) big.append("x");
+        for (int i = 0; i < 400; i++) d.info(big.toString());
+        assertTrue(d.file().length() <= com.reva6000mp.web.DiagLog.MAX_BYTES + 4096, "taille bornée : " + d.file().length());
+
+        com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
+                com.reva6000mp.web.AccessControl.withPin("864209", null));
+        int port = srv.start(0);
+        try {
+            assertTrue(http(port, "GET", "/api/log", null, null).status == 401, "journal sans PIN -> 401");
+            String cookie = loginCookie(port, "864209");
+            assertTrue(http(port, "GET", "/api/log", cookie, null).status == 404, "sans journal branché -> 404");
+            srv.setDiagLog(d);
+            d.info("fin du test");
+            Resp r = http(port, "GET", "/api/log", cookie, null);
+            assertTrue(r.status == 200 && r.body.endsWith("I fin du test\n"), "journal lisible, eu " + r.status);
+            assertTrue(http(port, "GET", "/files/REVA/reva-log.txt", cookie, null).status == 403, "jamais via /files");
+        } finally {
             srv.stop();
         }
     }

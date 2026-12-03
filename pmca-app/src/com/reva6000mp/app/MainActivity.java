@@ -37,6 +37,7 @@ import com.reva6000mp.sync.SyncConfig;
 import com.reva6000mp.sync.UploadState;
 import com.reva6000mp.web.NetUtil;
 import com.reva6000mp.web.StorageRoot;
+import com.reva6000mp.web.DiagLog;
 import com.reva6000mp.web.WebServer;
 
 public class MainActivity extends Activity {
@@ -62,6 +63,33 @@ public class MainActivity extends Activity {
     private String lastIps = "";
     /** Rafraîchit l'écran quand le boîtier obtient (ou perd) une adresse IP. */
     private int noIpTicks;
+    private volatile DiagLog diag;
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (diag != null) diag.info("activité en pause" + (isFinishing() ? " (fin)" : " (le système reprend la main ?)"));
+    }
+
+    /** Tout plantage non rattrapé est écrit dans le journal de la carte avant la fin du processus. */
+    private void installCrashLog(final DiagLog d) {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            public void uncaughtException(Thread t, Throwable e) {
+                try { d.error("PLANTAGE dans le fil " + t.getName(), e); } catch (Throwable ignored) { }
+                if (previous != null) previous.uncaughtException(t, e);
+                else System.exit(1);
+            }
+        });
+    }
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
 
     /**
      * Garde-fou : si le thread UI ne traite plus rien pendant 45 s (vu dans a6000-qemu après un
@@ -92,6 +120,7 @@ public class MainActivity extends Activity {
                     }
                     if (watchdogOn && stalled > UI_STALL_MS) {
                         Log.e(TAG, "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
+                        if (diag != null) diag.line("E", "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
                         setAutoPowerOff(true);                  // asynchrone, ne bloque pas
                         try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
                         android.os.Process.killProcess(android.os.Process.myPid());
@@ -209,10 +238,17 @@ public class MainActivity extends Activity {
         try {
             File dir = resolveCardRoot();
             StorageRoot root = new StorageRoot(dir);
+            // Journal sur la carte (REVA/ n'est jamais servi par /files) ; lisible via /api/log.
+            final DiagLog d = new DiagLog(new File(dir, "REVA/reva-log.txt"));
+            diag = d;
+            installCrashLog(d);
+            d.info("=== démarrage RevA6000mp " + appVersion() + " (Android " + android.os.Build.VERSION.RELEASE
+                    + ", " + android.os.Build.MODEL + ")");
             server = new WebServer(root, "Sony A6000", new WebServer.Logger() {
-                public void info(String m) { Log.i(TAG, m); }
-                public void error(String m, Throwable t) { Log.e(TAG, m, t); }
+                public void info(String m) { Log.i(TAG, m); d.info(m); }
+                public void error(String m, Throwable t) { Log.e(TAG, m, t); d.error(m, t); }
             });
+            server.setDiagLog(d);
             cameraGlue = new CameraExCapture(new CameraExCapture.SessionListener() {
                 public void onSessionStart() {
                     notifyAppInfo();
@@ -222,7 +258,7 @@ public class MainActivity extends Activity {
                     setAutoPowerOff(true);
                     handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // vérif Wi-Fi rapide
                 }
-            });
+            }, d);
             cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
@@ -370,6 +406,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (diag != null) diag.info("sortie de l'app (onDestroy" + (isFinishing() ? ", finish" : ", par le système") + ")");
         watchdogOn = false;
         handler.removeCallbacks(uiHeartbeat);
         handler.removeCallbacks(ipWatcher);
