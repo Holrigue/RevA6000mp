@@ -74,7 +74,7 @@ def parse_version(v: str) -> tuple[int, int]:
 
 
 def sum_lines(text: str) -> dict[str, tuple[str, str]]:
-    """{chemin: (crc32, taille)} de part_image.sum (format Sony : type,crc,taille,…,chemin,)."""
+    """{chemin: (type, crc32, taille, ligne)} de part_image.sum (format Sony : type,crc,taille,…,chemin,)."""
     out: dict[str, tuple[str, str]] = {}
     for line in text.splitlines():
         if not line or line.startswith("#"):
@@ -84,8 +84,13 @@ def sum_lines(text: str) -> dict[str, tuple[str, str]]:
             raise PolicyError(f"ligne de part_image.sum invalide : {line!r}")
         if f[10] in out:
             raise PolicyError(f"chemin en double dans part_image.sum : {f[10]}")
-        out[f[10]] = (f[1].lower(), f[2].lower())
+        out[f[10]] = (f[0].strip(), f[1].lower(), f[2].lower(), line)
     return out
+
+
+# Type 5 = répertoire (ex. « 5,ffffffff,00000000,000001ed,…,dev, » en tête du part_image.sum de
+# Sony 3.21) : pas de membre ni de CRC à vérifier, mais la ligne doit rester celle de Sony.
+SUM_DIR_TYPE = "5"
 
 
 def _check(checks: list[dict], cid: str, ok: bool, detail: str) -> None:
@@ -153,7 +158,17 @@ def check_tar(base: dict[str, bytes], new: dict[str, bytes], change: str | None)
     # R5
     _check(checks, "R5.sum_present", PART_SUM in new and bool(lines), PART_SUM)
     bad = []
-    for path, (crc, size) in lines.items():
+    try:
+        base_lines = sum_lines(base.get(PART_SUM, b"").decode("ascii", "replace"))
+    except PolicyError:
+        base_lines = {}
+    base_dirs = {p: e[3] for p, e in base_lines.items() if e[0] == SUM_DIR_TYPE}
+    new_dirs = {p: e[3] for p, e in lines.items() if e[0] == SUM_DIR_TYPE}
+    if new_dirs != base_dirs:
+        bad.append(f"lignes de répertoire différentes de Sony : {sorted(set(new_dirs.items()) ^ set(base_dirs.items()))}")
+    for path, (typ, crc, size, _line) in lines.items():
+        if typ == SUM_DIR_TYPE:
+            continue
         data = new.get(PART_DIR + path)
         if data is None:
             bad.append(f"{path} : ligne sans membre")
@@ -162,7 +177,8 @@ def check_tar(base: dict[str, bytes], new: dict[str, bytes], change: str | None)
     for name in new:
         if name.startswith(PART_DIR + "dev/") and name[len(PART_DIR):] not in lines:
             bad.append(f"{name} : sans ligne dans part_image.sum")
-    _check(checks, "R5.sum_coherent", not bad, "; ".join(bad) or f"{len(lines)} lignes vérifiées")
+    _check(checks, "R5.sum_coherent", not bad, "; ".join(bad) or
+           f"{len(lines) - len(new_dirs)} images vérifiées, {len(new_dirs)} répertoire(s) identique(s) à Sony")
     return checks
 
 

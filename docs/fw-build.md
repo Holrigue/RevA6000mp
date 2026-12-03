@@ -97,11 +97,11 @@ Le manifeste (`manifest.json`) contient les hachages, tous les contrôles et le 
 aucun octet Sony.
 
 ## Tests
-- `scripts/fw-build/test_policy.py` : 17 cas. Il couvre :
+- `scripts/fw-build/test_policy.py` : 19 cas. Il couvre :
   - Darwin, la table des partitions, le chargeur, l'updater d'usine ;
   - deux changements, un changement non déclaré ;
   - un `/usr` modifié avec WBI, un retour sans WBI ;
-  - un `part_image.sum` périmé, un ajout ou un retrait de membre ;
+  - un `part_image.sum` périmé, ses lignes de répertoire (type 5, comme `dev` chez Sony), un ajout ou un retrait de membre ;
   - les versions.
 
   Il tourne en CI.

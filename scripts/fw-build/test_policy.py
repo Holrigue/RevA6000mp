@@ -18,8 +18,12 @@ def sum_line(path: str, data: bytes) -> str:
     return f"1,{zlib.crc32(data) & 0xFFFFFFFF:08x},{len(data):08x},0,0,0,0,0,0,0,{path},"
 
 
-def make_sum(parts: dict[str, bytes]) -> bytes:
-    return ("\n".join(sum_line(n[len(P.PART_DIR):], d) for n, d in parts.items()) + "\n").encode()
+DIR_LINE = "5,ffffffff,00000000,000001ed,0,0,0,0,0,0,dev,"   # comme la 1re ligne du sum Sony 3.21
+
+
+def make_sum(parts: dict[str, bytes], dir_line: str = DIR_LINE) -> bytes:
+    lines = ([dir_line] if dir_line else []) + [sum_line(n[len(P.PART_DIR):], d) for n, d in parts.items()]
+    return ("\n".join(lines) + "\n").encode()
 
 
 def base_members() -> dict[str, bytes]:
@@ -146,6 +150,24 @@ def wbi_present_refused():
 def stale_sum_refused():
     new = variant(DEV + "nflasha15", b"usr-mod")
     new[P.PART_SUM] = make_sum({k: v for k, v in variant().items() if k.startswith(DEV)})
+    assert "R5.sum_coherent" in ids_failed(P.check_tar(base_members(), new, DEV + "nflasha15"))
+
+
+@case
+def sum_directory_line_ok():
+    # Régression 2026-12-03 : le tar Sony 3.21 intact échouait (« dev : ligne sans membre »).
+    base = base_members()
+    assert DIR_LINE in base[P.PART_SUM].decode()
+    assert not P.failed(P.check_tar(base, tar_roundtrip(base), None))
+
+
+@case
+def sum_directory_line_changed_refused():
+    new = variant(DEV + "nflasha15", b"usr-mod")
+    parts = {k: v for k, v in new.items() if k.startswith(DEV)}
+    new[P.PART_SUM] = make_sum(parts, DIR_LINE.replace("000001ed", "000001ff"))
+    assert "R5.sum_coherent" in ids_failed(P.check_tar(base_members(), new, DEV + "nflasha15"))
+    new[P.PART_SUM] = make_sum(parts, None)                      # ligne de répertoire supprimée
     assert "R5.sum_coherent" in ids_failed(P.check_tar(base_members(), new, DEV + "nflasha15"))
 
 
