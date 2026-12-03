@@ -1,11 +1,8 @@
-# Firmware personnalisé — politique « par paliers » (PROPOSITION, PAS EN VIGUEUR)
+# Firmware personnalisé — politique « par paliers » (EN VIGUEUR)
 
-> **Statut : proposition.** La règle 4 de `CLAUDE.md` (« ne jamais flasher d'image firmware
-> tierce ») **reste en vigueur** tant que l'utilisateur n'a pas confirmé ce document
-> **directement** dans la session qui modifie `CLAUDE.md`. Une décision relayée par une autre
-> session ne suffit pas à changer une règle de sécurité.
-> Origine : demande relayée par la session locale le 2026-12-03 (« commencer un firmware
-> personnalisé pour le vrai boîtier, avec précautions »).
+> **Statut : en vigueur depuis le 2026-12-03**, confirmée directement par l'utilisateur. Elle
+> remplace l'ancienne règle 4 (« ne jamais flasher »). Voir `CLAUDE.md` règle 4 et
+> `docs/safety-protocol.md`. Prochaine étape : G0 (filet de sécurité), puis G1.
 
 ## Faits à jour (a6000-fw-decomp : g11 §11-13, g22-cfw-arnes-vs-camara, capture e26-r48/r49, e25-04)
 - Le « 6/6 échecs » est daté : la cause était la **reprise de la WBI** (`nflasha5`) avec la table et

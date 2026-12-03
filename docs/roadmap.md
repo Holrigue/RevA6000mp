@@ -124,7 +124,12 @@ Proposées et retenues avec l'utilisateur. **Ordre convenu :** 4 → 7 (faits), 
 | 8 | Géolocalisation via le téléphone (trace GPX sur la carte) | 💡 plus tard | aucun (navigateur + serveur) |
 | — | Envoi NAS en SMB (en plus du FTP) | 💡 plus tard | bibliothèque SMB |
 
-## Piste future : firmware personnalisé (décision utilisateur du 2026-12-02)
+## Firmware personnalisé — politique par paliers EN VIGUEUR (confirmée le 2026-12-03)
+Voir [`firmware-politique-proposee.md`](firmware-politique-proposee.md) : G0 filet de sécurité → G1 statique + émulateur
+→ G2 canari sans WBI → G3 un changement par paquet, feu vert de l'utilisateur à chaque flash. Priorité
+d'abord : la **piste RAM du débit** (patch d'`av-cam` en RAM, comme recipe-lab pour la gamma), qui ne flashe rien.
+
+## Historique : piste future firmware (décision utilisateur du 2026-12-02)
 **On continue avec l'approche app PMCA + RAM** (elle fonctionne). L'utilisateur est **ouvert** à un
 firmware personnalisé plus tard, s'il débloque de gros gains que l'app ne peut pas offrir.
 La règle 4 de `CLAUDE.md` (« ne jamais flasher ») **reste en vigueur** jusqu'à une décision

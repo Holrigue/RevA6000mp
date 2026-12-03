@@ -3,9 +3,10 @@
 Objectif : **zéro brick.** Aucune modification ne touche la NAND critique de façon
 irréversible, et tout le bas niveau est volatile en RAM.
 
-## Les 4 règles absolues
+## Les 4 règles
 
-1. **Zéro écriture risquée sur `nflasha`** ni sur aucune partition critique
+1. **Zéro écriture risquée sur `nflasha`** hors de la politique firmware par paliers (règle 4),
+   ni sur aucune partition critique
    (boot, calibration, `Backup.bin` hors voies documentées). Le débridage système
    passe uniquement par les mécanismes éprouvés d'`OpenMemories-Tweak`.
 2. **Tout hook bas niveau est 100 % volatile en RAM** — réversible par simple retrait
@@ -13,9 +14,20 @@ irréversible, et tout le bas niveau est volatile en RAM.
 3. **Validation dans `a6000-qemu` AVANT tout test matériel**, avec le dump NAND du
    propre boîtier de l'utilisateur. Exception honnête : l'émulateur n'exécute pas l'ISP,
    donc le *rendu* d'un look ne se vérifie que sur le boîtier (voir ci-dessous).
-4. **Ne jamais flasher une image firmware tierce.** Les dépôts de décompilation
-   (`nicolvus/a6000-fw-decomp`, etc.) ne fournissent que des offsets/adresses pour
-   l'injection RAM.
+4. **Firmware personnalisé : uniquement par paliers** (décision de l'utilisateur, 2026-12-03 ;
+   détail dans [`firmware-politique-proposee.md`](firmware-politique-proposee.md)) :
+   - **G0, filet de sécurité :**
+     - 2 dumps vérifiés ;
+     - un kit de récupération (sonde SWD + soudure) ou un boîtier donneur ;
+     - pour chaque paquet, un paquet « retour Sony » (version supérieure, contenu Sony, audité) préparé **avant** ;
+   - **G1 :** statique + démarrage à froid dans `a6000-qemu` (`scripts/fw-lab/`) + audit complet du paquet ;
+   - **G2 :** premier flash réel = canari inoffensif, **sans WBI** (`nflasha5`), avec un retour Sony vérifié ;
+   - **G3 :** un seul changement fonctionnel par paquet.
+
+   **Chaque flash réel exige le feu vert explicite de l'utilisateur.** Jamais : chargeur de démarrage,
+   microcode Darwin, table des partitions. Une voie RAM réversible est toujours préférée quand elle existe.
+   Rappel : sans paquet de retour préparé, un échec de démarrage ne se répare qu'en ouvrant le
+   boîtier (SWD, a6000-fw-decomp R49).
 
 ## Interdits matériels (limites physiques capteur / bus BIONZ X)
 Ne **jamais** tenter d'implémenter : vidéo **4K**, échantillonnage **10-bit**,
