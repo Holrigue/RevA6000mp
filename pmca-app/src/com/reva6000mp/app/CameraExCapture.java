@@ -160,6 +160,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         step("ouverture");
         ensureOpen();
         step("ouverte");
+        checkDriveMode();
     }
 
     public void takePicture() throws Exception {
@@ -365,6 +366,34 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             t = t.getCause();
         }
         return String.valueOf(t);
+    }
+
+    /**
+     * Une série à distance suppose le mode d'entraînement « vue par vue » : en Continu, un seul
+     * takePicture déclenche une rafale (vu sur le vrai A6000 le 2026-12-03). On refuse avec un
+     * message clair plutôt que de changer le réglage de l'utilisateur. Si la lecture échoue
+     * (API absente), on continue en le journalisant.
+     */
+    private void checkDriveMode() throws Exception {
+        String mode = null;
+        try {
+            mode = onUi(new Callable<String>() {
+                public String call() throws Exception {
+                    Method create = cameraEx.getClass().getMethod("createParametersModifier", Camera.Parameters.class);
+                    Object pm = create.invoke(cameraEx, camera.getParameters());
+                    Object m = pm.getClass().getMethod("getDriveMode").invoke(pm);
+                    return m == null ? null : String.valueOf(m);
+                }
+            });
+        } catch (Exception e) {
+            step("mode d'entraînement illisible (" + cause(e) + "), on continue");
+            return;
+        }
+        step("mode d'entraînement : " + mode);
+        if (mode != null && !"single".equals(mode)) {
+            throw new IllegalStateException("le boîtier est en mode d'entraînement « " + mode
+                    + " » : passer en « Vue par vue » (Single) pour la télécommande");
+        }
     }
 
     /** Le thread UI exécute-t-il encore un appel posté (2 s max) ? */
