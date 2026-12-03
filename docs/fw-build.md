@@ -1,0 +1,110 @@
+# Construction de paquets firmware (G1) — `scripts/fw-build/`
+
+> Politique par paliers en vigueur ([`firmware-politique-proposee.md`](firmware-politique-proposee.md)).
+> Ces outils **construisent et simulent, ils ne flashent jamais**. Chaque flash réel demande le feu vert
+> explicite de l'utilisateur dans la session (règle 4), et G0 doit être complet avant : kit SWD ou boîtier
+> donneur, plus le paquet « retour Sony » construit et passé au simulateur.
+
+## Le « simulateur » : ce qui existe et ce qu'il prouve
+Il n'existe **pas de fiches techniques publiques** du BIONZ X (CXD90014), de son encodeur vidéo (MCAVC) ni du
+microcontrôleur Darwin. On ne peut donc pas écrire un simulateur fidèle « à partir des fiches ». En revanche, il
+existe déjà un simulateur bien plus fidèle, construit par rétro-ingénierie et **calé sur des flashs réels** :
+la **machine complète** d'a6000-fw-decomp (`scripts/emu/completa.py`, sur a6000-qemu). Elle fait tourner, sur le
+**dump NAND de l'utilisateur** :
+- le vrai noyau et le vrai userland Sony ;
+- un substitut de Loader3, l'échelle de démarrage BIS et la **WBI** (image de démarrage à chaud) ;
+- **l'updater de Sony lui-même**, qui reçoit le `.dat` par l'USB virtuel (`escalera --usb`), comme sur le boîtier.
+
+La reprise de la WBI est le mécanisme qui a fait échouer 6 flashs sur 6 dans le passé. Le simulateur exécute
+cette reprise et le scellage d'une WBI, ce que l'ancien banc `fw-lab` (démarrage à froid seulement) ne faisait pas.
+Il reste un simulateur. Qu'il reproduise **chacun** des échecs réels passés n'est pas démontré ici. Un succès G1 est
+une condition nécessaire, pas une preuve.
+
+| Question | Le simulateur répond ? |
+|---|---|
+| Le paquet est-il accepté par l'updater Sony (format, CRC, version) ? | ✅ oui (updater Sony réel) |
+| Le boîtier redémarre-t-il jusqu'à la WBI scellée et l'écran de prise de vue ? | ✅ oui (échelle BIS + WBI) |
+| Le paquet « retour Sony » s'installe-t-il **par-dessus** l'expérimental ? | ✅ oui (g1 enchaîne les deux) |
+| Une modification de `/usr` (menu, texte, réglage) apparaît-elle ? | ✅ oui (captures d'écran) |
+| Le **débit vidéo** change-t-il vraiment ? | ❌ non : l'encodeur n'est pas émulé (g79/E2E-15) |
+| Le microcode Darwin, l'obturateur, le capteur réel ? | ❌ non (Darwin est de toute façon interdit) |
+
+Pour ce que le simulateur ne couvre pas, on prend la voie G2/G3 : un seul changement, un paquet de retour prêt,
+et le feu vert explicite.
+
+## Chaîne
+```
+fwlab.py patch --member-out IMG   modifier /usr (même taille, table TPZL de Sony gardée si possible)
+        │
+fwbuild.py pair                   paire : expérimental (1 changement) + retour Sony (tar 3.21 officiel intact)
+        │   ├─ garde-fou policy.py sur le tar (R1–R6), puis empaquetage .dat (fwtool)
+        │   └─ relecture du .dat : le tar extrait = le tar construit, et policy.py repasse
+        │
+fwbuild.py g1 --dump DUMP         simulateur : updater Sony par USB virtuel, expérimental PUIS retour,
+        │                         sur une copie du dump ; WBI scellée + capture à chaque étape
+        │
+audita_cfw.py (a6000-fw-decomp)   audit indépendant du .dat (conteneur, /usr vs Sony, démarrage)
+        │
+G2 : feu vert explicite de l'utilisateur → flash réel du canari, puis du retour
+```
+
+## Garde-fou (`policy.py`, testé en CI sur des tar synthétiques)
+| Règle | Contenu |
+|---|---|
+| R1 | **un seul** changement par paquet, seulement dans `nflasha15` (`/usr`) ou `nflasha3` (noyau, av-cam ; le 3.38 modifié a démarré) |
+| R2 | identiques à Sony, toujours : Darwin, table des partitions, chargeur de démarrage, **updater d'usine `nflasha1`** (seule voie de récupération prouvée, R49) |
+| R3 | tous les autres membres identiques à Sony à l'octet ; aucun ajout ni retrait |
+| R4 | WBI (`nflasha5`). Si `/usr` change : paquet **sans** `nflasha5` ni sa ligne, sinon l'instantanée de Sony est incohérente avec le nouveau `/usr` (0/6 démarrages). Si `nflasha3` (av-cam) change : **WBI de Sony gardée** (av-cam n'a aucune page dans la WBI). Le retour : tar officiel **intact**, WBI comprise |
+| R5 | `part_image.sum` cohérent (CRC-32 et taille de chaque image) |
+| R6 | version strictement supérieure à l'installée, jamais déjà consommée, au plus 3.99 (`versions.json`) |
+
+En plus, pour `/usr` : le TPZL doit respecter les contraintes matérielles (`hardware_violations`, c'est la cause
+du brick « 3.25 ») et contenir un ext2 valide.
+
+## ⚠️ Effet connu d'un paquet `/usr` (a6000-fw-decomp, rapport FILM-PB-1 du 2026-11-28)
+Un paquet sans WBI démarre **à froid**. Mais la caméra **ne refabrique plus de WBI** : une compuerta d'`im.elf`
+compare un compteur persistant (Backup `0x940004`) à une limite. Conséquences :
+- le boîtier reste en démarrage à froid, donc plus lent ;
+- la **lecture des vidéos ne marche plus** tant qu'on reste sur ce paquet (constaté par a6000-fw-decomp sur un vrai
+  A6000).
+
+Pour la photo, ce n'est pas grave. **Pour la vidéo, c'est rédhibitoire** au-delà du canari. Ils ont un correctif
+(4 octets dans `im.elf`, en `/usr`) qui laisse la caméra recréer sa WBI à l'extinction. Il est vérifié statiquement,
+mais pas encore sur un vrai boîtier. Le canari G2 sert justement à vérifier, sur l'A6000 de l'utilisateur, que le
+retour Sony (tar officiel avec WBI) rend un boîtier normal, lecture vidéo comprise.
+
+**Versions** : l'updater n'accepte qu'une version strictement supérieure. Chaque flash réel **consomme** donc une
+version, au plus 3.99. `scripts/fw-build/versions.json` tient le registre. On ne le met à jour qu'après un flash
+réel. Exemple de paire : canari 3.30, retour 3.31. Ensuite, toute nouvelle paire doit partir de 3.32.
+
+## Utilisation (PC de l'utilisateur ; rien de Sony dans le dépôt)
+Entrées : le firmware 3.21 officiel extrait (`references/a6000-fw-decomp/firmware/extracted/fw321/` :
+`firmware.tar`, `updater.img`, `config.yaml`) et le dump NAND. Les sorties vont dans `~/.cache/reva6000mp/fw-build/`.
+Un `--out` placé dans le dépôt est refusé.
+```bash
+python3 scripts/fw-build/fwbuild.py selftest
+```
+```bash
+python3 scripts/fw-lab/fwlab.py patch --dump ~/a6000/dev_nflasha.bin --out ~/a6000/canari.nand --file <fichier> --find "<texte>" --replace "<texte même longueur>" --member-out ~/a6000/nflasha15-canari.img
+```
+```bash
+python3 scripts/fw-build/fwbuild.py pair --change nflasha15 --image ~/a6000/nflasha15-canari.img --exp-version 3.30 --ret-version 3.31
+```
+```bash
+python3 scripts/fw-build/fwbuild.py g1 --out ~/.cache/reva6000mp/fw-build/paire-3.30-3.31 --dump ~/a6000/dev_nflasha.bin
+```
+Le manifeste (`manifest.json`) contient les hachages, tous les contrôles et le résultat de G1. Il ne contient
+aucun octet Sony.
+
+## Tests
+- `scripts/fw-build/test_policy.py` : 17 cas. Il couvre :
+  - Darwin, la table des partitions, le chargeur, l'updater d'usine ;
+  - deux changements, un changement non déclaré ;
+  - un `/usr` modifié avec WBI, un retour sans WBI ;
+  - un `part_image.sum` périmé, un ajout ou un retrait de membre ;
+  - les versions.
+
+  Il tourne en CI.
+- `scripts/fw-build/test_build_e2e.py` : chaîne complète sur un firmware synthétique (ext2 → TPZL → tar → `.dat`
+  chiffré → relecture → politique). Il vérifie aussi que le retour reprend le tar officiel à l'octet, et teste les refus d'une image `/usr` invalide, de Darwin modifié et d'une version
+  dépassée. Il demande a6000-fw-decomp, pycryptodomex et pyyaml ; sinon il est sauté.

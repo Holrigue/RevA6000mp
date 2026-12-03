@@ -129,6 +129,13 @@ Voir [`firmware-politique-proposee.md`](firmware-politique-proposee.md) : G0 fil
 → G2 canari sans WBI → G3 un changement par paquet, feu vert de l'utilisateur à chaque flash. Priorité
 d'abord : la **piste RAM du débit** (patch d'`av-cam` en RAM, comme recipe-lab pour la gamma), qui ne flashe rien.
 
+**Outillage G1 (2026-12-03, demande de l'utilisateur)** : [`fw-build.md`](fw-build.md). `fwbuild.py pair` construit
+l'expérimental et son retour Sony ensemble. `policy.py` refuse tout paquet hors politique (Darwin, table des partitions,
+chargeur, updater d'usine, plus d'un changement, WBI incohérente, versions) ; il tourne en CI. `fwbuild.py g1` passe la
+paire dans le simulateur (machine complète d'a6000-fw-decomp : updater Sony par l'USB virtuel, échelle BIS, WBI) sur
+une copie du dump. Il reste à exécuter sur le PC (firmware 3.21 + dump) : canari `index.html` 3.30 + retour 3.31.
+G0 (kit SWD ou boîtier donneur) reste à décider avant tout flash. Limite : l'encodeur vidéo n'est pas émulé.
+
 ## Historique : piste future firmware (décision utilisateur du 2026-12-02)
 **On continue avec l'approche app PMCA + RAM** (elle fonctionne). L'utilisateur est **ouvert** à un
 firmware personnalisé plus tard, s'il débloque de gros gains que l'app ne peut pas offrir.

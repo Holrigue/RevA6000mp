@@ -29,6 +29,8 @@
 | **G2 canari réel** | premier flash réel = changement **inoffensif** (texte/html de `/usr`), **sans WBI** : prouve flash + démarrage + paquet de retour sur le boîtier de l'utilisateur | démarrage OK **et** retour Sony OK |
 | **G3 fonctionnel** | **un seul changement par paquet**, avec le feu vert explicite de l'utilisateur **pour chaque flash** | — |
 
+Outillage G1 : [`fw-build.md`](fw-build.md) (paire expérimental + retour, garde-fou `policy.py`, simulateur).
+
 Toujours interdits, quel que soit le palier : chargeur de démarrage (`loader_sum`/`pformat`),
 microcode Darwin, table des partitions.
 

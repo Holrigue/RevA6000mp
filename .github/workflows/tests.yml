@@ -26,6 +26,9 @@ jobs:
       - name: Run core test suite
         run: bash pmca-app/tests/run-tests.sh
 
+      - name: Firmware policy guard (synthetic tars, no Sony bytes)
+        run: python3 scripts/fw-build/test_policy.py
+
       - name: Cross-check shutter count against ExifTool
         run: |
           sudo apt-get update -qq
