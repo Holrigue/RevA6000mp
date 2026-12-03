@@ -103,5 +103,7 @@ série. **Validé sur le vrai A6000** (2026-12-03) : Photo, intervallomètre (3 
 5,0 s), bracketing, refus en RAW seul ; les photos sont bien enregistrées dans DCIM par le boîtier.
 Intervalle minimal pratique en RAW+JPEG : ≈ 5–6 s. **Reste à valider** : `shiftFocusPosition`
 (focus stacking) et les longues séries. L'**extinction automatique** du boîtier (1 min par défaut)
-ferme l'app et arrête le serveur environ une minute sans activité : la régler plus longue dans les
-menus Sony pour une longue séance.
+ferme l'app et arrête le serveur environ une minute sans activité. Deux parades (accord utilisateur,
+2026-12-03) : l'app **coupe l'extinction auto pendant une série** et la rétablit à la fin (annonce
+`APO/NO` puis `APO/NORMAL`, comme recipe-lab ; tracé dans `/api/log`, **à valider sur le boîtier**) ;
+entre deux séries, régler un délai plus long dans les menus Sony pour une longue séance.

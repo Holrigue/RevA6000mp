@@ -251,12 +251,17 @@ public class MainActivity extends Activity {
             });
             server.setDiagLog(d);
             cameraGlue = new CameraExCapture(new CameraExCapture.SessionListener() {
-                // Plus aucune annonce au framework Sony autour d'une prise (AppInfoReceive, extinction
-                // auto) : RemoteShutter, qui enregistre bien ses photos sur le vrai A6000, n'en envoie
-                // aucune, et notre app se fermait juste après le déclenchement (2026-12-03).
-                // TODO : extinction auto pour les longues séries, une fois la prise simple validée.
-                public void onSessionStart() { }
+                // Extinction auto coupée pendant une série, rétablie à la fin (accord utilisateur,
+                // 2026-12-03) : sinon l'A6000 s'éteint ~1 min après le début d'une longue série.
+                // Le redémarrage vu le 2026-12-03 venait de la qualité RAW seul, pas de cette annonce.
+                // AppInfoReceive reste retiré (RemoteShutter n'en envoie pas). À valider sur boîtier.
+                public void onSessionStart() {
+                    if (d != null) d.info("extinction auto : coupée (série en cours)");
+                    setAutoPowerOff(false);
+                }
                 public void onSessionEnd() {
+                    if (d != null) d.info("extinction auto : rétablie");
+                    setAutoPowerOff(true);
                     handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // vérif Wi-Fi rapide
                 }
             }, d);
