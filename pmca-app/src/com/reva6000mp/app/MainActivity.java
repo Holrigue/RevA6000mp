@@ -220,7 +220,8 @@ public class MainActivity extends Activity {
 
     /** Allume le Wi-Fi station : le boîtier se reconnecte alors à l'AP enregistré (MENU -> Sans fil). */
     private void enableWifi() {
-        notifyAppInfo();
+        // Plus d'AppInfoReceive : RemoteShutter, qui enregistre ses photos sur A6000, n'en envoie
+        // jamais, et le boîtier redémarre après nos prises (2026-12-03). Bissection en cours.
         try {
             wifi = (WifiManager) getSystemService(Context.WIFI_SERVICE);
             if (wifi == null) return;
@@ -366,7 +367,7 @@ public class MainActivity extends Activity {
             sb.append("\nPIN d'accès : ").append(server.accessControl().pin()).append('\n');
         }
         sb.append("\nDossier servi : ").append(dir.getPath());
-        sb.append("\n\n[MENU] pour quitter");
+        sb.append("\n\n[OK] une photo   [MENU] pour quitter");
         return sb.toString();
     }
 
@@ -399,6 +400,19 @@ public class MainActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             finish();
+            return true;
+        }
+        // Touche OK / centre : une photo, sans navigateur (test de bissection du redémarrage :
+        // déclencher sans aucune requête web pendant la prise, comme le bouton SHUTTER de RemoteShutter).
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
+                && event.getRepeatCount() == 0 && remote != null) {
+            try {
+                if (diag != null) diag.info("photo demandée par la touche OK");
+                remote.startShot();
+                appendLine("\n[OK] photo demandée…");
+            } catch (Throwable t) {
+                appendLine("\n[OK] refusé : " + t.getMessage());
+            }
             return true;
         }
         return super.onKeyDown(keyCode, event);
