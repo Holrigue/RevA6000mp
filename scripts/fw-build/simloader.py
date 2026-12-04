@@ -41,14 +41,21 @@ DESC_PA, DESC_MAGIC = 0x80027000, 0x424B3641      # "A6KB"
 BIS_LIBS = ("ld-", "libc-", "libc.so", "libcrypt", "ld-linux")
 
 ILEN_LINE = "    ILEN=$(a6kcopy -f2p /mnt/updater/boot/initrd.img 0x90400000 | len)\n"
-ILEN_BIS = (
-    "    # RevA6000mp : étape bis (état MUMIN déposé par le nand.ko de l'updater lui-même, scripts/fw-build/simloader.py)\n"
-    "    [ -e /dev/zero ] || mknod /dev/zero c 1 5 || fail \"bis /dev/zero\"\n"
-    f"    dd if=/dev/zero of=/tmp/bis.img bs=1024 count={WINDOW // 1024} 2>/dev/null || fail \"bis zero\"\n"
-    "    dd if=/bis.cpio of=/tmp/bis.img conv=notrunc 2>/dev/null || fail \"bis cpio\"\n"
-    "    ILEN=$(a6kcopy -f2p /tmp/bis.img 0x90400000 | len)\n"
-    "    echo \"a6k-loader: RevA6000mp bis initramfs staged ($ILEN)\"\n"
-)
+
+
+def ilen_bis(kib: int) -> str:
+    """Branche updater du stage 1 : bis.cpio (complété côté hôte à un multiple de 1 Kio, `kib` Kio) suivi de zéros
+    jusqu'à WINDOW. Le dd de ce busybox 1.13.4 n'a ni conv= ni ibs/obs (constaté en émulation, 2026-12-04) : on copie
+    le cpio avec cat, puis dd seek= tronque à seek×bs et ajoute les zéros."""
+    return (
+        "    # RevA6000mp : étape bis (état MUMIN déposé par le nand.ko de l'updater lui-même, scripts/fw-build/simloader.py)\n"
+        "    [ -e /dev/zero ] || mknod /dev/zero c 1 5 || fail \"bis /dev/zero\"\n"
+        "    cat /bis.cpio > /tmp/bis.img || fail \"bis cpio\"\n"
+        f"    dd if=/dev/zero of=/tmp/bis.img bs=1024 seek={kib} count={WINDOW // 1024 - kib} 2>/dev/null || fail \"bis zero\"\n"
+        "    ILEN=$(a6kcopy -f2p /tmp/bis.img 0x90400000 | len)\n"
+        "    echo \"a6k-loader: RevA6000mp bis initramfs staged ($ILEN)\"\n"
+    )
+
 
 BIS_INIT = f"""#!/bin/sh
 # RevA6000mp — étape bis sur le noyau de l'updater d'usine (voir scripts/fw-build/simloader.py)
@@ -128,11 +135,11 @@ def write_cpio(ents) -> bytes:
 
 
 # ---- construction -------------------------------------------------------------------------------------------------
-def patch_loader_init(text: str) -> str:
+def patch_loader_init(text: str, kib: int) -> str:
     if text.count(ILEN_LINE) != 1:
         raise SystemExit("simloader : la branche updater de loader.sh n'a pas la forme attendue (ILEN=… initrd.img) ; "
                          "rien n'est construit")
-    return text.replace(ILEN_LINE, ILEN_BIS)
+    return text.replace(ILEN_LINE, ilen_bis(kib))
 
 
 def gdev_offset(machine: Path, ko: Path) -> int | None:
@@ -179,6 +186,7 @@ def build_bis(base: list, kmods: Path, gdev: int | None) -> bytes:
     C = stat.S_IFCHR | 0o600
     ents += [("dev/console", C, b"", (5, 1)), ("dev/mem", C, b"", (1, 1)), ("dev/null", C, b"", (1, 3))]
     out = write_cpio(ents)
+    out += b"\0" * (-len(out) % 1024)        # multiple de 1 Kio : dd seek= du stage 1 (voir ilen_bis)
     if len(out) > WINDOW:
         raise SystemExit(f"simloader : initramfs bis trop grand ({len(out)} > {WINDOW})")
     return out
@@ -202,7 +210,7 @@ def build(machine: Path, kmods: Path, out: Path) -> dict:
     ents = []
     for name, mode, data, rdev in base:
         if name == "init":
-            data = patch_loader_init(data.decode()).encode()
+            data = patch_loader_init(data.decode(), len(bis) // 1024).encode()
         ents.append((name, mode, data, rdev))
     ents.append(("bis.cpio", stat.S_IFREG | 0o644, bis, (0, 0)))
     loader = write_cpio(ents)

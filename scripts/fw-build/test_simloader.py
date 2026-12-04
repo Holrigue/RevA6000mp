@@ -54,8 +54,12 @@ def test_build():
         assert r["nand_g_dev"] == 0x1bf34, r          # fonction chargée seule, script non exécuté
         ents = {n: (m, d, rd) for n, m, d, rd in S.read_cpio(Path(r["loader"]).read_bytes())}
         init = ents["init"][1].decode()
-        assert S.ILEN_LINE not in init and "/tmp/bis.img" in init and "count=15360" in init
+        assert S.ILEN_LINE not in init and "/tmp/bis.img" in init and "conv=" not in init, "dd de busybox 1.13.4 sans conv="
         assert init.index("mknod /dev/zero c 1 5") < init.index("dd if=/dev/zero"), "/dev/zero absent du cpio"
+        bisraw = ents["bis.cpio"][1]
+        kib = len(bisraw) // 1024
+        assert len(bisraw) % 1024 == 0 and f"seek={kib} count={15360 - kib}" in init, init
+        assert init.index("cat /bis.cpio > /tmp/bis.img") < init.index("dd if=/dev/zero")
         assert ents["kmod/nand.ko"][1] == b"NAND321", "le stage 1 garde le nand.ko 3.21"
         assert ents["dev/mem"][2] == (1, 1)
         bis = {n: (m, d, rd) for n, m, d, rd in S.read_cpio(ents["bis.cpio"][1])}
@@ -94,7 +98,7 @@ def test_missing_kmod():
 
 
 def test_shell_syntax():
-    for script in (S.BIS_INIT, S.patch_loader_init(LOADER_SH)):
+    for script in (S.BIS_INIT, S.patch_loader_init(LOADER_SH, 1575)):
         r = subprocess.run(["sh", "-n"], input=script, text=True, capture_output=True)
         assert r.returncode == 0, r.stderr
 
