@@ -18,7 +18,7 @@ Commandes :
   pair  --change M --image F --exp-version V --ret-version W [--out D]
                                               construit expérimental + retour, contrôle les deux
   retour --version W [--out D]                retour Sony seul
-  g1    --out D --dump DUMP [--minutes N] [--updater-wait M] [--updater-kmods DIR] [--machine DIR]
+  g1    --out D --dump DUMP [--minutes N] [--updater-wait M] [--updater-kmods DIR] [--machine DIR] [--temoin]
                                               simulateur : installe exp puis retour par l'updater
                                               Sony dans la machine complète, sur une copie du dump
 Membres modifiables (--change) : nflasha15 (/usr), nflasha3 (noyau/av-cam).
@@ -219,10 +219,13 @@ def cmd_g1(a) -> int:
     py = REF / ".venv" / "bin" / "python"
     py = py if py.is_file() else Path(sys.executable)
     steps, nand_in = [], a.dump
-    for role in ("experimental", "retour"):
-        if role not in man:
-            continue
-        work = a.out / f"g1-{role}"
+    # Témoin (--temoin) : le retour (contenu Sony officiel 3.21 intact) installé seul sur le dump d'origine, AVANT
+    # l'expérimental. Il mesure la fidélité du simulateur sur ce parcours : s'il échoue, l'échec vient du simulateur,
+    # pas de notre paquet, et G1 n'est pas concluant.
+    plan = ([("temoin", "retour")] if a.temoin and "retour" in man else []) + \
+        [(r, r) for r in ("experimental", "retour") if r in man]
+    for name, role in plan:
+        work = a.out / f"g1-{name}"
         cmd = [str(py), str(HERE / "g1sim.py"), man[role]["dat"], str(work), "--dump", str(nand_in),
                "--minutes", str(a.minutes), "--updater-wait", str(a.updater_wait)]
         if a.updater_kmods:
@@ -234,17 +237,21 @@ def cmd_g1(a) -> int:
         res_file = work / "g1.json"
         res = json.loads(res_file.read_text(encoding="utf-8")) if res_file.is_file() else {}
         ok = rc == 0 and bool(res.get("ok"))
-        steps.append({"role": role, "version": man[role]["version"], "ok": ok, "rc": rc,
+        steps.append({"etape": name, "role": role, "version": man[role]["version"], "ok": ok, "rc": rc,
                       "installe": res.get("installe"), "sellada": res.get("sellada"),
                       "parcours_conforme": res.get("parcours_conforme"), "erreur": res.get("erreur"),
                       "evenements": res.get("evenements", []), "anomalies": res.get("anomalies"),
                       "pasos": res.get("pasos", []), "correctif_devinfo": res.get("correctif_devinfo"), "capture": str(work / "pantalla.png")})
-        print(f"{role} {man[role]['version']} : " + ("installé, WBI scellée, parcours conforme" if ok
+        print(f"{name} {man[role]['version']} : " + ("installé, WBI scellée, parcours conforme" if ok
                                                      else f"ÉCHEC — {res.get('erreur', 'voir ' + str(work))}"))
         if not ok:
+            if name == "temoin":
+                print("TÉMOIN EN ÉCHEC : le simulateur n'est pas fidèle sur ce parcours ; à corriger avant de juger "
+                      "le paquet expérimental")
             break
-        nand_in = Path(res["nand"])         # le retour s'installe sur l'état laissé par l'expérimental
-    expected = sum(r in man for r in ("experimental", "retour"))
+        if name != "temoin":
+            nand_in = Path(res["nand"])     # le retour s'installe sur l'état laissé par l'expérimental
+    expected = len(plan)
     man["g1"] = {"date": time.strftime("%Y-%m-%d %H:%M:%S"), "etapes": steps,
                  "ok": len(steps) == expected and all(s["ok"] for s in steps)}
     (a.out / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -284,6 +291,9 @@ def main(argv=None) -> int:
     s.add_argument("--updater-kmods", type=Path,
                    help="devno/dmac/ldec/lld/nand.ko de l'updater d'usine (nflasha1 du dump) : correctif MUMIN du "
                         "simulateur (simloader.py)")
+    s.add_argument("--temoin", action="store_true",
+                   help="installer d'abord le retour (Sony officiel) seul sur le dump : contrôle de fidélité du "
+                        "simulateur, exigé pour un G1 concluant")
     s.add_argument("--machine", type=Path,
                    help="machine complète avec le correctif 02 du simulateur (sim/montar-reva.sh, completo-reva)")
     a = ap.parse_args(argv)

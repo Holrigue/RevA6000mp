@@ -126,6 +126,18 @@ Deux garde-fous s'ajoutent, sans modifier pmca-console ni a6000-fw-decomp :
   d'alimentation « factor 13 ». Un `watchdog expired … resetting` signifie que le système s'est bloqué en route.
   L'essai est marqué `parcours_conforme: false`, et G1 échoue même si la suite réussit.
 
+### Méthode de confiance (objectif : 90 % avant un flash, décision de l'utilisateur du 2026-12-04)
+Un G1 n'est concluant que si le simulateur est d'abord fidèle **sur le même parcours** :
+1. **Témoin** (`g1 --temoin`) : le retour, contenu Sony officiel intact, installé seul sur le dump d'origine. Il doit
+   satisfaire tous les critères ci-dessous. S'il échoue, c'est le simulateur qu'on corrige, pas le paquet.
+2. **Expérimental**, puis **retour** installé sur l'état laissé par l'expérimental : mêmes critères.
+3. Critères pour chaque étape : installation à 100 % par l'updater du dump ; démarrage, partitions p1…p23, aucune
+   panique ; échelle BIS et WBI scellée ; aucun watchdog ; parcours (lignes `LD3`/`OFF_BY_BIS`) identique à celui du
+   témoin, et à la séquence mesurée sur un vrai boîtier par a6000-fw-decomp.
+4. Puis l'audit statique (fw-lab, `audita_cfw.py`), puis **G0** (filet matériel), puis le feu vert de l'utilisateur.
+
+Chaque correctif du simulateur est documenté avec sa preuve, et le témoin est relancé après chacun.
+
 ### Limite connue du simulateur : géométrie NAND selon le chemin (diagnostic du 2026-12-04)
 **Symptôme.** L'updater qui reçoit le `.dat` (celui du boîtier, dans `nflasha1` du dump) démarre, puis
 `MMD_MUMINBLK(mumin_setup_partition) : Error : error unknown partition table` : aucune partition, jamais de gadget USB.
