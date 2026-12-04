@@ -131,9 +131,22 @@ Un G1 n'est concluant que si le simulateur est d'abord fidèle **sur le même pa
 1. **Témoin** (`g1 --temoin`) : le retour, contenu Sony officiel intact, installé seul sur le dump d'origine. Il doit
    satisfaire tous les critères ci-dessous. S'il échoue, c'est le simulateur qu'on corrige, pas le paquet.
 2. **Expérimental**, puis **retour** installé sur l'état laissé par l'expérimental : mêmes critères.
-3. Critères pour chaque étape : installation à 100 % par l'updater du dump ; démarrage, partitions p1…p23, aucune
-   panique ; échelle BIS et WBI scellée ; aucun watchdog ; parcours (lignes `LD3`/`OFF_BY_BIS`) identique à celui du
-   témoin, et à la séquence mesurée sur un vrai boîtier par a6000-fw-decomp.
+3. Critères pour chaque étape (`g1sim.py`) :
+   - installation à 100 % par l'updater du dump ;
+   - premier démarrage après l'installation : **à froid** pour un paquet sans WBI (`/usr` modifié, R4), comme les
+     3.52/3.53 qui ont démarré sur un vrai A6000 ; une reprise d'image à cet endroit est un échec (instantanée de
+     l'ancien `/usr`, cas des 0/6). Pour un paquet avec WBI (retour Sony), le chemin est relevé ;
+   - interface atteinte (dialogues de première mise en route annulés), puis cycle d'alimentation (interrupteur OFF puis
+     ON) et interface de nouveau atteinte ;
+   - aucun watchdog depuis le début de l'installation. Ceux d'avant (reprise du dump d'origine, paquet pas encore
+     écrit) sont relevés à part comme défaut de fidélité du simulateur : le témoin doit en être exempt ;
+   - chemins (`demarrage_1`, `demarrage_2`, `LD3`) identiques à ceux du témoin, hormis la différence attendue
+     froid/image due à la WBI.
+
+   « WBI scellée » n'est plus un critère : l'échelle BIS qui la scelle en 20 min est celle des CFW BIS
+   d'a6000-fw-decomp (marqueurs posés par leur installation), pas celle d'un paquet Sony ou d'un canari sans WBI.
+   Après l'installation du 3.30, le simulateur a fait exactement ce qu'on attend du vrai boîtier : démarrage à froid,
+   p1…p23, dialogue de première mise en route.
 4. Puis l'audit statique (fw-lab, `audita_cfw.py`), puis **G0** (filet matériel), puis le feu vert de l'utilisateur.
 
 Chaque correctif du simulateur est documenté avec sa preuve, et le témoin est relancé après chacun.

@@ -232,17 +232,21 @@ def cmd_g1(a) -> int:
             cmd += ["--updater-kmods", str(a.updater_kmods.resolve())]
         if a.machine:
             cmd += ["--machine", str(a.machine.resolve())]
+        if man[role].get("sans_wbi"):
+            cmd += ["--sans-wbi"]
         print("$", " ".join(cmd))
         rc = subprocess.run(cmd, cwd=REF, check=False).returncode
         res_file = work / "g1.json"
         res = json.loads(res_file.read_text(encoding="utf-8")) if res_file.is_file() else {}
         ok = rc == 0 and bool(res.get("ok"))
         steps.append({"etape": name, "role": role, "version": man[role]["version"], "ok": ok, "rc": rc,
-                      "installe": res.get("installe"), "sellada": res.get("sellada"),
+                      "installe": res.get("installe"), "sans_wbi": man[role].get("sans_wbi"),
+                      "demarrage_1": res.get("demarrage_1"), "demarrage_2": res.get("demarrage_2"),
+                      "sellada": res.get("sellada"),
                       "parcours_conforme": res.get("parcours_conforme"), "erreur": res.get("erreur"),
                       "evenements": res.get("evenements", []), "anomalies": res.get("anomalies"),
-                      "pasos": res.get("pasos", []), "correctif_devinfo": res.get("correctif_devinfo"), "capture": str(work / "pantalla.png")})
-        print(f"{name} {man[role]['version']} : " + ("installé, WBI scellée, parcours conforme" if ok
+                      "pasos": res.get("pasos", []), "correctif_devinfo": res.get("correctif_devinfo"), "captures": [str(work / "interface-1.png"), str(work / "interface-2.png")]})
+        print(f"{name} {man[role]['version']} : " + ("installé, démarrages conformes, interface atteinte deux fois, aucun watchdog" if ok
                                                      else f"ÉCHEC — {res.get('erreur', 'voir ' + str(work))}"))
         if not ok:
             if name == "temoin":
@@ -285,7 +289,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("g1")
     s.add_argument("--out", type=Path, required=True, help="dossier de la paire (avec manifest.json)")
     s.add_argument("--dump", type=Path, required=True)
-    s.add_argument("--minutes", type=float, default=20, help="attente de la WBI scellée après l'installation")
+    s.add_argument("--minutes", type=float, default=20, help="attente max. de l'interface après chaque démarrage")
     s.add_argument("--updater-wait", type=float, default=10,
                    help="attente max. de l'updater après SWITCH_MODE, en minutes (ensuite : échec net)")
     s.add_argument("--updater-kmods", type=Path,

@@ -147,6 +147,38 @@ def test_bis_failure_marker():
     assert "étape bis" in r and "étape 3" in r, r
 
 
+LOG = [
+    "info: sony-a6000: RevA6000mp dev-info NAND froid (fw-lab)",
+    "info: sony-a6000: LD3: Load Image WBI1 MODE#11 (RMEM lost): 1164 sections, 0xa4fc000 bytes",
+    "qemu-system-arm: warning: cxd4115-wdt: watchdog expired at 48445 ms, resetting system",
+    "info: sony-a6000: stage 2 — kernel 977836 B @0x81528000, initrd 3813376 B @0x80628000 from NAND",
+    "info: sony-a6000: power-on",
+    "info: sony-a6000: stage 2 — kernel 3478912 B, initrd 4079616 B from NAND",
+]
+
+
+def test_boot_paths_after_updater():
+    lines = G.after_updater(LOG)
+    assert G.boot_paths(LOG) == ["image", "froid"], "le stage 2 de l'updater (B @0x) n'est pas un démarrage"
+    assert G.boot_paths(lines) == ["froid"]
+    assert G.check_first_boot(["froid"], True) is None
+    assert "0/6" in G.check_first_boot(["image"], True)
+    assert G.check_first_boot(["image"], False) is None
+    assert "aucun" in G.check_first_boot([], False)
+
+
+def test_watchdog_split_at_install():
+    class S:
+        def qemu_log(self):
+            return "\n".join(LOG)
+
+        def klog(self):
+            raise OSError
+    a = G.anomalies(S(), debut=3)
+    assert a["watchdog"] == [] and len(a["watchdog_avant_installation"]) == 1, a
+    assert len(G.anomalies(S(), debut=0)["watchdog"]) == 1
+
+
 def test_watchdog_detection():
     assert G.WATCHDOG.search("cxd4115-wdt: watchdog expired at 123462 ms ... resetting system")
     assert G.FACTOR13.search("a6000: sub-micro power cycle (factor 13)")

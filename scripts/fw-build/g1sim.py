@@ -2,22 +2,32 @@
 """RevA6000mp — installation simulée d'un .dat par l'updater Sony (machine complète d'a6000-fw-decomp).
 
 Même parcours que `completa.py escalera --usb` (reprise de la WBI du dump, `pmca-console firmware` par l'USB virtuel,
-SWITCH_MODE, ciclo d'alimentation, noyau de l'updater, Darwin, 100 %, échelle BIS, WBI scellée), avec deux garde-fous
-ajoutés côté RevA6000mp, sans toucher pmca-console ni a6000-fw-decomp :
+SWITCH_MODE, ciclo d'alimentation, noyau de l'updater, Darwin, 100 %), avec des garde-fous ajoutés côté RevA6000mp,
+sans toucher pmca-console ni a6000-fw-decomp :
 
 1. Réapparition BORNÉE de l'updater. Après SWITCH_MODE, pmca-console n'attend l'appareil que 30 s (60 × 0,5 s), puis
    écrit « Operation timed out » et s'arrête. Il conseille alors de relancer `firmware` quand l'appareil est connecté.
    Ici, on le relance toutes les RETRY_S secondes, jusqu'à `--updater-wait` minutes (10 par défaut), puis échec net.
 2. Parcours non conforme = G1 invalide. Le parcours mesuré par a6000-fw-decomp redémarre vers l'updater par le cycle
    d'alimentation du sous-micro (« factor 13 »). Un redémarrage par le WATCHDOG (`watchdog expired … resetting`) veut
-   dire que le système s'est bloqué en route. L'essai est marqué invalide, même si la suite réussit.
+   dire que le système s'est bloqué en route. L'essai est marqué invalide, même si la suite réussit. Seuls comptent
+   les watchdogs à partir du début de l'installation : avant, le paquet n'est pas encore sur la NAND (ceux-là sont
+   relevés à part, comme défaut de fidélité du simulateur, et le témoin doit en être exempt).
+3. Vérification APRÈS l'installation, selon le paquet (et non plus « WBI scellée », qui suppose l'échelle BIS d'un
+   CFW BIS : un paquet au /usr modifié est livré SANS WBI, politique R4, et démarre à froid comme les 3.52/3.53 sur
+   un vrai A6000) :
+   - premier démarrage après l'installation : à FROID pour un paquet sans WBI (une reprise d'image sur un /usr
+     neuf est l'instantanée incohérente des 0/6 démarrages) ; chemin relevé tel quel pour un paquet avec WBI ;
+   - interface atteinte (dialogues de première mise en route annulés, écran ni noir ni dialogue, stable) ;
+   - puis un cycle d'alimentation (interrupteur OFF puis ON) et de nouveau l'interface.
 
 Usage (avec le Python d'a6000-fw-decomp, appelé par fwbuild.py g1) :
   g1sim.py DAT DOSSIER --dump DUMP [--minutes 20] [--updater-wait 10] [--port 7643] [--updater-kmods DIR]
-           [--machine DIR]
+           [--machine DIR] [--sans-wbi]
 --machine : copie de la machine complète avec le correctif 02 (sim/montar-reva.sh) ; sans elle, $A6000_COMPLETO ou
 la machine d'origine d'a6000-fw-decomp.
-Écrit DOSSIER/g1.json ; code 0 seulement si installation à 100 %, WBI scellée et parcours conforme.
+Écrit DOSSIER/g1.json ; code 0 seulement si installation à 100 %, démarrages après l'installation conformes, interface
+atteinte deux fois et aucun watchdog depuis le début de l'installation.
 """
 from __future__ import annotations
 
@@ -34,6 +44,16 @@ REF = HERE.parents[1] / "references" / "a6000-fw-decomp"
 RETRY_S = 20
 WATCHDOG = re.compile(r"watchdog expired|wdt.*resetting", re.I)
 FACTOR13 = re.compile(r"power cycle \(factor 13\)")
+WBI_RESUME = re.compile(r"LD3: Load Image WBI")
+COLD_STAGE2 = re.compile(r"stage 2 — kernel \d+ B, initrd \d+ B from NAND")   # stage 2 normal (l'updater a « B @0x »)
+POWER_ON = re.compile(r"sony-a6000: power-on")
+UPDATER_STAGE2 = re.compile(r"stage 2 — kernel \d+ B @0x")        # noyau de l'updater (descripteur A6KX)
+
+
+def after_updater(lines: list[str]) -> list[str]:
+    """Lignes qui suivent le dernier démarrage du noyau de l'updater (donc la fin de l'installation)."""
+    idx = [i for i, ln in enumerate(lines) if UPDATER_STAGE2.search(ln)]
+    return lines[idx[-1] + 1:] if idx else []
 # L'updater du dump ne relit pas l'état MUMIN déposé avec la dev-info NAND 4.11 (4096 blocs) alors que la NAND émulée
 # en a 2048 : aucune partition, puis aucun gadget USB. Limite du simulateur, pas du paquet ; correctif 02 :
 # sim/montar-reva.sh puis --machine (diagnostic 2026-12-04, docs/fw-build.md).
@@ -63,14 +83,76 @@ def _text(p: Path) -> str:
     return p.read_text(errors="replace") if p.is_file() else ""
 
 
-def anomalies(s) -> dict:
-    log = s.qemu_log()
+def anomalies(s, debut: int = 0) -> dict:
+    """Watchdogs du qemu.log à partir de la ligne `debut` (début de l'installation) ; ceux d'avant à part."""
+    lines = s.qemu_log().splitlines()
     try:
-        k = "\n".join(s.klog())
+        k = [ln for ln in s.klog() if WATCHDOG.search(ln)]
     except Exception:  # noqa: BLE001 — le klog n'est lisible que quand le noyau principal tourne
-        k = ""
-    wd = [ln for ln in (log + "\n" + k).splitlines() if WATCHDOG.search(ln)]
-    return {"watchdog": wd[-5:], "factor13": len(FACTOR13.findall(log))}
+        k = []
+    avant = [ln for ln in lines[:debut] if WATCHDOG.search(ln)]
+    apres = [ln for ln in lines[debut:] if WATCHDOG.search(ln)] + k
+    return {"watchdog": apres[-5:], "watchdog_avant_installation": avant[-5:],
+            "factor13": sum(bool(FACTOR13.search(ln)) for ln in lines)}
+
+
+def boot_paths(lines: list[str]) -> list[str]:
+    """Chemins de démarrage relevés dans des lignes de qemu.log : « image » (reprise WBI) ou « froid » (stage 2)."""
+    out = []
+    for ln in lines:
+        if WBI_RESUME.search(ln):
+            out.append("image")
+        elif COLD_STAGE2.search(ln):
+            out.append("froid")
+    return out
+
+
+def check_first_boot(paths: list[str], sans_wbi: bool) -> str | None:
+    """Erreur sur le premier démarrage après l'installation, ou None."""
+    if not paths:
+        return "aucun démarrage du système relevé après l'installation"
+    if sans_wbi and paths[0] != "froid":
+        return ("paquet sans WBI mais premier démarrage par reprise d'image : instantanée de l'ancien /usr sur le "
+                "nouveau (cas des 0/6 démarrages)")
+    return None
+
+
+def reach_ui(C, s, work: Path, name: str, minutes: float) -> bool:
+    """Interface atteinte : dialogues de première mise en route annulés (bas, OK = Annuler, comme instala_usb), puis
+    trois captures de suite ni noires ni dialogue."""
+    fin, stable = time.time() + minutes * 60, 0
+    while time.time() < fin and s.vivo():
+        time.sleep(8)
+        png = s.captura(work / f"{name}.png")
+        if C.dialogo(png):
+            stable = 0
+            s.tecla("down")
+            time.sleep(3)
+            s.tecla("ret")
+            time.sleep(12)
+        elif C.negra(png):
+            stable = 0
+        else:
+            stable += 1
+            if stable >= 3:
+                return True
+    return False
+
+
+def power_cycle(s) -> bool:
+    """Interrupteur OFF (Sesion.apaga), puis ON ; repli sur system_wakeup si aucun power-on n'est relevé."""
+    if not s.apaga():
+        return False
+    n = len(POWER_ON.findall(s.qemu_log()))
+    time.sleep(5)
+    s.tecla("o")
+    for _ in range(10):
+        time.sleep(3)
+        if len(POWER_ON.findall(s.qemu_log())) > n:
+            return True
+    s.hmp("system_wakeup")
+    time.sleep(10)
+    return len(POWER_ON.findall(s.qemu_log())) > n
 
 
 BIS_RESETS_MAX = 2
@@ -163,7 +245,7 @@ def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events:
 
 
 def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, port: int,
-        updater_kmods: Path | None = None, machine: Path | None = None) -> dict:
+        updater_kmods: Path | None = None, machine: Path | None = None, sans_wbi: bool = False) -> dict:
     if machine:
         os.environ["A6000_COMPLETO"] = str(machine.resolve())    # lu par completa.py à l'import
     sys.path[:0] = [str(REF / "scripts"), str(REF / "scripts" / "emu")]
@@ -179,9 +261,11 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
         os.environ["A6K_LOADER"] = res["chargeur_bis"]["loader"]
     n = C.nand(None, work / "escalera.nand", dump=dump)
     s = C.Sesion(n, work / "vm", ("-M", f"sony-a6000,rtc-lost=on,usb-socket=127.0.0.1:{port}"))
-    sealed = False
+    res["sans_wbi"] = sans_wbi
+    sealed, debut, erreurs = False, 0, []
     try:
         time.sleep(60)                           # reprise de la WBI jusqu'à l'écran de prise de vue
+        debut = len(s.qemu_log().splitlines())   # début de l'installation : le paquet n'est pas encore sur la NAND
         try:
             install(C, s, dat, port, work, updater_wait, res["evenements"])
             res["installe"] = True
@@ -192,27 +276,41 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
             except Exception:  # noqa: BLE001
                 pass
         if res["installe"]:
-            fin = time.time() + minutes * 60
-            while time.time() < fin and s.vivo():
-                time.sleep(15)
-                if any(C.SELLADO.decode() in ln for ln in s.klog()):
-                    sealed = True
-                    time.sleep(20)
-                    s.captura(work / "pantalla.png")
-                    break
-            if not sealed:
-                res["erreur"] = f"WBI non scellée en {minutes:g} min après l'installation"
-        res["anomalies"] = anomalies(s)
+            ui1 = reach_ui(C, s, work, "interface-1", minutes)
+            paths1 = boot_paths(after_updater(s.qemu_log().splitlines()))
+            res["demarrage_1"] = {"chemins": paths1, "interface": ui1}
+            err = check_first_boot(paths1, sans_wbi)
+            if err:
+                erreurs.append(err)
+            if not ui1:
+                erreurs.append(f"interface non atteinte en {minutes:g} min après l'installation (interface-1.png)")
+            else:
+                cycle_debut = len(s.qemu_log().splitlines())
+                cycle = power_cycle(s)
+                ui2 = cycle and reach_ui(C, s, work, "interface-2", minutes)
+                res["demarrage_2"] = {"cycle": cycle, "interface": ui2,
+                                      "chemins": boot_paths(s.qemu_log().splitlines()[cycle_debut:])}
+                if not cycle:
+                    erreurs.append("cycle d'alimentation sans extinction ou sans rallumage relevé")
+                elif not ui2:
+                    erreurs.append(f"interface non atteinte en {minutes:g} min après le cycle (interface-2.png)")
+            try:
+                sealed = any(C.SELLADO.decode() in ln for ln in s.klog())   # information seulement
+            except Exception:  # noqa: BLE001
+                pass
+        res["anomalies"] = anomalies(s, debut)
     finally:
         s.para()
+    if erreurs:
+        res["erreur"] = " ; ".join(erreurs)
     res["sellada"] = sealed
     res["nand"] = str(n)
     res["pasos"] = [ln.split("info: ")[-1] for ln in s.qemu_log().splitlines() if "LD3" in ln or "OFF_BY_BIS" in ln][-12:]
     res["parcours_conforme"] = not res["anomalies"]["watchdog"]
     if not res["parcours_conforme"]:
         res["erreur"] = (res.get("erreur", "") + " ; " if res.get("erreur") else "") + \
-            "redémarrage par le watchdog : parcours non conforme, essai G1 invalide"
-    res["ok"] = bool(res.get("installe")) and sealed and res["parcours_conforme"]
+            "redémarrage par le watchdog depuis le début de l'installation : parcours non conforme, essai G1 invalide"
+    res["ok"] = bool(res.get("installe")) and not erreurs and res["parcours_conforme"]
     (work / "g1.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
     return res
 
@@ -222,16 +320,19 @@ def main(argv=None) -> int:
     ap.add_argument("dat", type=Path)
     ap.add_argument("dossier", type=Path)
     ap.add_argument("--dump", type=Path, required=True)
-    ap.add_argument("--minutes", type=float, default=20, help="attente de la WBI scellée après l'installation")
+    ap.add_argument("--minutes", type=float, default=20, help="attente max. de l'interface après chaque démarrage")
     ap.add_argument("--updater-wait", type=float, default=10, help="attente max. de l'updater après SWITCH_MODE (min)")
     ap.add_argument("--port", type=int, default=7643)
     ap.add_argument("--updater-kmods", type=Path, help="modules NAND de l'updater d'usine (nflasha1 du dump) : "
                     "active l'étape bis du chargeur (simloader.py)")
     ap.add_argument("--machine", type=Path, help="machine complète à utiliser (copie montée par sim/montar-reva.sh)")
+    ap.add_argument("--sans-wbi", action="store_true", help="paquet sans nflasha5 (/usr modifié, R4) : premier "
+                    "démarrage à froid exigé")
     a = ap.parse_args(argv)
-    res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods, a.machine)
-    print(json.dumps({k: res[k] for k in ("ok", "installe", "sellada", "parcours_conforme", "correctif_devinfo",
-                                                        "evenements")}
+    res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods, a.machine, a.sans_wbi)
+    print(json.dumps({k: res[k] for k in ("ok", "installe", "demarrage_1", "demarrage_2",
+                                                        "parcours_conforme", "correctif_devinfo", "evenements")
+                                    if k in res}
                      | ({"erreur": res["erreur"]} if res.get("erreur") else {}), ensure_ascii=False, indent=1))
     return 0 if res["ok"] else 1
 
