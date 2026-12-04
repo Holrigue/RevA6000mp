@@ -179,6 +179,18 @@ def test_watchdog_split_at_install():
     assert len(G.anomalies(S(), debut=0)["watchdog"]) == 1
 
 
+def test_lit_pixels_dark_shooting_screen():
+    w, h = 640, 480
+    black = bytearray(w * h * 3)
+    assert G.lit_pixels(bytes(black)) == 0
+    for i in range(400):                         # « NO CARD » orange : quelques centaines de pixels sur fond noir
+        black[i * 3:i * 3 + 3] = b"\xff\x80\x00"
+    rgb = bytes(black)
+    assert sum(rgb) / len(rgb) < 8, "luminance moyenne sous le seuil de negra()"
+    assert G.lit_pixels(rgb) == 400 >= G.UI_PIXELS_MIN
+    assert G.lit_pixels(b"\x20\x20\x20" * 1000) == 0, "bruit sombre non compté"
+
+
 def test_watchdog_detection():
     assert G.WATCHDOG.search("cxd4115-wdt: watchdog expired at 123462 ms ... resetting system")
     assert G.FACTOR13.search("a6000: sub-micro power cycle (factor 13)")

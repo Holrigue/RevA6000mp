@@ -30,12 +30,22 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
 - Watchdogs pendant la reprise du dump d'origine dans le contexte g1 (avant que le paquet soit écrit) : défaut de
   fidélité du simulateur, à surveiller via le témoin.
 
+- **1er témoin** (retour 3.31 = contenu Sony, `5fb9d14`) : installé à 100 %, **aucun watchdog** (ni avant ni après
+  l'installation), reprise `LD3 WBI1` après l'installation, écran de prise de vue affiché (« NO CARD », icône de
+  stabilisation ; sans la barre du bas). Échec seulement sur la détection d'interface : sans image capteur l'écran est
+  presque noir et la luminance moyenne (`negra()`) le prenait pour un écran éteint. Corrigé : comptage des pixels
+  allumés (`g1sim.lit_pixels`).
+
 **Supposé / ouvert :**
+- Barre du bas absente de l'écran de prise de vue du témoin : affichage réduit après reprise avec horloge perdue ?
+  Non vérifié ; comparer les captures de l'expérimental à celles du témoin.
+- Le retour a-t-il réécrit `nflasha5` ? L'image reprise après l'installation est identique (1164 sections) : WBI du
+  dump ou WBI identique du paquet, non tranché.
 - Extinction « factor 8 » vers 45 s sur certains démarrages à froid depuis la nuit du 3 au 4 (aussi sans le
   correctif 02) : horloge de l'hôte suspectée, non vérifié.
 - Rôle exact des watchdogs avant installation (usb-socket ?) : non établi.
 
-**Prochaine action :** `fwbuild.py g1 --out <paire-3.30-3.31> --dump <dump> --machine ~/.cache/a6000-emu/completo-reva --temoin`
+**Prochaine action (après `g1sim.lit_pixels`) :** `fwbuild.py g1 --out <paire-3.30-3.31> --dump <dump> --machine ~/.cache/a6000-emu/completo-reva --temoin`
 (témoin Sony officiel → 3.30 → retour 3.31) avec les critères du commit `5fb9d14`, puis analyse.
 Ensuite : audit statique (`audita_cfw.py`), décision G0, feu vert.
 

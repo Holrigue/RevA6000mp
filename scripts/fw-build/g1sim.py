@@ -117,20 +117,44 @@ def check_first_boot(paths: list[str], sans_wbi: bool) -> str | None:
     return None
 
 
-def reach_ui(C, s, work: Path, name: str, minutes: float) -> bool:
+UI_PIXELS_MIN = 150      # pixels allumés pour un écran « interface » (témoin du 2026-12-04 : « NO CARD » + icônes)
+LIT = 48                 # seuil d'un pixel allumé (max des trois composantes)
+
+
+def lit_pixels(rgb: bytes) -> int:
+    """Pixels allumés d'une image RVB brute. Sans image capteur, l'écran de prise de vue est presque noir (« NO CARD »,
+    quelques icônes) : sa luminance MOYENNE reste sous le seuil de completa.negra() alors que l'interface tourne."""
+    return sum(1 for i in range(0, len(rgb) - 2, 3) if max(rgb[i], rgb[i + 1], rgb[i + 2]) > LIT)
+
+
+def screen_state(C, png: Path) -> tuple[str, int]:
+    """(« dialogue » | « interface » | « noir », pixels allumés)."""
+    if C.dialogo(png):
+        return "dialogue", -1
+    from PIL import Image
+    n = lit_pixels(Image.open(png).convert("RGB").tobytes())
+    return ("interface" if n >= UI_PIXELS_MIN else "noir"), n
+
+
+def reach_ui(C, s, work: Path, name: str, minutes: float, info: dict | None = None) -> bool:
     """Interface atteinte : dialogues de première mise en route annulés (bas, OK = Annuler, comme instala_usb), puis
-    trois captures de suite ni noires ni dialogue."""
+    trois captures de suite avec l'interface affichée (pixels allumés, pas la luminance moyenne)."""
     fin, stable = time.time() + minutes * 60, 0
+    info = info if info is not None else {}
+    info.setdefault("dialogues", 0)
     while time.time() < fin and s.vivo():
         time.sleep(8)
         png = s.captura(work / f"{name}.png")
-        if C.dialogo(png):
+        etat, n = screen_state(C, png)
+        info["dernier_ecran"], info["pixels_allumes"] = etat, n
+        if etat == "dialogue":
             stable = 0
+            info["dialogues"] += 1
             s.tecla("down")
             time.sleep(3)
             s.tecla("ret")
             time.sleep(12)
-        elif C.negra(png):
+        elif etat == "noir":
             stable = 0
         else:
             stable += 1
@@ -276,9 +300,10 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
             except Exception:  # noqa: BLE001
                 pass
         if res["installe"]:
-            ui1 = reach_ui(C, s, work, "interface-1", minutes)
+            info1: dict = {}
+            ui1 = reach_ui(C, s, work, "interface-1", minutes, info1)
             paths1 = boot_paths(after_updater(s.qemu_log().splitlines()))
-            res["demarrage_1"] = {"chemins": paths1, "interface": ui1}
+            res["demarrage_1"] = {"chemins": paths1, "interface": ui1, "ecran": info1}
             err = check_first_boot(paths1, sans_wbi)
             if err:
                 erreurs.append(err)
@@ -287,8 +312,9 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
             else:
                 cycle_debut = len(s.qemu_log().splitlines())
                 cycle = power_cycle(s)
-                ui2 = cycle and reach_ui(C, s, work, "interface-2", minutes)
-                res["demarrage_2"] = {"cycle": cycle, "interface": ui2,
+                info2: dict = {}
+                ui2 = cycle and reach_ui(C, s, work, "interface-2", minutes, info2)
+                res["demarrage_2"] = {"cycle": cycle, "interface": ui2, "ecran": info2,
                                       "chemins": boot_paths(s.qemu_log().splitlines()[cycle_debut:])}
                 if not cycle:
                     erreurs.append("cycle d'alimentation sans extinction ou sans rallumage relevé")
