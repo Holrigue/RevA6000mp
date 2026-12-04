@@ -42,7 +42,15 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   survenus AVANT (reprise du dump d'origine ×2 ; bascule SWITCH_MODE par watchdog au lieu du cycle « factor 13 »),
   que l'ancien découpage comptait. Découpage corrigé : à partir du premier noyau de l'updater.
 
+- **4e témoin** (`281bf14`) : installation, interface, 0 watchdog ; échec au cycle d'alimentation. Mesure dédiée
+  (4 passes, même NAND) : l'extinction tiède aboutit en **12 s** ou **jamais** (10 min) — 2 blocages sur 3 avec
+  usb-socket, 0 sur 1 sans. Bloquée : le sous-micro reçoit ~48 demandes d'arrêt/s sans décision, le noyau ne
+  logge que des « hwtimer_on … has caught up expire » (plusieurs par ms), le klog s'arrête avant tout « suspend ».
+  Un délai plus long n'y changerait rien : **défaut du simulateur**, pas du paquet.
+
 **Supposé / ouvert :**
+- Blocage de l'extinction : tempête de timers (compteur du hwtimer sur l'horloge de l'hôte, invité trop lent sous
+  charge) ? Essai en cours : `-icount shift=auto,sleep=on` et lecture du modèle du timer et du sous-micro.
 - Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
   le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,
   tantôt par un watchdog. Non bloquant (pas le paquet), mais à comprendre.
