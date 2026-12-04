@@ -126,6 +126,20 @@ Deux garde-fous s'ajoutent, sans modifier pmca-console ni a6000-fw-decomp :
   d'alimentation « factor 13 ». Un `watchdog expired … resetting` signifie que le système s'est bloqué en route.
   L'essai est marqué `parcours_conforme: false`, et G1 échoue même si la suite réussit.
 
+### Limite connue du simulateur : updater d'usine du dump (diagnostic du 2026-12-04)
+L'updater qui reçoit le `.dat` est **celui du boîtier**, dans `nflasha1` du dump : l'updater Sony ne réécrit jamais
+cette partition. Le stage 1 du simulateur dépose l'état de montage MUMIN (PA `0x80000000`, 128 Ko) avec le `nand.ko`
+du 3.21. Le cas mesuré par a6000-fw-decomp utilisait un updater d'usine `41.01.28` de 2013, qui acceptait cet état.
+Celui de l'A6000 de l'utilisateur porte le même numéro, mais c'est un autre build (noyau de 2015, `nand.ko` différent),
+et il le refuse :
+`MMD_MUMINBLK(mumin_setup_partition) : Error : error unknown partition table`. Il ne voit alors aucune partition et ne
+lance jamais son gadget USB.
+
+C'est un défaut du **simulateur**, pas du paquet. Sur le boîtier, c'est le vrai chargeur Sony qui prépare l'updater.
+g1 le détecte et échoue tout de suite avec « limite du simulateur : état MUMIN incompatible… », au lieu d'attendre
+10 min. Correction envisagée, côté simulateur seulement : en mode updater, déposer l'état avec le `nand.ko` de
+l'updater lui-même (« stage 1 bis » sur le noyau de l'updater). Elle est à valider par l'utilisateur.
+
 ## Tests
 - `scripts/fw-build/test_policy.py` : 19 cas. Il couvre :
   - Darwin, la table des partitions, le chargeur, l'updater d'usine ;
@@ -138,8 +152,9 @@ Deux garde-fous s'ajoutent, sans modifier pmca-console ni a6000-fw-decomp :
 - `scripts/fw-build/test_build_e2e.py` : chaîne complète sur un firmware synthétique (ext2 → TPZL → tar → `.dat`
   chiffré → relecture → politique). Il vérifie aussi que le retour reprend le tar officiel à l'octet, et teste les refus d'une image `/usr` invalide, de Darwin modifié et d'une version
   dépassée. Il demande a6000-fw-decomp, pycryptodomex et pyyaml ; sinon il est sauté.
-- `scripts/fw-build/test_g1sim.py` : 9 cas de la logique d'installation, sur une fausse machine :
+- `scripts/fw-build/test_g1sim.py` : 11 cas de la logique d'installation, sur une fausse machine :
   - l'updater revient, ou ne revient jamais (échec borné) ;
+  - l'updater refuse l'état MUMIN (échec immédiat), sans confusion avec les partitions du stage 1 ;
   - QEMU arrêté, `0x1063` trois fois, retour en mode normal, écriture interrompue, pas de SWITCH_MODE ;
   - motifs watchdog et factor 13.
 

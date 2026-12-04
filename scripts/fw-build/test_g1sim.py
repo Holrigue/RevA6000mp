@@ -15,8 +15,11 @@ DONE = "Writing firmware\n100%\nDone\n"
 
 
 class FakeSession:
-    def __init__(self, alive=True):
-        self.alive, self.keys, self.resets = alive, 0, 0
+    def __init__(self, alive=True, dmesg=()):
+        self.alive, self.keys, self.resets, self._dmesg = alive, 0, 0, list(dmesg)
+
+    def dmesg(self):
+        return self._dmesg
 
     def vivo(self):
         return self.alive
@@ -44,12 +47,12 @@ class FakeC:
         return "100%" in t
 
 
-def run(first, then, wait_min=0.02, alive=True):
+def run(first, then, wait_min=0.02, alive=True, dmesg=()):
     G.RETRY_S = 0
     G.time.sleep = lambda s: None   # noqa: E731
     ev: list = []
     with tempfile.TemporaryDirectory() as t:
-        s = FakeSession(alive)
+        s = FakeSession(alive, dmesg)
         c = FakeC(first, then)
         try:
             G.install(c, s, Path("x.dat"), 7643, Path(t), wait_min, ev)
@@ -101,6 +104,19 @@ def test_write_interrupted():
 def test_no_switch():
     r, *_ = run(NO_DEVICE, [])
     assert "SWITCH_MODE" in r, r
+
+
+def test_updater_mumin_incompatible_fails_fast():
+    k = ["<3>[    2.140000] MMD_MUMINBLK(mumin_setup_partition) : Error : error unknown partition table",
+         "<6>[    2.141000]  nflasha0: unknown partition table"]
+    r, ev, c, _ = run(SWITCH_TIMEOUT, [NO_DEVICE], wait_min=10, dmesg=k)
+    assert "limite du simulateur" in r and "nflasha1" in r and c.calls == 1, (r, c.calls)
+
+
+def test_stage1_partitions_not_mistaken():
+    k = ["<6>[    1.790000]  nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23"]
+    r, *_ = run(SWITCH_TIMEOUT, [NO_DEVICE, DONE], dmesg=k)
+    assert r == "ok", r
 
 
 def test_watchdog_detection():

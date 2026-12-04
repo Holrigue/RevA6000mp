@@ -30,6 +30,18 @@ REF = HERE.parents[1] / "references" / "a6000-fw-decomp"
 RETRY_S = 20
 WATCHDOG = re.compile(r"watchdog expired|wdt.*resetting", re.I)
 FACTOR13 = re.compile(r"power cycle \(factor 13\)")
+# L'updater d'usine (nflasha1 du dump) ne relit pas l'état MUMIN que le stage 1 du simulateur dépose avec le
+# nand.ko 3.21 : aucune partition, puis aucun gadget USB. Limite du simulateur, pas du paquet (diagnostic 2026-12-04).
+MUMIN_KO = re.compile(r"mumin_setup_partition.*unknown partition table", re.I)
+
+
+def updater_mumin_error(s) -> str | None:
+    """Ligne d'erreur MUMIN du noyau de l'updater (log_buf lu en DDR), ou None."""
+    try:
+        lignes = s.dmesg()
+    except Exception:  # noqa: BLE001 — lecture mémoire indisponible : on ne conclut rien
+        return None
+    return next((ln for ln in lignes if MUMIN_KO.search(ln)), None)
 
 
 class G1Error(Exception):
@@ -93,6 +105,10 @@ def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events:
             continue
         if "Writing firmware" in ti:
             raise G1Error(f"écriture commencée puis interrompue (voir {li})")
+        mumin = updater_mumin_error(s)
+        if mumin:
+            raise G1Error("limite du simulateur : état MUMIN incompatible avec l'updater d'usine du dump (nflasha1), "
+                          f"l'updater ne voit aucune partition et ne lance pas son gadget USB ({mumin.strip()})")
         if "Switching to updater mode" in ti:    # l'appareil est revenu en mode normal, pas en updater
             switches += 1
             events.append(f"usb-{i} : appareil revenu en mode normal, SWITCH_MODE relancé ({switches})")
