@@ -22,6 +22,14 @@ if ! A6000_COMPLETO="$MAQ" bash "$DEC/scripts/emu/montar.sh"; then
   (cd "$B" && pyvenv/bin/meson configure -Ddtc:werror=false > /dev/null)
   A6000_COMPLETO="$MAQ" bash "$DEC/scripts/emu/montar.sh"
 fi
+# pmca/firmware (lecture du .dat par pmca-console) manque dans la copie de montar.sh : le .gitignore d'a6000-fw-decomp
+# exclut tout chemin firmware/. On le reprend de Sony-PMCA-RE (docs/fw-build.md, préparation de l'environnement).
+if [ ! -d "$MAQ/pmca/pmca/firmware" ]; then
+  PF="$REPO/references/Sony-PMCA-RE/pmca/firmware"
+  [ -d "$PF" ] || { echo "montar-reva : $PF absent (scripts/fetch-references.sh)" >&2; exit 1; }
+  cp -r "$PF" "$MAQ/pmca/pmca/firmware"
+  echo "montar-reva : pmca/firmware repris de Sony-PMCA-RE"
+fi
 SRC="$MAQ/a6000-qemu/qemu/hw/arm/sony_a6000.c"
 python3 -I "$HERE/devinfo_par_chemin.py" "$SRC"
 echo "montar-reva : compilation de QEMU"

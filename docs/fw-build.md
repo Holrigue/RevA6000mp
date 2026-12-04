@@ -167,7 +167,11 @@ Statut (2026-12-04, copies sur le PC de l'utilisateur) :
 - démarrage à froid : p1…p23, puis extinction « sub-micro off data: factor 8 » vers 45 s. La machine sans le correctif
   (completo-D) fait de même depuis la même nuit, alors qu'elle atteignait la prise de vue la veille : cause hors du
   correctif, à éclaircir (horloge de l'hôte suspectée) ;
-- g1 complet : en cours.
+- g1 complet (canari 3.30, sans chargeur bis) : l'updater installe le `.dat` à 100 %, et le 3.30 démarre et monte
+  p1…p23. **G1 reste en échec** pour deux raisons, à éclaircir :
+  - la reprise WBI1 de l'étape 1 a subi deux watchdogs (mêmes PC que l'échec D2 de la machine sans correctif) avant
+    de tenir à la 3e entrée, donc parcours non conforme ;
+  - après l'installation, aucun `OFF_BY_BIS`, et pas de WBI scellée en 20 min.
 
 **Chargeur bis (`simloader.py`, `--updater-kmods`), première piste.** En mode updater, le chargeur démarre d'abord le
 noyau de l'updater avec un petit initramfs « bis » qui charge les modules NAND de l'updater (`nand.ko boot_mode=1`),
