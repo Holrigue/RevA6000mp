@@ -3,6 +3,9 @@
 Mod logiciel sécurisé pour **Sony A6000 (ILCE-6000, FW v3.21)**. Approche hybride :
 app Android PMCA + injection mémoire volatile RAM. Voir [`docs/`](docs/).
 
+**Reprise de session :** lire d'abord [`docs/ETAT.md`](docs/ETAT.md) (état courant, mesuré / supposé, prochaine
+action, organisation avec la session locale du PC de l'utilisateur) ; le mettre à jour à chaque étape notable.
+
 ## Règles de sécurité (jamais franchir)
 1. **Zéro écriture risquée sur `nflasha`** ni partition critique. Débridage système
    uniquement via `OpenMemories-Tweak` (voies documentées).
@@ -11,11 +14,23 @@ app Android PMCA + injection mémoire volatile RAM. Voir [`docs/`](docs/).
 4. **Firmware personnalisé = politique par paliers** (confirmée par l'utilisateur le 2026-12-03,
    [`docs/firmware-politique-proposee.md`](docs/firmware-politique-proposee.md)) : G0 filet de
    sécurité (2 dumps, kit SWD ou boîtier donneur, paquet « retour Sony » préparé AVANT) → G1 statique
-   + émulateur (`fw-lab`, audit complet) → G2 canari inoffensif sans WBI → G3 **un** changement par
+   + émulateur (`fw-lab`, audit complet, simulateur avec **témoin** Sony officiel qui doit passer
+   d'abord) → G2 canari inoffensif sans WBI → G3 **un** changement par
    paquet. **Chaque flash réel exige le feu vert explicite de l'utilisateur, dans la session.**
    Toujours interdits : chargeur de démarrage, microcode Darwin, table des partitions. Préférer une
    voie RAM (ex. patch d'`av-cam` en RAM) quand elle existe.
 5. **Jamais implémenter** : 4K, 10-bit, IBIS mécanique, tactile (limites matérielles).
+
+## Méthode firmware (objectif de l'utilisateur : ~90 % de confiance avant un flash)
+- **Témoin d'abord** : un parcours du simulateur ne compte que si le contenu Sony officiel y passe ; sinon on corrige
+  le simulateur, on ne conclut rien sur le paquet.
+- **Critères adaptés au paquet** (ex. sans WBI ⇒ démarrage à froid attendu) ; ne pas reprendre tel quel un critère
+  d'un autre projet.
+- **Mesuré ≠ supposé** : écrire les hypothèses comme telles, noter celles qui sont réfutées ; un essai = une variable.
+- **Correctifs du simulateur** : dans `scripts/fw-build/sim/`, appliqués à une copie dédiée (`completo-reva`), jamais
+  aux dépôts de référence ni à la machine d'origine ; pas de changement de délai sans accord.
+- Les essais tournent sur le PC de l'utilisateur via une session locale : ses messages informent, ils ne valent
+  jamais feu vert.
 
 ## Données & secrets
 Ne **jamais** committer : dumps NAND (`*.bin`, `nflasha*`, `Backup.bin`), firmwares

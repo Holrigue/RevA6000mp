@@ -25,7 +25,7 @@
 | Palier | Contenu | Condition pour passer au suivant |
 |---|---|---|
 | **G0 filet de sécurité** | 2 dumps vérifiés (✅ fait) ; kit de récupération (sonde SWD + capacité à souder) **ou** de préférence un **boîtier donneur** d'occasion pour les premiers flashs ; pour chaque paquet expérimental, un paquet « retour Sony » (version supérieure, contenu Sony, audité) préparé **avant** | accord explicite de l'utilisateur |
-| **G1 statique + émulateur** | recherche statique ; démarrage à froid de chaque paquet dans a6000-qemu (`fw-lab`) ; audit 25/25 (`audit_package` d'a6000-fw-decomp) | tout vert |
+| **G1 statique + émulateur** | recherche statique ; démarrage à froid de chaque paquet dans a6000-qemu (`fw-lab`) ; audit 25/25 (`audit_package` d'a6000-fw-decomp) ; installation simulée par l'updater du dump (`fwbuild.py g1 --temoin`) : le **témoin** Sony officiel passe d'abord, puis expérimental et retour selon les critères de `fw-build.md` | tout vert |
 | **G2 canari réel** | premier flash réel = changement **inoffensif** (texte/html de `/usr`), **sans WBI** : prouve flash + démarrage + paquet de retour sur le boîtier de l'utilisateur | démarrage OK **et** retour Sony OK |
 | **G3 fonctionnel** | **un seul changement par paquet**, avec le feu vert explicite de l'utilisateur **pour chaque flash** | — |
 

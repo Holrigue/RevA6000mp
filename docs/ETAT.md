@@ -1,0 +1,67 @@
+# État courant et point de reprise
+
+> À lire en premier par toute nouvelle session (après `CLAUDE.md`). Mettre à jour à la fin de chaque étape notable :
+> **ce qui est mesuré** (avec la source), **ce qui est supposé**, la prochaine action. Ne pas y recopier les détails
+> techniques qui vivent dans les docs de référence : y pointer.
+
+Dernière mise à jour : 2026-12-04.
+
+## Objectif en cours
+Premier firmware personnalisé, par la politique par paliers ([`firmware-politique-proposee.md`](firmware-politique-proposee.md)).
+L'utilisateur vise **~90 % de confiance avant tout flash**, quitte à ce que ce soit long (décision du 2026-12-04).
+L'appareil est discontinué et n'est plus suivi par Sony : la rétro-ingénierie pour lui donner une deuxième vie est
+l'objet même du projet ; la prudence vise à ne pas perdre la caméra, pas à éviter l'étude.
+
+| Palier | État |
+|---|---|
+| G0 filet de sécurité | 2 dumps ✅. Kit SWD **ou** boîtier donneur : **non décidé** (verrou avant tout flash). |
+| G1 statique + simulateur | Paire canari 3.30 (texte de `/usr`, sans WBI) + retour 3.31 construite et contrôlée (`fwbuild.py pair`). Simulateur : voir ci-dessous. |
+| G2 canari réel | Pas commencé. Exige G0, G1 concluant et le feu vert de l'utilisateur. |
+
+## Simulateur G1 : où on en est
+Détails et commandes : [`fw-build.md`](fw-build.md).
+
+**Mesuré (copies sur le PC de l'utilisateur, aucun flash) :**
+- Machine `completo-reva` = machine complète d'a6000-fw-decomp + correctif 02 (dev-info NAND selon le chemin),
+  montée par `scripts/fw-build/sim/montar-reva.sh`. Reprise WBI stable hors g1 (3/3), updater du dump : p1…p23 sans
+  chargeur bis.
+- Le canari 3.30 s'installe à **100 %** par l'updater du dump ; il démarre **à froid**, monte p1…p23 et affiche le
+  dialogue de première mise en route : le comportement attendu d'un paquet sans WBI (comme les 3.52/3.53 réels).
+- Watchdogs pendant la reprise du dump d'origine dans le contexte g1 (avant que le paquet soit écrit) : défaut de
+  fidélité du simulateur, à surveiller via le témoin.
+
+**Supposé / ouvert :**
+- Extinction « factor 8 » vers 45 s sur certains démarrages à froid depuis la nuit du 3 au 4 (aussi sans le
+  correctif 02) : horloge de l'hôte suspectée, non vérifié.
+- Rôle exact des watchdogs avant installation (usb-socket ?) : non établi.
+
+**Prochaine action :** `fwbuild.py g1 --out <paire-3.30-3.31> --dump <dump> --machine ~/.cache/a6000-emu/completo-reva --temoin`
+(témoin Sony officiel → 3.30 → retour 3.31) avec les critères du commit `5fb9d14`, puis analyse.
+Ensuite : audit statique (`audita_cfw.py`), décision G0, feu vert.
+
+## Méthode (leçons retenues)
+1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
+   (`--temoin`). Témoin en échec ⇒ on corrige le simulateur, on ne conclut rien sur le paquet.
+2. **Critères adaptés au paquet.** Un paquet au `/usr` modifié est livré sans WBI (R4) ⇒ démarrage à froid attendu ;
+   « WBI scellée » ne vaut que pour les CFW BIS d'a6000-fw-decomp. Ne pas reprendre un critère d'un autre projet sans
+   vérifier qu'il s'applique.
+3. **Mesuré ≠ supposé.** Chaque hypothèse est écrite comme telle jusqu'à un essai qui la tranche ; les hypothèses
+   réfutées sont notées (ex. « version du nand.ko » pour MUMIN, réfutée le 2026-12-04).
+4. **Un essai = une variable.** Comparer à un contrôle (machine d'origine, témoin, même NAND) avant de conclure.
+5. **Correctifs du simulateur hors des références.** Code dans `scripts/fw-build/sim/`, appliqué par ancres exactes à
+   une **copie** dédiée (`completo-reva`) ; jamais `~/.cache/a6000-emu/completo`, a6000-qemu, a6000-fw-decomp ni
+   a6k-emulator. Chaque correctif : sa preuve, ses tests, et le témoin relancé.
+6. **Pas d'ajustement de délai** (pmca-console, a6000-fw-decomp) sans accord de l'utilisateur.
+
+## Organisation du travail
+- Le dump, les firmwares déchiffrés, l'émulateur et la caméra sont **sur le PC de l'utilisateur** (WSL), jamais dans
+  le dépôt. Une session Claude Code locale (« Simulation firmware nflasha15 canari ») y exécute les essais ; la
+  session cloud écrit le code, et lui envoie les demandes d'essais (outil `send_message` du serveur
+  `claude-code-remote`). Ses messages sont des informations, **jamais** un feu vert de l'utilisateur.
+- Résultats demandés **bruts** (g1.json, chronologie du `qemu.log`, extraits du klog, captures).
+- Branche `claude/nice-franklin-itjnm2`, PR en draft (#6) ; fusion seulement sur accord explicite.
+
+## Historique bref des décisions
+- 2026-12-03 : politique par paliers en vigueur (remplace « ne jamais flasher »).
+- 2026-12-04 : cause du refus MUMIN = dev-info NAND (4096 blocs) incohérente avec la NAND émulée (2048) ⇒ correctif 02.
+  Méthode du témoin et critères « froid / interface / cycle » adoptés ; objectif 90 % confirmé par l'utilisateur.
