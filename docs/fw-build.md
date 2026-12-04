@@ -126,24 +126,45 @@ Deux garde-fous s'ajoutent, sans modifier pmca-console ni a6000-fw-decomp :
   d'alimentation « factor 13 ». Un `watchdog expired … resetting` signifie que le système s'est bloqué en route.
   L'essai est marqué `parcours_conforme: false`, et G1 échoue même si la suite réussit.
 
-### Limite connue du simulateur : updater d'usine du dump (diagnostic du 2026-12-04)
-L'updater qui reçoit le `.dat` est **celui du boîtier**, dans `nflasha1` du dump : l'updater Sony ne réécrit jamais
-cette partition. Le stage 1 du simulateur dépose l'état de montage MUMIN (PA `0x80000000`, 128 Ko) avec le `nand.ko`
-du 3.21. Le cas mesuré par a6000-fw-decomp utilisait un updater d'usine `41.01.28` de 2013, qui acceptait cet état.
-Celui de l'A6000 de l'utilisateur porte le même numéro, mais c'est un autre build (noyau de 2015, `nand.ko` différent),
-et il le refuse :
-`MMD_MUMINBLK(mumin_setup_partition) : Error : error unknown partition table`. Il ne voit alors aucune partition et ne
-lance jamais son gadget USB.
-
-C'est un défaut du **simulateur**, pas du paquet. Sur le boîtier, c'est le vrai chargeur Sony qui prépare l'updater.
+### Limite connue du simulateur : géométrie NAND selon le chemin (diagnostic du 2026-12-04)
+**Symptôme.** L'updater qui reçoit le `.dat` (celui du boîtier, dans `nflasha1` du dump) démarre, puis
+`MMD_MUMINBLK(mumin_setup_partition) : Error : error unknown partition table` : aucune partition, jamais de gadget USB.
 g1 le détecte et échoue tout de suite avec « limite du simulateur : état MUMIN incompatible… », au lieu d'attendre
-10 min.
+10 min. C'est un défaut du **simulateur**, pas du paquet.
 
-**Correctif du simulateur (piste A, accord de l'utilisateur le 2026-12-04) : `simloader.py`.** En mode updater, le
-chargeur démarre d'abord le **noyau de l'updater** avec un petit initramfs « bis ». Celui-ci charge les modules NAND
-de l'updater (`nand.ko boot_mode=1`, sur la copie de la NAND), dépose l'état MUMIN avec **ce** `nand.ko`, prépare le
-vrai updater, puis `reboot -f`. Le vrai updater relit alors un état à son format. a6000-qemu et a6000-fw-decomp ne
-sont pas modifiés : le chargeur est passé par `A6K_LOADER`, que `run.sh` accepte. Garde-fous dans g1 :
+**Cause (essais D1 à D5 sur des copies de la machine, rien de flashé).** La carte `sony-a6000` de la machine
+complète pose à SRAM `+0x3F00` les 13 mots de dev-info NAND relevés dans une WBI 4.11 d'un vrai A6000 : une puce de
+**4096 blocs** (`0x1000`). La NAND émulée et l'init_param de l'IRAM décrivent **2048 blocs** (`0x800`).
+- La reprise d'une image (WBI, HOT) a besoin des valeurs 4.11 : c'est le chemin vérifié par a6000-fw-decomp
+  (D2 : avec les valeurs d'origine de l'émulateur, la reprise WBI1 boucle sur le watchdog).
+- Le stage 1, l'updater et le chargeur bis re-disposent l'état MUMIN avec cette géométrie. Avec les valeurs 4.11, la
+  table des partitions devient illisible. Avec les valeurs d'origine de l'émulateur (fw-lab) : démarrage à froid
+  jusqu'à l'écran de prise de vue (D1), updater qui voit p1…p23 (D4).
+- Écartés : la version du `nand.ko` (l'état déposé par le module de 2015 est identique), l'IRAM (D3 : le scan
+  échoue), le reprovisionnement en 4096 blocs (D5 : il faudrait refaire le modèle de NAND de l'émulateur).
+
+**Correctif 02 du simulateur : `sim/devinfo_par_chemin.py` et `sim/montar-reva.sh`.** À chaque reset, une fois le
+chemin connu dans `a6k_boot_reset`, la carte réécrit le blob ROM `a6k.nand-devinfo` (que `rom_reset` recopie en SRAM
+après ce handler, comme `a6k_handoff_keep_live`) :
+- image reprise (HOT, descripteur `A6KW`) → valeurs 4.11, comportement d'origine inchangé ;
+- stage 1 et stage 2 (NAND, `A6KB`, updater) → valeurs d'origine de l'émulateur.
+
+Le correctif s'applique par ancres exactes (refus si la source ne correspond pas à a6k-emulator `28455f9` + 01) et
+seulement sur une **copie dédiée** de la machine, `~/.cache/a6000-emu/completo-reva`. `completo` d'origine et les
+dépôts de référence restent intacts. g1 la choisit par `--machine` ; `g1.json` note `correctif_devinfo`.
+```bash
+bash scripts/fw-build/sim/montar-reva.sh
+```
+```bash
+python3 scripts/fw-build/fwbuild.py g1 --out ~/.cache/reva6000mp/fw-build/paire-3.30-3.31 --dump ~/a6000/dev_nflasha.bin --machine ~/.cache/a6000-emu/completo-reva
+```
+Statut : **à valider** sur completo-reva (démarrage à froid, reprise WBI, updater, puis g1 complet).
+
+**Chargeur bis (`simloader.py`, `--updater-kmods`), première piste.** En mode updater, le chargeur démarre d'abord le
+noyau de l'updater avec un petit initramfs « bis » qui charge les modules NAND de l'updater (`nand.ko boot_mode=1`),
+dépose l'état MUMIN avec ce module, prépare le vrai updater, puis `reboot -f`. Il ne corrige pas à lui seul la cause
+ci-dessus ; il reste disponible tant que les essais sur completo-reva n'ont pas montré s'il est encore utile.
+Il passe par `A6K_LOADER`, que `run.sh` accepte. Garde-fous dans g1 :
 - échec de l'étape bis (marqueur `RVBX` à PA `0x80027F00`, avec le numéro d'étape) → échec net ;
 - descripteur `A6KB` resté en place (le `reboot -f` du noyau de l'updater n'a pas abouti) → reset SoC par le moniteur,
   comme le chargeur, au plus deux fois, puis échec net.
@@ -152,12 +173,12 @@ Les modules viennent du `nflasha1` **du dump de l'utilisateur** et ne vont jamai
 1. extraire `nflasha1` d'une copie du dump (FAT, décalage donné par `partinf.conf`) ;
 2. en tirer `/boot/initrd.img` (`mcopy -i nflasha1.img ::/boot/initrd.img .`) ;
 3. le décompresser (`fsck.cramfs -x initrd initrd.img`) ;
-4. passer `initrd/kmod` à g1 (`devno`, `dmac`, `ldec`, `lld`, `nand`).
-```bash
-python3 scripts/fw-build/fwbuild.py g1 --out ~/.cache/reva6000mp/fw-build/paire-3.30-3.31 --dump ~/a6000/dev_nflasha.bin --updater-kmods ~/.cache/reva6000mp/fw-build/diag/nflasha1/initrd/kmod
-```
+4. passer `initrd/kmod` à g1 (`devno`, `dmac`, `ldec`, `lld`, `nand`) avec `--updater-kmods`.
 
 ## Tests
+- `scripts/fw-build/sim/test_devinfo_par_chemin.py` : correctif 02 sur une source réduite aux ancres (placement
+  après la décision `hot`, idempotence, refus d'une source inattendue ou d'un correctif partiel, valeurs, compilation
+  du code inséré si gcc est présent). Il tourne en CI.
 - `scripts/fw-build/test_simloader.py` : chargeur bis sur un chargeur synthétique (cpio, insertion de l'étape bis,
   modules de l'updater, refus d'un `loader.sh` inattendu, syntaxe shell). Il tourne en CI.
 - `scripts/fw-build/test_policy.py` : 19 cas. Il couvre :

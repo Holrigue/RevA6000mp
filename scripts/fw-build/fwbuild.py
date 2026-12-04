@@ -18,7 +18,7 @@ Commandes :
   pair  --change M --image F --exp-version V --ret-version W [--out D]
                                               construit expérimental + retour, contrôle les deux
   retour --version W [--out D]                retour Sony seul
-  g1    --out D --dump DUMP [--minutes N] [--updater-wait M] [--updater-kmods DIR]
+  g1    --out D --dump DUMP [--minutes N] [--updater-wait M] [--updater-kmods DIR] [--machine DIR]
                                               simulateur : installe exp puis retour par l'updater
                                               Sony dans la machine complète, sur une copie du dump
 Membres modifiables (--change) : nflasha15 (/usr), nflasha3 (noyau/av-cam).
@@ -227,6 +227,8 @@ def cmd_g1(a) -> int:
                "--minutes", str(a.minutes), "--updater-wait", str(a.updater_wait)]
         if a.updater_kmods:
             cmd += ["--updater-kmods", str(a.updater_kmods.resolve())]
+        if a.machine:
+            cmd += ["--machine", str(a.machine.resolve())]
         print("$", " ".join(cmd))
         rc = subprocess.run(cmd, cwd=REF, check=False).returncode
         res_file = work / "g1.json"
@@ -236,7 +238,7 @@ def cmd_g1(a) -> int:
                       "installe": res.get("installe"), "sellada": res.get("sellada"),
                       "parcours_conforme": res.get("parcours_conforme"), "erreur": res.get("erreur"),
                       "evenements": res.get("evenements", []), "anomalies": res.get("anomalies"),
-                      "pasos": res.get("pasos", []), "capture": str(work / "pantalla.png")})
+                      "pasos": res.get("pasos", []), "correctif_devinfo": res.get("correctif_devinfo"), "capture": str(work / "pantalla.png")})
         print(f"{role} {man[role]['version']} : " + ("installé, WBI scellée, parcours conforme" if ok
                                                      else f"ÉCHEC — {res.get('erreur', 'voir ' + str(work))}"))
         if not ok:
@@ -282,6 +284,8 @@ def main(argv=None) -> int:
     s.add_argument("--updater-kmods", type=Path,
                    help="devno/dmac/ldec/lld/nand.ko de l'updater d'usine (nflasha1 du dump) : correctif MUMIN du "
                         "simulateur (simloader.py)")
+    s.add_argument("--machine", type=Path,
+                   help="machine complète avec le correctif 02 du simulateur (sim/montar-reva.sh, completo-reva)")
     a = ap.parse_args(argv)
     if a.cmd in ("pair", "retour") and a.out.resolve().is_relative_to(REPO.resolve()):
         raise SystemExit("--out dans le dépôt refusé : un paquet Sony ne doit jamais y être écrit")

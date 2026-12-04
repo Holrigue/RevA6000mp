@@ -14,6 +14,9 @@ ajoutés côté RevA6000mp, sans toucher pmca-console ni a6000-fw-decomp :
 
 Usage (avec le Python d'a6000-fw-decomp, appelé par fwbuild.py g1) :
   g1sim.py DAT DOSSIER --dump DUMP [--minutes 20] [--updater-wait 10] [--port 7643] [--updater-kmods DIR]
+           [--machine DIR]
+--machine : copie de la machine complète avec le correctif 02 (sim/montar-reva.sh) ; sans elle, $A6000_COMPLETO ou
+la machine d'origine d'a6000-fw-decomp.
 Écrit DOSSIER/g1.json ; code 0 seulement si installation à 100 %, WBI scellée et parcours conforme.
 """
 from __future__ import annotations
@@ -31,8 +34,9 @@ REF = HERE.parents[1] / "references" / "a6000-fw-decomp"
 RETRY_S = 20
 WATCHDOG = re.compile(r"watchdog expired|wdt.*resetting", re.I)
 FACTOR13 = re.compile(r"power cycle \(factor 13\)")
-# L'updater d'usine (nflasha1 du dump) ne relit pas l'état MUMIN que le stage 1 du simulateur dépose avec le
-# nand.ko 3.21 : aucune partition, puis aucun gadget USB. Limite du simulateur, pas du paquet (diagnostic 2026-12-04).
+# L'updater du dump ne relit pas l'état MUMIN déposé avec la dev-info NAND 4.11 (4096 blocs) alors que la NAND émulée
+# en a 2048 : aucune partition, puis aucun gadget USB. Limite du simulateur, pas du paquet ; correctif 02 :
+# sim/montar-reva.sh puis --machine (diagnostic 2026-12-04, docs/fw-build.md).
 MUMIN_KO = re.compile(r"mumin_setup_partition.*unknown partition table", re.I)
 
 
@@ -43,6 +47,12 @@ def updater_mumin_error(s) -> str | None:
     except Exception:  # noqa: BLE001 — lecture mémoire indisponible : on ne conclut rien
         return None
     return next((ln for ln in lignes if MUMIN_KO.search(ln)), None)
+
+
+def devinfo_patched(machine: Path) -> bool:
+    """La machine porte-t-elle le correctif 02 (dev-info NAND selon le chemin, sim/devinfo_par_chemin.py) ?"""
+    src = machine / "qemu" / "hw" / "arm" / "sony_a6000.c"
+    return src.is_file() and "RevA6000mp:02-devinfo-par-chemin" in src.read_text(errors="replace")
 
 
 class G1Error(Exception):
@@ -141,7 +151,8 @@ def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events:
         mumin = updater_mumin_error(s)
         if mumin:
             raise G1Error("limite du simulateur : état MUMIN incompatible avec l'updater d'usine du dump (nflasha1), "
-                          f"l'updater ne voit aucune partition et ne lance pas son gadget USB ({mumin.strip()})")
+                          f"l'updater ne voit aucune partition et ne lance pas son gadget USB ({mumin.strip()}) ; "
+                          "machine avec le correctif 02 : sim/montar-reva.sh puis --machine")
         if "Switching to updater mode" in ti:    # l'appareil est revenu en mode normal, pas en updater
             switches += 1
             events.append(f"usb-{i} : appareil revenu en mode normal, SWITCH_MODE relancé ({switches})")
@@ -152,12 +163,15 @@ def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events:
 
 
 def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, port: int,
-        updater_kmods: Path | None = None) -> dict:
+        updater_kmods: Path | None = None, machine: Path | None = None) -> dict:
+    if machine:
+        os.environ["A6000_COMPLETO"] = str(machine.resolve())    # lu par completa.py à l'import
     sys.path[:0] = [str(REF / "scripts"), str(REF / "scripts" / "emu")]
     import completa as C  # noqa: E402 (a6000-fw-decomp, MIT)
 
     work.mkdir(parents=True, exist_ok=True)
-    res: dict = {"dat": str(dat), "dump": str(dump), "updater_wait_min": updater_wait, "evenements": []}
+    res: dict = {"dat": str(dat), "dump": str(dump), "updater_wait_min": updater_wait, "evenements": [],
+                 "machine": str(C.MAQ), "correctif_devinfo": devinfo_patched(Path(C.E))}
     if updater_kmods:
         # correctif du simulateur : l'état MUMIN de l'updater est déposé par son propre nand.ko (simloader.py)
         import simloader
@@ -213,9 +227,11 @@ def main(argv=None) -> int:
     ap.add_argument("--port", type=int, default=7643)
     ap.add_argument("--updater-kmods", type=Path, help="modules NAND de l'updater d'usine (nflasha1 du dump) : "
                     "active l'étape bis du chargeur (simloader.py)")
+    ap.add_argument("--machine", type=Path, help="machine complète à utiliser (copie montée par sim/montar-reva.sh)")
     a = ap.parse_args(argv)
-    res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods)
-    print(json.dumps({k: res[k] for k in ("ok", "installe", "sellada", "parcours_conforme", "evenements")}
+    res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods, a.machine)
+    print(json.dumps({k: res[k] for k in ("ok", "installe", "sellada", "parcours_conforme", "correctif_devinfo",
+                                                        "evenements")}
                      | ({"erreur": res["erreur"]} if res.get("erreur") else {}), ensure_ascii=False, indent=1))
     return 0 if res["ok"] else 1
 

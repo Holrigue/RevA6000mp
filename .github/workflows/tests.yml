@@ -31,6 +31,7 @@ jobs:
           python3 scripts/fw-build/test_policy.py
           python3 scripts/fw-build/test_g1sim.py
           python3 scripts/fw-build/test_simloader.py
+          python3 scripts/fw-build/sim/test_devinfo_par_chemin.py
 
       - name: Cross-check shutter count against ExifTool
         run: |
