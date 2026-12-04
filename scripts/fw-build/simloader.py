@@ -43,6 +43,7 @@ BIS_LIBS = ("ld-", "libc-", "libc.so", "libcrypt", "ld-linux")
 ILEN_LINE = "    ILEN=$(a6kcopy -f2p /mnt/updater/boot/initrd.img 0x90400000 | len)\n"
 ILEN_BIS = (
     "    # RevA6000mp : étape bis (état MUMIN déposé par le nand.ko de l'updater lui-même, scripts/fw-build/simloader.py)\n"
+    "    [ -e /dev/zero ] || mknod /dev/zero c 1 5 || fail \"bis /dev/zero\"\n"
     f"    dd if=/dev/zero of=/tmp/bis.img bs=1024 count={WINDOW // 1024} 2>/dev/null || fail \"bis zero\"\n"
     "    dd if=/bis.cpio of=/tmp/bis.img conv=notrunc 2>/dev/null || fail \"bis cpio\"\n"
     "    ILEN=$(a6kcopy -f2p /tmp/bis.img 0x90400000 | len)\n"

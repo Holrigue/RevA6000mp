@@ -55,6 +55,7 @@ def test_build():
         ents = {n: (m, d, rd) for n, m, d, rd in S.read_cpio(Path(r["loader"]).read_bytes())}
         init = ents["init"][1].decode()
         assert S.ILEN_LINE not in init and "/tmp/bis.img" in init and "count=15360" in init
+        assert init.index("mknod /dev/zero c 1 5") < init.index("dd if=/dev/zero"), "/dev/zero absent du cpio"
         assert ents["kmod/nand.ko"][1] == b"NAND321", "le stage 1 garde le nand.ko 3.21"
         assert ents["dev/mem"][2] == (1, 1)
         bis = {n: (m, d, rd) for n, m, d, rd in S.read_cpio(ents["bis.cpio"][1])}
