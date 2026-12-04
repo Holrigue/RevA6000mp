@@ -96,6 +96,36 @@ python3 scripts/fw-build/fwbuild.py g1 --out ~/.cache/reva6000mp/fw-build/paire-
 Le manifeste (`manifest.json`) contient les hachages, tous les contrôles et le résultat de G1. Il ne contient
 aucun octet Sony.
 
+### Préparation de l'environnement (constatée sur le PC de l'utilisateur, 2026-12-03)
+- **`pmca/firmware/` manque dans la copie de Sony-PMCA-RE d'a6000-fw-decomp.** Son `.gitignore` exclut tout
+  chemin `firmware/`, y compris ce module Python (lecture du `.dat`, utilisée par `pmca-console firmware`). Il faut
+  le reprendre de Sony-PMCA-RE (`references/Sony-PMCA-RE/pmca/firmware/`) dans
+  `references/a6000-fw-decomp/references/pmca/pmca/firmware/`, avant `completa.py montar`.
+- **clang et lld** sont nécessaires à `completa.py montar` (compilation de la machine) :
+  `sudo apt-get install -y clang lld`.
+- Pour fwtool : `pip install pycryptodomex pyyaml`.
+
+### Ce que fait `g1` (`g1sim.py`)
+Pour chaque paquet, le parcours est celui mesuré par a6000-fw-decomp :
+1. reprise de la WBI du dump ;
+2. `pmca-console firmware` par l'USB virtuel ;
+3. SWITCH_MODE, puis confirmation OK ;
+4. cycle d'alimentation du sous-micro (« factor 13 ») ;
+5. noyau de l'updater, puis Darwin ;
+6. 100 % ;
+7. échelle BIS, puis WBI scellée.
+
+Deux garde-fous s'ajoutent, sans modifier pmca-console ni a6000-fw-decomp :
+- **Attente bornée de l'updater.** Après SWITCH_MODE, pmca-console n'attend l'appareil que 30 s, puis
+  s'arrête (« Operation timed out »). g1 continue d'appuyer sur OK et relance `firmware` toutes les 20 s, au
+  plus `--updater-wait` minutes (10 par défaut). Ensuite, échec net : « l'updater n'est pas réapparu sur l'USB
+  10 min après SWITCH_MODE », avec les `usb-*.log` et une capture `g1-blocage.png`. Pas d'attente infinie.
+  Autres échecs nets : QEMU arrêté, NG Darwin `0x1063` trois fois, appareil revenu en mode normal trois fois,
+  écriture commencée puis interrompue.
+- **Redémarrage par le watchdog = essai invalide.** Le parcours mesuré redémarre vers l'updater par le cycle
+  d'alimentation « factor 13 ». Un `watchdog expired … resetting` signifie que le système s'est bloqué en route.
+  L'essai est marqué `parcours_conforme: false`, et G1 échoue même si la suite réussit.
+
 ## Tests
 - `scripts/fw-build/test_policy.py` : 19 cas. Il couvre :
   - Darwin, la table des partitions, le chargeur, l'updater d'usine ;
@@ -108,3 +138,9 @@ aucun octet Sony.
 - `scripts/fw-build/test_build_e2e.py` : chaîne complète sur un firmware synthétique (ext2 → TPZL → tar → `.dat`
   chiffré → relecture → politique). Il vérifie aussi que le retour reprend le tar officiel à l'octet, et teste les refus d'une image `/usr` invalide, de Darwin modifié et d'une version
   dépassée. Il demande a6000-fw-decomp, pycryptodomex et pyyaml ; sinon il est sauté.
+- `scripts/fw-build/test_g1sim.py` : 9 cas de la logique d'installation, sur une fausse machine :
+  - l'updater revient, ou ne revient jamais (échec borné) ;
+  - QEMU arrêté, `0x1063` trois fois, retour en mode normal, écriture interrompue, pas de SWITCH_MODE ;
+  - motifs watchdog et factor 13.
+
+  Il tourne en CI.

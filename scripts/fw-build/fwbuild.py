@@ -18,7 +18,8 @@ Commandes :
   pair  --change M --image F --exp-version V --ret-version W [--out D]
                                               construit expérimental + retour, contrôle les deux
   retour --version W [--out D]                retour Sony seul
-  g1    --out D --dump DUMP [--minutes N]     simulateur : installe exp puis retour par l'updater
+  g1    --out D --dump DUMP [--minutes N] [--updater-wait M]
+                                              simulateur : installe exp puis retour par l'updater
                                               Sony dans la machine complète, sur une copie du dump
 Membres modifiables (--change) : nflasha15 (/usr), nflasha3 (noyau/av-cam).
 """
@@ -211,10 +212,10 @@ def cmd_retour(a) -> int:
 
 
 def cmd_g1(a) -> int:
-    """Simulateur : installe le(s) .dat par l'updater Sony (USB virtuel) dans la machine complète,
-    en reprenant la WBI comme le vrai boîtier, sur une COPIE du dump. Expérimental puis retour."""
+    """Simulateur : installe le(s) .dat par l'updater Sony (USB virtuel) dans la machine complète, en reprenant la
+    WBI comme le vrai boîtier, sur une COPIE du dump. Expérimental puis retour. Voir g1sim.py (attente bornée de
+    l'updater, redémarrage par watchdog = essai invalide)."""
     man = json.loads((a.out / "manifest.json").read_text(encoding="utf-8"))
-    completa = REF / "scripts" / "emu" / "completa.py"
     py = REF / ".venv" / "bin" / "python"
     py = py if py.is_file() else Path(sys.executable)
     steps, nand_in = [], a.dump
@@ -222,22 +223,26 @@ def cmd_g1(a) -> int:
         if role not in man:
             continue
         work = a.out / f"g1-{role}"
-        cmd = [str(py), str(completa), "escalera", man[role]["dat"], str(work), "--usb",
-               "--dump", str(nand_in), "--minutos", str(a.minutes)]
+        cmd = [str(py), str(HERE / "g1sim.py"), man[role]["dat"], str(work), "--dump", str(nand_in),
+               "--minutes", str(a.minutes), "--updater-wait", str(a.updater_wait)]
         print("$", " ".join(cmd))
         rc = subprocess.run(cmd, cwd=REF, check=False).returncode
-        res_file = work / "escalera.json"
-        res = json.loads(res_file.read_text()) if res_file.is_file() else {}
-        ok = rc == 0 and bool(res.get("sellada"))
+        res_file = work / "g1.json"
+        res = json.loads(res_file.read_text(encoding="utf-8")) if res_file.is_file() else {}
+        ok = rc == 0 and bool(res.get("ok"))
         steps.append({"role": role, "version": man[role]["version"], "ok": ok, "rc": rc,
-                      "sellada": res.get("sellada"), "pasos": res.get("pasos", [])[-12:],
-                      "capture": str(work / "pantalla.png")})
-        print(f"{role} {man[role]['version']} : {'démarrage complet (WBI scellée)' if ok else 'ÉCHEC'}")
+                      "installe": res.get("installe"), "sellada": res.get("sellada"),
+                      "parcours_conforme": res.get("parcours_conforme"), "erreur": res.get("erreur"),
+                      "evenements": res.get("evenements", []), "anomalies": res.get("anomalies"),
+                      "pasos": res.get("pasos", []), "capture": str(work / "pantalla.png")})
+        print(f"{role} {man[role]['version']} : " + ("installé, WBI scellée, parcours conforme" if ok
+                                                     else f"ÉCHEC — {res.get('erreur', 'voir ' + str(work))}"))
         if not ok:
             break
         nand_in = Path(res["nand"])         # le retour s'installe sur l'état laissé par l'expérimental
+    expected = sum(r in man for r in ("experimental", "retour"))
     man["g1"] = {"date": time.strftime("%Y-%m-%d %H:%M:%S"), "etapes": steps,
-                 "ok": bool(steps) and all(s["ok"] for s in steps) and len(steps) == sum(r in man for r in ("experimental", "retour"))}
+                 "ok": len(steps) == expected and all(s["ok"] for s in steps)}
     (a.out / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False), encoding="utf-8")
     print("G1", "OK : vérifier les captures, puis audit (audita_cfw.py), puis feu vert de l'utilisateur"
           if man["g1"]["ok"] else "EN ÉCHEC : ne pas flasher")
@@ -269,7 +274,9 @@ def main(argv=None) -> int:
     s = sub.add_parser("g1")
     s.add_argument("--out", type=Path, required=True, help="dossier de la paire (avec manifest.json)")
     s.add_argument("--dump", type=Path, required=True)
-    s.add_argument("--minutes", type=float, default=20)
+    s.add_argument("--minutes", type=float, default=20, help="attente de la WBI scellée après l'installation")
+    s.add_argument("--updater-wait", type=float, default=10,
+                   help="attente max. de l'updater après SWITCH_MODE, en minutes (ensuite : échec net)")
     a = ap.parse_args(argv)
     if a.cmd in ("pair", "retour") and a.out.resolve().is_relative_to(REPO.resolve()):
         raise SystemExit("--out dans le dépôt refusé : un paquet Sony ne doit jamais y être écrit")

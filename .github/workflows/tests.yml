@@ -27,7 +27,9 @@ jobs:
         run: bash pmca-app/tests/run-tests.sh
 
       - name: Firmware policy guard (synthetic tars, no Sony bytes)
-        run: python3 scripts/fw-build/test_policy.py
+        run: |
+          python3 scripts/fw-build/test_policy.py
+          python3 scripts/fw-build/test_g1sim.py
 
       - name: Cross-check shutter count against ExifTool
         run: |

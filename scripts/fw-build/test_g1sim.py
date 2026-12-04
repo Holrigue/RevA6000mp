@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Tests de la logique d'installation bornée de g1sim.py, avec une fausse machine (pas de QEMU). Pur stdlib."""
+from __future__ import annotations
+
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import g1sim as G  # noqa: E402
+
+SWITCH_TIMEOUT = "Switching to updater mode\nWaiting for camera to switch...\nOperation timed out.\n"
+NO_DEVICE = "No devices found. Please make sure that the camera is connected.\n"
+DONE = "Writing firmware\n100%\nDone\n"
+
+
+class FakeSession:
+    def __init__(self, alive=True):
+        self.alive, self.keys, self.resets = alive, 0, 0
+
+    def vivo(self):
+        return self.alive
+
+    def tecla(self, k):
+        self.keys += 1
+
+    def hmp(self, cmd):
+        self.resets += 1
+
+
+class FakeC:
+    """first = log de usb-1 ; then = logs successifs des relances (le dernier se répète)."""
+    def __init__(self, first, then):
+        self.first, self.then, self.calls = first, list(then), 0
+
+    def instala_usb(self, s, dat, port, log):
+        log.write_text(self.first)
+        return "100%" in self.first
+
+    def _firmware(self, s, dat, port, log, minutos=40):
+        self.calls += 1
+        t = self.then[min(self.calls, len(self.then)) - 1]
+        log.write_text(t)
+        return "100%" in t
+
+
+def run(first, then, wait_min=0.02, alive=True):
+    G.RETRY_S = 0
+    G.time.sleep = lambda s: None   # noqa: E731
+    ev: list = []
+    with tempfile.TemporaryDirectory() as t:
+        s = FakeSession(alive)
+        c = FakeC(first, then)
+        try:
+            G.install(c, s, Path("x.dat"), 7643, Path(t), wait_min, ev)
+            return "ok", ev, c, s
+        except G.G1Error as e:
+            return str(e), ev, c, s
+
+
+def test_first_try_ok():
+    r, ev, c, _ = run(DONE, [])
+    assert r == "ok" and c.calls == 0, (r, ev)
+
+
+def test_updater_comes_back():
+    r, ev, c, s = run(SWITCH_TIMEOUT, [NO_DEVICE, NO_DEVICE, DONE])
+    assert r == "ok" and c.calls == 3, (r, ev)
+    assert s.keys >= 3, "OK pas réappuyé pendant l'attente"
+    assert "réapparu" in ev[-1]
+
+
+def test_updater_never_comes_back_bounded():
+    import time as real_time
+    t0 = real_time.monotonic()
+    r, ev, c, _ = run(SWITCH_TIMEOUT, [NO_DEVICE], wait_min=0.001)
+    assert "n'est pas réapparu" in r and "0.001 min" in r, r
+    assert real_time.monotonic() - t0 < 5
+
+
+def test_qemu_died():
+    r, *_ = run(SWITCH_TIMEOUT, [NO_DEVICE], alive=False)
+    assert "QEMU s'est arrêté" in r, r
+
+
+def test_darwin_ng_three_times():
+    r, ev, c, s = run(SWITCH_TIMEOUT, ["Writing firmware\nResponse error: 0x1063\n"])
+    assert "0x1063 trois fois" in r and s.resets == 2, (r, s.resets)
+
+
+def test_back_in_normal_mode():
+    r, *_ = run(SWITCH_TIMEOUT, [SWITCH_TIMEOUT])
+    assert "mode normal" in r, r
+
+
+def test_write_interrupted():
+    r, *_ = run(SWITCH_TIMEOUT, ["Writing firmware\n42%\n"])
+    assert "interrompue" in r, r
+
+
+def test_no_switch():
+    r, *_ = run(NO_DEVICE, [])
+    assert "SWITCH_MODE" in r, r
+
+
+def test_watchdog_detection():
+    assert G.WATCHDOG.search("cxd4115-wdt: watchdog expired at 123462 ms ... resetting system")
+    assert G.FACTOR13.search("a6000: sub-micro power cycle (factor 13)")
+
+
+def main() -> int:
+    import time
+    sleep = time.sleep
+    bad = 0
+    for name, fn in [(k, v) for k, v in globals().items() if k.startswith("test_")]:
+        try:
+            fn()
+            print(f"  OK   {name}")
+        except Exception as e:  # noqa: BLE001
+            bad += 1
+            print(f"  FAIL {name} : {e!r}")
+    time.sleep = sleep
+    print("Tous les tests OK." if not bad else f"{bad} test(s) en échec.")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
