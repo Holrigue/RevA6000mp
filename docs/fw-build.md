@@ -137,10 +137,29 @@ lance jamais son gadget USB.
 
 C'est un défaut du **simulateur**, pas du paquet. Sur le boîtier, c'est le vrai chargeur Sony qui prépare l'updater.
 g1 le détecte et échoue tout de suite avec « limite du simulateur : état MUMIN incompatible… », au lieu d'attendre
-10 min. Correction envisagée, côté simulateur seulement : en mode updater, déposer l'état avec le `nand.ko` de
-l'updater lui-même (« stage 1 bis » sur le noyau de l'updater). Elle est à valider par l'utilisateur.
+10 min.
+
+**Correctif du simulateur (piste A, accord de l'utilisateur le 2026-12-04) : `simloader.py`.** En mode updater, le
+chargeur démarre d'abord le **noyau de l'updater** avec un petit initramfs « bis ». Celui-ci charge les modules NAND
+de l'updater (`nand.ko boot_mode=1`, sur la copie de la NAND), dépose l'état MUMIN avec **ce** `nand.ko`, prépare le
+vrai updater, puis `reboot -f`. Le vrai updater relit alors un état à son format. a6000-qemu et a6000-fw-decomp ne
+sont pas modifiés : le chargeur est passé par `A6K_LOADER`, que `run.sh` accepte. Garde-fous dans g1 :
+- échec de l'étape bis (marqueur `RVBX` à PA `0x80027F00`, avec le numéro d'étape) → échec net ;
+- descripteur `A6KB` resté en place (le `reboot -f` du noyau de l'updater n'a pas abouti) → reset SoC par le moniteur,
+  comme le chargeur, au plus deux fois, puis échec net.
+
+Les modules viennent du `nflasha1` **du dump de l'utilisateur** et ne vont jamais dans le dépôt :
+1. extraire `nflasha1` d'une copie du dump (FAT, décalage donné par `partinf.conf`) ;
+2. en tirer `/boot/initrd.img` (`mcopy -i nflasha1.img ::/boot/initrd.img .`) ;
+3. le décompresser (`fsck.cramfs -x initrd initrd.img`) ;
+4. passer `initrd/kmod` à g1 (`devno`, `dmac`, `ldec`, `lld`, `nand`).
+```bash
+python3 scripts/fw-build/fwbuild.py g1 --out ~/.cache/reva6000mp/fw-build/paire-3.30-3.31 --dump ~/a6000/dev_nflasha.bin --updater-kmods ~/.cache/reva6000mp/fw-build/diag/nflasha1/initrd/kmod
+```
 
 ## Tests
+- `scripts/fw-build/test_simloader.py` : chargeur bis sur un chargeur synthétique (cpio, insertion de l'étape bis,
+  modules de l'updater, refus d'un `loader.sh` inattendu, syntaxe shell). Il tourne en CI.
 - `scripts/fw-build/test_policy.py` : 19 cas. Il couvre :
   - Darwin, la table des partitions, le chargeur, l'updater d'usine ;
   - deux changements, un changement non déclaré ;
@@ -152,9 +171,10 @@ l'updater lui-même (« stage 1 bis » sur le noyau de l'updater). Elle est à v
 - `scripts/fw-build/test_build_e2e.py` : chaîne complète sur un firmware synthétique (ext2 → TPZL → tar → `.dat`
   chiffré → relecture → politique). Il vérifie aussi que le retour reprend le tar officiel à l'octet, et teste les refus d'une image `/usr` invalide, de Darwin modifié et d'une version
   dépassée. Il demande a6000-fw-decomp, pycryptodomex et pyyaml ; sinon il est sauté.
-- `scripts/fw-build/test_g1sim.py` : 11 cas de la logique d'installation, sur une fausse machine :
+- `scripts/fw-build/test_g1sim.py` : 14 cas de la logique d'installation, sur une fausse machine :
   - l'updater revient, ou ne revient jamais (échec borné) ;
   - l'updater refuse l'état MUMIN (échec immédiat), sans confusion avec les partitions du stage 1 ;
+  - étape bis : descripteur bloqué (un reset, puis échec borné), marqueur d'échec ;
   - QEMU arrêté, `0x1063` trois fois, retour en mode normal, écriture interrompue, pas de SWITCH_MODE ;
   - motifs watchdog et factor 13.
 

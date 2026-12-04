@@ -18,7 +18,7 @@ Commandes :
   pair  --change M --image F --exp-version V --ret-version W [--out D]
                                               construit expérimental + retour, contrôle les deux
   retour --version W [--out D]                retour Sony seul
-  g1    --out D --dump DUMP [--minutes N] [--updater-wait M]
+  g1    --out D --dump DUMP [--minutes N] [--updater-wait M] [--updater-kmods DIR]
                                               simulateur : installe exp puis retour par l'updater
                                               Sony dans la machine complète, sur une copie du dump
 Membres modifiables (--change) : nflasha15 (/usr), nflasha3 (noyau/av-cam).
@@ -225,6 +225,8 @@ def cmd_g1(a) -> int:
         work = a.out / f"g1-{role}"
         cmd = [str(py), str(HERE / "g1sim.py"), man[role]["dat"], str(work), "--dump", str(nand_in),
                "--minutes", str(a.minutes), "--updater-wait", str(a.updater_wait)]
+        if a.updater_kmods:
+            cmd += ["--updater-kmods", str(a.updater_kmods.resolve())]
         print("$", " ".join(cmd))
         rc = subprocess.run(cmd, cwd=REF, check=False).returncode
         res_file = work / "g1.json"
@@ -277,6 +279,9 @@ def main(argv=None) -> int:
     s.add_argument("--minutes", type=float, default=20, help="attente de la WBI scellée après l'installation")
     s.add_argument("--updater-wait", type=float, default=10,
                    help="attente max. de l'updater après SWITCH_MODE, en minutes (ensuite : échec net)")
+    s.add_argument("--updater-kmods", type=Path,
+                   help="devno/dmac/ldec/lld/nand.ko de l'updater d'usine (nflasha1 du dump) : correctif MUMIN du "
+                        "simulateur (simloader.py)")
     a = ap.parse_args(argv)
     if a.cmd in ("pair", "retour") and a.out.resolve().is_relative_to(REPO.resolve()):
         raise SystemExit("--out dans le dépôt refusé : un paquet Sony ne doit jamais y être écrit")

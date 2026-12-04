@@ -15,8 +15,13 @@ DONE = "Writing firmware\n100%\nDone\n"
 
 
 class FakeSession:
-    def __init__(self, alive=True, dmesg=()):
+    def __init__(self, alive=True, dmesg=(), mem=None):
         self.alive, self.keys, self.resets, self._dmesg = alive, 0, 0, list(dmesg)
+        self.mem = dict(mem or {})              # pa -> octets ; un reset efface le descripteur s'il « redémarre »
+        self.reset_clears = True
+
+    def memoria(self, pa, n):
+        return (self.mem.get(pa, b"") + bytes(n))[:n]
 
     def dmesg(self):
         return self._dmesg
@@ -29,6 +34,8 @@ class FakeSession:
 
     def hmp(self, cmd):
         self.resets += 1
+        if self.reset_clears:
+            self.mem.pop(0x80027000, None)
 
 
 class FakeC:
@@ -47,12 +54,13 @@ class FakeC:
         return "100%" in t
 
 
-def run(first, then, wait_min=0.02, alive=True, dmesg=()):
+def run(first, then, wait_min=0.02, alive=True, dmesg=(), mem=None, reset_clears=True):
     G.RETRY_S = 0
     G.time.sleep = lambda s: None   # noqa: E731
     ev: list = []
     with tempfile.TemporaryDirectory() as t:
-        s = FakeSession(alive, dmesg)
+        s = FakeSession(alive, dmesg, mem)
+        s.reset_clears = reset_clears
         c = FakeC(first, then)
         try:
             G.install(c, s, Path("x.dat"), 7643, Path(t), wait_min, ev)
@@ -117,6 +125,26 @@ def test_stage1_partitions_not_mistaken():
     k = ["<6>[    1.790000]  nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23"]
     r, *_ = run(SWITCH_TIMEOUT, [NO_DEVICE, DONE], dmesg=k)
     assert r == "ok", r
+
+
+A6KB = (0x424B3641).to_bytes(4, "little")
+
+
+def test_bis_stuck_descriptor_reset_once():
+    r, ev, c, s = run(SWITCH_TIMEOUT, [NO_DEVICE, NO_DEVICE, NO_DEVICE, DONE], mem={0x80027000: A6KB})
+    assert r == "ok" and s.resets == 1, (r, s.resets, ev)
+    assert any("reset SoC par le moniteur" in e for e in ev), ev
+
+
+def test_bis_descriptor_never_consumed():
+    r, ev, c, s = run(SWITCH_TIMEOUT, [NO_DEVICE], wait_min=10, mem={0x80027000: A6KB}, reset_clears=False)
+    assert "toujours en place" in r and s.resets == 2, (r, s.resets)
+
+
+def test_bis_failure_marker():
+    fail = (0x58425652).to_bytes(4, "little") + (3).to_bytes(4, "little")
+    r, *_ = run(SWITCH_TIMEOUT, [NO_DEVICE], wait_min=10, mem={0x80027F00: fail})
+    assert "étape bis" in r and "étape 3" in r, r
 
 
 def test_watchdog_detection():

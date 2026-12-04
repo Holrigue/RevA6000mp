@@ -13,13 +13,14 @@ ajoutés côté RevA6000mp, sans toucher pmca-console ni a6000-fw-decomp :
    dire que le système s'est bloqué en route. L'essai est marqué invalide, même si la suite réussit.
 
 Usage (avec le Python d'a6000-fw-decomp, appelé par fwbuild.py g1) :
-  g1sim.py DAT DOSSIER --dump DUMP [--minutes 20] [--updater-wait 10] [--port 7643]
+  g1sim.py DAT DOSSIER --dump DUMP [--minutes 20] [--updater-wait 10] [--port 7643] [--updater-kmods DIR]
 Écrit DOSSIER/g1.json ; code 0 seulement si installation à 100 %, WBI scellée et parcours conforme.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -62,6 +63,37 @@ def anomalies(s) -> dict:
     return {"watchdog": wd[-5:], "factor13": len(FACTOR13.findall(log))}
 
 
+BIS_RESETS_MAX = 2
+
+
+def watch_bis(s, state: dict, events: list) -> None:
+    """Étape bis du chargeur (simloader.py) : échec signalé par « RVBX » à 0x80027F00 → G1Error ; descripteur « A6KB »
+    resté en place sur deux relevés → le reboot -f du noyau de l'updater n'a pas abouti : reset SoC par le moniteur,
+    comme le ferait le chargeur (au plus BIS_RESETS_MAX fois)."""
+    from simloader import DESC_MAGIC, DESC_PA, FAIL_MAGIC, FAIL_PA
+    try:
+        desc = int.from_bytes(s.memoria(DESC_PA, 4), "little")
+        fail = s.memoria(FAIL_PA, 8)
+    except Exception:  # noqa: BLE001 — mémoire illisible : on ne conclut rien
+        return
+    if int.from_bytes(fail[:4], "little") == FAIL_MAGIC:
+        raise G1Error(f"étape bis du simulateur (état MUMIN par le nand.ko de l'updater) en échec à l'étape "
+                      f"{int.from_bytes(fail[4:], 'little')} (1 modules, 2 dépôt MUMIN, 3 montage nflasha1, "
+                      "4 préparation de l'updater, 5 reboot)")
+    if desc != DESC_MAGIC:
+        state["desc"] = 0
+        return
+    state["desc"] = state.get("desc", 0) + 1
+    if state["desc"] >= 2:
+        state["resets"] = state.get("resets", 0) + 1
+        if state["resets"] > BIS_RESETS_MAX:
+            raise G1Error("descripteur du chargeur toujours en place après deux resets SoC : le simulateur ne "
+                          "redémarre pas sur l'updater")
+        events.append(f"descripteur A6KB en attente : reboot -f non suivi, reset SoC par le moniteur ({state['resets']})")
+        s.hmp("system_reset")
+        state["desc"] = 0
+
+
 def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events: list) -> None:
     """Lève G1Error avec un message clair si l'installation n'aboutit pas."""
     log = work / "usb-1.log"
@@ -77,7 +109,7 @@ def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events:
     if not switched and "0x1063" not in t:
         raise G1Error(f"pmca-console n'a pas lancé SWITCH_MODE (voir {log})")
     deadline = time.time() + updater_wait * 60
-    resets, switches, i = 0, 1, 1
+    resets, switches, i, bis = 0, 1, 1, {}
     while time.time() < deadline:
         if not s.vivo():
             raise G1Error("QEMU s'est arrêté pendant l'attente de l'updater (voir vm/qemu.log)")
@@ -87,6 +119,7 @@ def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events:
             s.tecla("ret")
         except OSError:
             pass
+        watch_bis(s, bis, events)
         time.sleep(RETRY_S)
         i += 1
         li = work / f"usb-{i}.log"
@@ -118,12 +151,18 @@ def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events:
                   f"({i - 1} relance(s) de pmca-console ; journaux usb-*.log, capture g1-blocage.png)")
 
 
-def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, port: int) -> dict:
+def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, port: int,
+        updater_kmods: Path | None = None) -> dict:
     sys.path[:0] = [str(REF / "scripts"), str(REF / "scripts" / "emu")]
     import completa as C  # noqa: E402 (a6000-fw-decomp, MIT)
 
     work.mkdir(parents=True, exist_ok=True)
     res: dict = {"dat": str(dat), "dump": str(dump), "updater_wait_min": updater_wait, "evenements": []}
+    if updater_kmods:
+        # correctif du simulateur : l'état MUMIN de l'updater est déposé par son propre nand.ko (simloader.py)
+        import simloader
+        res["chargeur_bis"] = simloader.build(Path(C.E), updater_kmods, work / "loader-bis.cpio")
+        os.environ["A6K_LOADER"] = res["chargeur_bis"]["loader"]
     n = C.nand(None, work / "escalera.nand", dump=dump)
     s = C.Sesion(n, work / "vm", ("-M", f"sony-a6000,rtc-lost=on,usb-socket=127.0.0.1:{port}"))
     sealed = False
@@ -172,8 +211,10 @@ def main(argv=None) -> int:
     ap.add_argument("--minutes", type=float, default=20, help="attente de la WBI scellée après l'installation")
     ap.add_argument("--updater-wait", type=float, default=10, help="attente max. de l'updater après SWITCH_MODE (min)")
     ap.add_argument("--port", type=int, default=7643)
+    ap.add_argument("--updater-kmods", type=Path, help="modules NAND de l'updater d'usine (nflasha1 du dump) : "
+                    "active l'étape bis du chargeur (simloader.py)")
     a = ap.parse_args(argv)
-    res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port)
+    res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods)
     print(json.dumps({k: res[k] for k in ("ok", "installe", "sellada", "parcours_conforme", "evenements")}
                      | ({"erreur": res["erreur"]} if res.get("erreur") else {}), ensure_ascii=False, indent=1))
     return 0 if res["ok"] else 1

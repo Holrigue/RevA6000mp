@@ -30,6 +30,7 @@ jobs:
         run: |
           python3 scripts/fw-build/test_policy.py
           python3 scripts/fw-build/test_g1sim.py
+          python3 scripts/fw-build/test_simloader.py
 
       - name: Cross-check shutter count against ExifTool
         run: |
