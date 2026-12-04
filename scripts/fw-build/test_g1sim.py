@@ -177,6 +177,9 @@ def test_watchdog_split_at_install():
     a = G.anomalies(S(), debut=3)
     assert a["watchdog"] == [] and len(a["watchdog_avant_installation"]) == 1, a
     assert len(G.anomalies(S(), debut=0)["watchdog"]) == 1
+    d = G.anomalies(S())                           # par défaut : à partir du premier noyau de l'updater
+    assert d["watchdog"] == [] and len(d["watchdog_avant_installation"]) == 1, d
+    assert G.updater_start(LOG) == 3 and G.updater_start(LOG[:3]) == 3
 
 
 def test_lit_pixels_dark_shooting_screen():

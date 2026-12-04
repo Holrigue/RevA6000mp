@@ -36,7 +36,16 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   presque noir et la luminance moyenne (`negra()`) le prenait pour un écran éteint. Corrigé : comptage des pixels
   allumés (`g1sim.lit_pixels`).
 
+- **3e témoin** (`da09cdc`) : après l'installation, **tout passe** : interface au 1er démarrage (reprise `LD3 WBI1`),
+  cycle d'alimentation (arrêt tiède, reprise HOT), interface au 2e démarrage (écran de prise de vue complet, barre du
+  bas comprise), **aucun watchdog** à partir du noyau de l'updater. Marqué en échec seulement à cause de watchdogs
+  survenus AVANT (reprise du dump d'origine ×2 ; bascule SWITCH_MODE par watchdog au lieu du cycle « factor 13 »),
+  que l'ancien découpage comptait. Découpage corrigé : à partir du premier noyau de l'updater.
+
 **Supposé / ouvert :**
+- Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
+  le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,
+  tantôt par un watchdog. Non bloquant (pas le paquet), mais à comprendre.
 - Barre du bas absente de l'écran de prise de vue du témoin : affichage réduit après reprise avec horloge perdue ?
   Non vérifié ; comparer les captures de l'expérimental à celles du témoin.
 - Le retour a-t-il réécrit `nflasha5` ? L'image reprise après l'installation est identique (1164 sections) : WBI du

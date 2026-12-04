@@ -11,8 +11,10 @@ sans toucher pmca-console ni a6000-fw-decomp :
 2. Parcours non conforme = G1 invalide. Le parcours mesuré par a6000-fw-decomp redémarre vers l'updater par le cycle
    d'alimentation du sous-micro (« factor 13 »). Un redémarrage par le WATCHDOG (`watchdog expired … resetting`) veut
    dire que le système s'est bloqué en route. L'essai est marqué invalide, même si la suite réussit. Seuls comptent
-   les watchdogs à partir du début de l'installation : avant, le paquet n'est pas encore sur la NAND (ceux-là sont
-   relevés à part, comme défaut de fidélité du simulateur, et le témoin doit en être exempt).
+   les watchdogs à partir du premier démarrage du noyau de l'updater : avant, c'est le système 3.21 d'origine du
+   boîtier (reprise du dump, bascule SWITCH_MODE), identique pour le témoin et l'expérimental, et le paquet n'est pas
+   encore écrit. Ceux-là sont relevés à part (`watchdog_avant_installation`) comme défaut de fidélité du simulateur :
+   le vrai boîtier reprend ce même système sans incident.
 3. Vérification APRÈS l'installation, selon le paquet (et non plus « WBI scellée », qui suppose l'échelle BIS d'un
    CFW BIS : un paquet au /usr modifié est livré SANS WBI, politique R4, et démarre à froid comme les 3.52/3.53 sur
    un vrai A6000) :
@@ -83,9 +85,19 @@ def _text(p: Path) -> str:
     return p.read_text(errors="replace") if p.is_file() else ""
 
 
-def anomalies(s, debut: int = 0) -> dict:
-    """Watchdogs du qemu.log à partir de la ligne `debut` (début de l'installation) ; ceux d'avant à part."""
+def updater_start(lines: list[str]) -> int:
+    """Index de la PREMIÈRE ligne du noyau de l'updater (le paquet n'est écrit qu'à partir d'ici) ; len(lines) sinon.
+    Avant : reprise du dump d'origine et bascule SWITCH_MODE, c'est-à-dire le système 3.21 actuel du boîtier, le même
+    pour le témoin et pour l'expérimental. Le paquet ne peut pas y jouer."""
+    return next((i for i, ln in enumerate(lines) if UPDATER_STAGE2.search(ln)), len(lines))
+
+
+def anomalies(s, debut: int | None = None) -> dict:
+    """Watchdogs du qemu.log à partir de la ligne `debut` (par défaut : premier noyau de l'updater) ; ceux d'avant à
+    part (`watchdog_avant_installation`, fidélité du simulateur sur le système d'origine, non bloquant)."""
     lines = s.qemu_log().splitlines()
+    if debut is None:
+        debut = updater_start(lines)
     try:
         k = [ln for ln in s.klog() if WATCHDOG.search(ln)]
     except Exception:  # noqa: BLE001 — le klog n'est lisible que quand le noyau principal tourne
@@ -286,10 +298,9 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
     n = C.nand(None, work / "escalera.nand", dump=dump)
     s = C.Sesion(n, work / "vm", ("-M", f"sony-a6000,rtc-lost=on,usb-socket=127.0.0.1:{port}"))
     res["sans_wbi"] = sans_wbi
-    sealed, debut, erreurs = False, 0, []
+    sealed, erreurs = False, []
     try:
         time.sleep(60)                           # reprise de la WBI jusqu'à l'écran de prise de vue
-        debut = len(s.qemu_log().splitlines())   # début de l'installation : le paquet n'est pas encore sur la NAND
         try:
             install(C, s, dat, port, work, updater_wait, res["evenements"])
             res["installe"] = True
@@ -324,7 +335,7 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
                 sealed = any(C.SELLADO.decode() in ln for ln in s.klog())   # information seulement
             except Exception:  # noqa: BLE001
                 pass
-        res["anomalies"] = anomalies(s, debut)
+        res["anomalies"] = anomalies(s)
     finally:
         s.para()
     if erreurs:

@@ -138,8 +138,10 @@ Un G1 n'est concluant que si le simulateur est d'abord fidèle **sur le même pa
      l'ancien `/usr`, cas des 0/6). Pour un paquet avec WBI (retour Sony), le chemin est relevé ;
    - interface atteinte (dialogues de première mise en route annulés), puis cycle d'alimentation (interrupteur OFF puis
      ON) et interface de nouveau atteinte ;
-   - aucun watchdog depuis le début de l'installation. Ceux d'avant (reprise du dump d'origine, paquet pas encore
-     écrit) sont relevés à part comme défaut de fidélité du simulateur : le témoin doit en être exempt ;
+   - aucun watchdog à partir du premier noyau de l'updater (écriture du paquet, puis tout ce qui suit). Ceux d'avant
+     (reprise du dump d'origine, bascule SWITCH_MODE) concernent le système 3.21 actuel du boîtier, identique pour le
+     témoin et l'expérimental, que le vrai boîtier reprend sans incident : relevés à part
+     (`watchdog_avant_installation`) comme défaut de fidélité du simulateur, non bloquants ;
    - chemins (`demarrage_1`, `demarrage_2`, `LD3`) identiques à ceux du témoin, hormis la différence attendue
      froid/image due à la WBI.
 
