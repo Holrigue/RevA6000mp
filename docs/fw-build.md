@@ -158,7 +158,16 @@ bash scripts/fw-build/sim/montar-reva.sh
 ```bash
 python3 scripts/fw-build/fwbuild.py g1 --out ~/.cache/reva6000mp/fw-build/paire-3.30-3.31 --dump ~/a6000/dev_nflasha.bin --machine ~/.cache/a6000-emu/completo-reva
 ```
-Statut : **à valider** sur completo-reva (démarrage à froid, reprise WBI, updater, puis g1 complet).
+Sur un gcc récent, la compilation du sous-projet `dtc` de QEMU échoue en `-Werror` (`fdt_overlay.c`) ;
+`montar-reva.sh` relance alors avec `meson configure -Ddtc:werror=false`, dans la copie seulement.
+
+Statut (2026-12-04, copies sur le PC de l'utilisateur) :
+- reprise WBI1 : un seul `LD3 … WBI1`, dev-info « image (4.11) », aucun watchdog, même écran que la machine d'origine ;
+- updater, **sans** chargeur bis : p1…p23, `sony_usb_init`, UDC enregistré ;
+- démarrage à froid : p1…p23, puis extinction « sub-micro off data: factor 8 » vers 45 s. La machine sans le correctif
+  (completo-D) fait de même depuis la même nuit, alors qu'elle atteignait la prise de vue la veille : cause hors du
+  correctif, à éclaircir (horloge de l'hôte suspectée) ;
+- g1 complet : en cours.
 
 **Chargeur bis (`simloader.py`, `--updater-kmods`), première piste.** En mode updater, le chargeur démarre d'abord le
 noyau de l'updater avec un petit initramfs « bis » qui charge les modules NAND de l'updater (`nand.ko boot_mode=1`),

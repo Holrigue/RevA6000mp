@@ -13,7 +13,15 @@ MAQ="${REVA_COMPLETO:-$BASE/completo-reva}"
 [ "$(realpath -m "$MAQ")" != "$(realpath -m "$BASE/completo")" ] ||
   { echo "montar-reva : refus, $MAQ est la machine d'origine" >&2; exit 1; }
 [ -f "$DEC/scripts/emu/montar.sh" ] || { echo "montar-reva : $DEC absent (scripts/fetch-references.sh)" >&2; exit 1; }
-A6000_COMPLETO="$MAQ" bash "$DEC/scripts/emu/montar.sh"
+# 1er passage : sur un gcc récent, le sous-projet dtc de QEMU échoue en -Werror (fdt_overlay.c, discarded-qualifiers,
+# constaté sur le PC de l'utilisateur le 2026-12-04). On lève ce -Werror tiers dans CETTE copie, puis on relance.
+if ! A6000_COMPLETO="$MAQ" bash "$DEC/scripts/emu/montar.sh"; then
+  B="$MAQ/a6000-qemu/qemu/build"
+  [ -f "$B/build.ninja" ] && [ -x "$B/pyvenv/bin/meson" ] || { echo "montar-reva : montar.sh en échec" >&2; exit 1; }
+  echo "montar-reva : nouvel essai avec -Ddtc:werror=false (copie dédiée seulement)"
+  (cd "$B" && pyvenv/bin/meson configure -Ddtc:werror=false > /dev/null)
+  A6000_COMPLETO="$MAQ" bash "$DEC/scripts/emu/montar.sh"
+fi
 SRC="$MAQ/a6000-qemu/qemu/hw/arm/sony_a6000.c"
 python3 -I "$HERE/devinfo_par_chemin.py" "$SRC"
 echo "montar-reva : compilation de QEMU"
