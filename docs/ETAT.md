@@ -4,7 +4,7 @@
 > **ce qui est mesuré** (avec la source), **ce qui est supposé**, la prochaine action. Ne pas y recopier les détails
 > techniques qui vivent dans les docs de référence : y pointer.
 
-Dernière mise à jour : 2026-12-04.
+Dernière mise à jour : 2026-12-06.
 
 ## Objectif en cours
 Premier firmware personnalisé, par la politique par paliers ([`firmware-politique-proposee.md`](firmware-politique-proposee.md)).
@@ -48,9 +48,22 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   logge que des « hwtimer_on … has caught up expire » (plusieurs par ms), le klog s'arrête avant tout « suspend ».
   Un délai plus long n'y changerait rien : **défaut du simulateur**, pas du paquet.
 
+- Série suivante (q1, q2, i1…i3, 2026-12-05) : avec usb-socket, l'extinction aboutit pour p2, q1, q2 et le témoin 3, mais
+  bloque pour p1, p3 et le témoin 4 (**4 sur 7**) ; sans usb-socket, 1 sur 1. Passe qui aboutit : « UDIF: suspend start
+  … PM: late suspend … CPU1..3: shutdown », puis code IRAM et p0.10. Passe bloquée : jamais de « suspend start » ⇒
+  blocage **avant le gel des pilotes**. Le sous-micro est passif (il décide sur le front de p0.10).
+- `-icount shift=auto,sleep=on` (3 passes) : **non concluant**, la reprise WBI ne repart pas (rien en 605 s après
+  « LD3 WBI1 »). Abandonné : il change le minutage, et a6000-qemu `RE_HWTIMER.md` (r4) montre que les avertissements
+  restent sous icount.
+
 **Supposé / ouvert :**
-- Blocage de l'extinction : tempête de timers (compteur du hwtimer sur l'horloge de l'hôte, invité trop lent sous
-  charge) ? Essai en cours : `-icount shift=auto,sleep=on` et lecture du modèle du timer et du sous-micro.
+- Blocage de l'extinction, hypothèse en cours de vérification : **boucle sans fin dans `hwtimer_on`** (source Sony
+  `mach-cxd90014/hwtimer.c` l. 94-111, IRQ coupées). Elle réarme à COUNT + 10 µs tant que la relecture de COUNT a
+  rattrapé l'échéance. Sur le silicium la fenêtre fait moins d'1 µs ; dans QEMU sans icount, COUNT suit l'horloge de
+  l'hôte et chaque accès MMIO prend le BQL (contention avec usb-socket ?), donc la boucle peut ne jamais sortir.
+  a6000-qemu `RE_HWTIMER.md` juge ces avertissements bénins, mais il ne les a observés qu'au repos. Essai demandé :
+  PC des vCPU et registres ch5..8 pendant un blocage, et chaînage des lignes « caught up ». Si l'hypothèse est
+  confirmée : correctif 03 du simulateur, présenté à l'utilisateur avant usage.
 - Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
   le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,
   tantôt par un watchdog. Non bloquant (pas le paquet), mais à comprendre.
