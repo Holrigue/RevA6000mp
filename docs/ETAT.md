@@ -71,7 +71,11 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   sans aucun pair USB** ⇒ piste « session USB ouverte » écartée. Les 3 blocages sont groupés dans le temps (4 déc.,
   11:45 à 12:22) ⇒ charge de l'hôte suspectée. Essai suivant (accord de l'utilisateur le 2026-12-06, version choisie
   pour ménager son PC) : **QEMU confiné sur 3 cœurs** (`taskset`), 4 essais, une seule variable, sonde HMP au premier
-  blocage. Ensuite, l'utilisateur décide : 2 cœurs, ou charge de tout le PC (plan initial) si besoin. Le qemu.log ne journalise rien de l'USB, et
+  blocage. Ensuite, l'utilisateur décide : 2 cœurs, ou charge de tout le PC (plan initial) si besoin.
+  **Résultat c3** : 4/4 aboutissent (8 threads de QEMU vérifiés sur 0-2, interface à 119-120 s). Un essai lent :
+  décision à ~60 s, 215 acks au lieu d'~75 ⇒ la durée de l'arrêt varie, avec une longue queue ; les blocages en
+  seraient l'extrême ? Bilan avec usb-socket : **12 OK, 3 bloqués**, les 3 le 4 déc. entre 11:45 et 12:20. La
+  privation à 3 cœurs ne suffit pas à reproduire le blocage. Le qemu.log ne journalise rien de l'USB, et
   l'anneau klog Sony est figé après la reprise (pas un marqueur).
 - Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
   le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,
