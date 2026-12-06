@@ -85,6 +85,13 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   ~200 ms** (ch5 en retard), alors qu'ils sont synchronisés sur le silicium ⇒ défaut du modèle du timer (recalage à
   chaque écriture de CTRL) ⇒ **correctif 03** ([`fw-build.md`](fw-build.md)). Le lien avec le blocage reste à mesurer :
   c2 sans, puis avec le correctif 03.
+- **Référence avant correctif (c2b, 3 essais à 2 cœurs)** : aucun blocage complet, mais 2 arrêts très lents (décision
+  à ≤ 180 s et ≤ 240 s, 634 et 914 acks) et une interface lente (dialogue Date/Heure qui revient : 8 et 12 dialogues,
+  355 et 520 s). À 2 cœurs, au total : 1 blocage sur 4, 2 lents sur 3. Dérive mesurée juste avant « o » (~90 s de
+  compteur) : ch5 en retard de ~23 ms sur ch6 (jusqu'à 31 ms), ch7 en avance de ~5-6 ms ; ~200 ms à ~700 s (c2 e1)
+  ⇒ la dérive grandit avec le temps. Le correctif 03 est applicable à `completo-reva` (`--check`), mais n'est pas encore
+  compilé : on attend l'accord de l'utilisateur. Attention : `completa.dmesg()` rend parfois le log figé dans la WBI au
+  lieu du noyau vivant ; lire `__log_buf` à son adresse pour un vrai dmesg.
 - **Règle G1 adoptée (2026-12-06)** : une extinction tiède bloquée, si c'est la seule anomalie, rend l'essai
   « non concluant » ; il est relancé 2 fois au plus, et la loadavg de l'hôte est consignée
   ([`fw-build.md`](fw-build.md), méthode, point 4). Ce n'est pas un changement de délai. Le qemu.log ne journalise rien de l'USB, et
