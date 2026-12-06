@@ -13,5 +13,6 @@ et guides d'utilisation de l'application PMCA.
 - `references.md` — inventaire des dépôts source et de leur usage.
 - `assets/` — captures et schémas pour la documentation.
 - `firmware-politique-proposee.md` — politique firmware par paliers (en vigueur).
+- `g0-kit-swd.md` — G0 : kit SWD de récupération (achats, procédure résumée) et liste de contrôle avant flash.
 - `fw-build.md` — construction des paquets, simulateur G1, témoin, correctifs du simulateur.
 - `fw-lab.md`, `emulateur.md` — laboratoire firmware et émulateur.
