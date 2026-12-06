@@ -64,6 +64,10 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   a6000-qemu `RE_HWTIMER.md` juge ces avertissements bénins, mais il ne les a observés qu'au repos. Essai demandé :
   PC des vCPU et registres ch5..8 pendant un blocage, et chaînage des lignes « caught up ». Si l'hypothèse est
   confirmée : correctif 03 du simulateur, présenté à l'utilisateur avant usage.
+  **Affaiblie (2026-12-06)** par le chaînage des lignes de p1/p3 : les rafales font 2 à 15 tours au pas de ≈ 30 µs
+  (printk ≈ 20 µs + 10), puis la boucle sort ; il y a 8 à 540 ms entre les rafales. Le noyau vit, la tempête serait
+  un symptôme. Piste suivante : espace utilisateur ou gel des tâches, en lien avec usb-socket (arrêt avec câble USB
+  branché ?). Mesure B en cours : PC des CPU, klog/dmesg sans hwtimer, état de l'USB.
 - Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
   le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,
   tantôt par un watchdog. Non bloquant (pas le paquet), mais à comprendre.
