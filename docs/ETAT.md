@@ -67,7 +67,11 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   **Affaiblie (2026-12-06)** par le chaînage des lignes de p1/p3 : les rafales font 2 à 15 tours au pas de ≈ 30 µs
   (printk ≈ 20 µs + 10), puis la boucle sort ; il y a 8 à 540 ms entre les rafales. Le noyau vit, la tempête serait
   un symptôme. Piste suivante : espace utilisateur ou gel des tâches, en lien avec usb-socket (arrêt avec câble USB
-  branché ?). Mesure B en cours : PC des CPU, klog/dmesg sans hwtimer, état de l'USB.
+  branché ?). Mesure B : 4 essais sans blocage (bilan avec usb-socket : 8 OK, 3 bloqués). **p1 et p3 avaient bloqué
+  sans aucun pair USB** ⇒ piste « session USB ouverte » écartée. Les 3 blocages sont groupés dans le temps (4 déc.,
+  11:45 à 12:22) ⇒ charge de l'hôte suspectée. Essai suivant : charge de l'hôte provoquée (processus python, 10 puis
+  16 sur 12 cœurs), une seule variable, sonde HMP au premier blocage. Le qemu.log ne journalise rien de l'USB, et
+  l'anneau klog Sony est figé après la reprise (pas un marqueur).
 - Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
   le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,
   tantôt par un watchdog. Non bloquant (pas le paquet), mais à comprendre.
