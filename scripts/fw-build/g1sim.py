@@ -37,6 +37,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -311,8 +312,26 @@ def install(C, s, dat: Path, port: int, work: Path, updater_wait: float, events:
                   f"({i - 1} relance(s) de pmca-console ; journaux usb-*.log, capture g1-blocage.png)")
 
 
-def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, port: int,
-        updater_kmods: Path | None = None, machine: Path | None = None, sans_wbi: bool = False) -> dict:
+def prepare_nand(C, work: Path, dump: Path | None, nand_base: Path | None) -> Path:
+    """NAND émulée de l'essai. Depuis un dump brut (/dev/nflasha, 506 462 208 o) : provisionnée par la machine
+    (completa.nand). Depuis la NAND émulée laissée par l'étape précédente (--nand, format de la machine, plus grande que
+    le dump) : simple COPIE, car la reprovisionner déborde du périphérique (« a6kcopy: write failed », G1 du 2026-12-06)."""
+    out = work / "escalera.nand"
+    if nand_base is not None:
+        if dump is not None:
+            raise G1Error("--dump et --nand sont exclusifs")
+        if nand_base.resolve() == out.resolve():
+            raise G1Error("--nand ne peut pas être la NAND de sortie de l'essai")
+        shutil.copyfile(nand_base, out)
+        return out
+    if dump is None:
+        raise G1Error("--dump ou --nand requis")
+    return C.nand(None, out, dump=dump)
+
+
+def run(dat: Path, work: Path, dump: Path | None, minutes: float, updater_wait: float, port: int,
+        updater_kmods: Path | None = None, machine: Path | None = None, sans_wbi: bool = False,
+        nand_base: Path | None = None) -> dict:
     if machine:
         os.environ["A6000_COMPLETO"] = str(machine.resolve())    # lu par completa.py à l'import
     sys.path[:0] = [str(REF / "scripts"), str(REF / "scripts" / "emu")]
@@ -327,7 +346,8 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
         import simloader
         res["chargeur_bis"] = simloader.build(Path(C.E), updater_kmods, work / "loader-bis.cpio")
         os.environ["A6K_LOADER"] = res["chargeur_bis"]["loader"]
-    n = C.nand(None, work / "escalera.nand", dump=dump)
+    res["nand_base"] = str(nand_base) if nand_base else None
+    n = prepare_nand(C, work, dump, nand_base)
     s = C.Sesion(n, work / "vm", ("-M", f"sony-a6000,rtc-lost=on,usb-socket=127.0.0.1:{port}"))
     res["sans_wbi"] = sans_wbi
     sealed, erreurs = False, []
@@ -395,7 +415,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dat", type=Path)
     ap.add_argument("dossier", type=Path)
-    ap.add_argument("--dump", type=Path, required=True)
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--dump", type=Path, help="dump brut de la caméra (/dev/nflasha) : NAND provisionnée par la machine")
+    src.add_argument("--nand", type=Path, help="NAND émulée laissée par l'étape précédente (copiée telle quelle)")
     ap.add_argument("--minutes", type=float, default=20, help="attente max. de l'interface après chaque démarrage")
     ap.add_argument("--updater-wait", type=float, default=10, help="attente max. de l'updater après SWITCH_MODE (min)")
     ap.add_argument("--port", type=int, default=7643)
@@ -405,7 +427,7 @@ def main(argv=None) -> int:
     ap.add_argument("--sans-wbi", action="store_true", help="paquet sans nflasha5 (/usr modifié, R4) : premier "
                     "démarrage à froid exigé")
     a = ap.parse_args(argv)
-    res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods, a.machine, a.sans_wbi)
+    res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods, a.machine, a.sans_wbi, a.nand)
     print(json.dumps({k: res[k] for k in ("ok", "installe", "demarrage_1", "demarrage_2",
                                                         "parcours_conforme", "non_concluant", "charge_hote",
                                                         "correctif_devinfo", "correctif_timer", "evenements")

@@ -232,6 +232,35 @@ def test_non_concluant_only_for_blocked_power_off():
     assert G.host_load() is None or len(G.host_load()) == 3
 
 
+def test_prepare_nand_chain_copies_emulated_nand():
+    """Retour chaîné sur la NAND émulée de l'expérimental : copie, pas de reprovisionnement (débordement du 2026-12-06)."""
+    class C:
+        calls = []
+
+        @staticmethod
+        def nand(paquete, salida, dump=None):
+            C.calls.append(dump)
+            salida.write_bytes(b"provisionnee")
+            return salida
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        prev = t / "prev.nand"
+        prev.write_bytes(b"etat de l'experimental")
+        w = t / "w"
+        w.mkdir()
+        out = G.prepare_nand(C, w, None, prev)
+        assert out.read_bytes() == b"etat de l'experimental" and not C.calls, "copie sans provisionnement"
+        assert prev.read_bytes() == b"etat de l'experimental", "l'entrée n'est pas modifiée"
+        out2 = G.prepare_nand(C, w, t / "dump.bin", None)
+        assert out2.read_bytes() == b"provisionnee" and C.calls == [t / "dump.bin"]
+        for args in ((t / "dump.bin", prev), (None, None), (None, out)):
+            try:
+                G.prepare_nand(C, w, *args)
+            except G.G1Error:
+                continue
+            raise AssertionError(f"accepté à tort : {args}")
+
+
 def test_watchdog_detection():
     assert G.WATCHDOG.search("cxd4115-wdt: watchdog expired at 123462 ms ... resetting system")
     assert G.FACTOR13.search("a6000: sub-micro power cycle (factor 13)")

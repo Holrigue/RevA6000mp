@@ -221,7 +221,7 @@ def cmd_g1(a) -> int:
     man = json.loads((a.out / "manifest.json").read_text(encoding="utf-8"))
     py = REF / ".venv" / "bin" / "python"
     py = py if py.is_file() else Path(sys.executable)
-    steps, nand_in = [], a.dump
+    steps, nand_in, nand_opt = [], a.dump, "--dump"    # --dump : dump brut ; --nand : NAND émulée de l'étape précédente
     # Témoin (--temoin) : le retour (contenu Sony officiel 3.21 intact) installé seul sur le dump d'origine, AVANT
     # l'expérimental. Il mesure la fidélité du simulateur sur ce parcours : s'il échoue, l'échec vient du simulateur,
     # pas de notre paquet, et G1 n'est pas concluant.
@@ -233,7 +233,7 @@ def cmd_g1(a) -> int:
             # Relance seulement si l'essai est NON CONCLUANT (extinction tiède bloquée, défaut intermittent connu du
             # simulateur, docs/ETAT.md) : nouvelle copie, même entrée. Tout autre échec arrête G1.
             work = a.out / (f"g1-{name}" if k == 0 else f"g1-{name}-relance{k}")
-            cmd = [str(py), str(HERE / "g1sim.py"), man[role]["dat"], str(work), "--dump", str(nand_in),
+            cmd = [str(py), str(HERE / "g1sim.py"), man[role]["dat"], str(work), nand_opt, str(nand_in),
                    "--minutes", str(a.minutes), "--updater-wait", str(a.updater_wait)]
             if a.updater_kmods:
                 cmd += ["--updater-kmods", str(a.updater_kmods.resolve())]
@@ -273,7 +273,7 @@ def cmd_g1(a) -> int:
                       "le paquet expérimental")
             break
         if name != "temoin":
-            nand_in = Path(res["nand"])     # le retour s'installe sur l'état laissé par l'expérimental
+            nand_in, nand_opt = Path(res["nand"]), "--nand"   # le retour s'installe sur l'état laissé par l'expérimental
     expected = len(plan)
     man["g1"] = {"date": time.strftime("%Y-%m-%d %H:%M:%S"), "etapes": steps,
                  "ok": len(steps) == expected and all(s["ok"] for s in steps)}

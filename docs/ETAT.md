@@ -99,8 +99,19 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   (avant : 20 à 240 s) ; interface en 111 à 198 s (avant : 113 à 520 s). Mémoire de l'hôte hors de cause (≥ 10,8 Go
   disponibles, aucun swap). Il reste des arrêts lents à 2 cœurs, et 4 essais restent peu : le lien de cause avec le
   blocage est **probable, pas prouvé**. Filet : la règle de relance.
-- **Prochaine action** : chaîne G1 complète sur `completo-reva` (02 + 03), sans confinement, PC au repos, mémoire
-  relevée.
+- **1re chaîne G1 complète sur `completo-reva` (02 + 03)**, 2026-12-06, 13:36 à 15:06, sans confinement, mémoire ≥ 11 Go :
+  - **Témoin (retour Sony) : OK.** Installé ; 1er démarrage par reprise d'image ; interface ; cycle d'alimentation
+    OK ; interface ; 0 watchdog depuis l'updater ; 0 relance.
+  - **Canari 3.30 : OK.** Installé ; 1er démarrage **à froid** (kernel 3 478 912 o + initrd depuis la NAND) ;
+    interface ; cycle OK ; interface ; 0 watchdog ; 0 relance.
+  - **Les 4 captures (témoin et canari) sont identiques à l'octet** : écran de prise de vue complet (NO CARD,
+    SteadyShot, barre du bas 30" F-- ±0.0 ISO AUTO), 4307 pixels.
+  - **Retour 3.31 : non exécuté.** C'est un défaut de NOTRE chaînage : fwbuild passait la NAND émulée de l'expérimental
+    (537 935 872 o) comme « dump » à reprovisionner (506 462 208 o attendus), d'où « a6kcopy: write failed at
+    0x1e300000 ». Corrigé : `g1sim --nand` copie la NAND émulée telle quelle (`prepare_nand`), fwbuild l'utilise pour
+    le retour. Rien n'est conclu sur le paquet retour.
+- **Prochaine action** : relancer la chaîne complète (2e passage du témoin et du canari = mesure de répétabilité),
+  retour compris.
 - **Règle G1 adoptée (2026-12-06)** : une extinction tiède bloquée, si c'est la seule anomalie, rend l'essai
   « non concluant » ; il est relancé 2 fois au plus, et la loadavg de l'hôte est consignée
   ([`fw-build.md`](fw-build.md), méthode, point 4). Ce n'est pas un changement de délai. Le qemu.log ne journalise rien de l'USB, et
@@ -108,8 +119,8 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
 - Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
   le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,
   tantôt par un watchdog. Non bloquant (pas le paquet), mais à comprendre.
-- Barre du bas absente de l'écran de prise de vue du témoin : affichage réduit après reprise avec horloge perdue ?
-  Non vérifié ; comparer les captures de l'expérimental à celles du témoin.
+- ~~Barre du bas absente de l'écran du témoin~~ : présente dans les captures du 2026-12-06 (témoin et canari
+  identiques à l'octet).
 - Le retour a-t-il réécrit `nflasha5` ? L'image reprise après l'installation est identique (1164 sections) : WBI du
   dump ou WBI identique du paquet, non tranché.
 - Extinction « factor 8 » vers 45 s sur certains démarrages à froid depuis la nuit du 3 au 4 (aussi sans le
