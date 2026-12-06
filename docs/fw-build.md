@@ -144,6 +144,13 @@ Un G1 n'est concluant que si le simulateur est d'abord fidèle **sur le même pa
      (`watchdog_avant_installation`) comme défaut de fidélité du simulateur, non bloquants ;
    - chemins (`demarrage_1`, `demarrage_2`, `LD3`) identiques à ceux du témoin, hormis la différence attendue
      froid/image due à la WBI.
+4. **Extinction tiède bloquée = NON CONCLUANT, relancé** (décision du 2026-12-06). Le simulateur bloque parfois
+   l'arrêt : pas de « sub-micro power off », 3 essais sur 15, contenu Sony officiel compris (témoin 4). Voir
+   [`ETAT.md`](ETAT.md). Si c'est la **seule** anomalie (installation, 1er démarrage, interface et watchdogs
+   conformes), `g1sim` marque l'essai `non_concluant` et `fwbuild.py g1` relance l'étape sur une nouvelle copie,
+   `RELANCES_MAX` = 2 fois au plus (dossiers `g1-<étape>-relance<k>`). Le manifeste consigne `relances` et chaque
+   `tentatives[]`. Un paquet qui bloquerait l'arrêt à chaque fois reste en échec. Chaque `g1.json` relève la loadavg
+   de l'hôte (`charge_hote` : début, installation, cycle, fin).
 
    « WBI scellée » n'est plus un critère : l'échelle BIS qui la scelle en 20 min est celle des CFW BIS
    d'a6000-fw-decomp (marqueurs posés par leur installation), pas celle d'un paquet Sony ou d'un canari sans WBI.

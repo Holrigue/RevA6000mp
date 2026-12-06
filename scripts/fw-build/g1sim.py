@@ -175,20 +175,45 @@ def reach_ui(C, s, work: Path, name: str, minutes: float, info: dict | None = No
     return False
 
 
-def power_cycle(s) -> bool:
-    """Interrupteur OFF (Sesion.apaga), puis ON ; repli sur system_wakeup si aucun power-on n'est relevé."""
+CYCLE_OK, SANS_EXTINCTION, SANS_RALLUMAGE = "ok", "sans_extinction", "sans_rallumage"
+
+
+def power_cycle(s) -> str:
+    """Interrupteur OFF (Sesion.apaga), puis ON ; repli sur system_wakeup si aucun power-on n'est relevé.
+    Renvoie CYCLE_OK, SANS_EXTINCTION (pas de « sub-micro power off » : défaut intermittent connu du simulateur,
+    docs/ETAT.md) ou SANS_RALLUMAGE."""
     if not s.apaga():
-        return False
+        return SANS_EXTINCTION
     n = len(POWER_ON.findall(s.qemu_log()))
     time.sleep(5)
     s.tecla("o")
     for _ in range(10):
         time.sleep(3)
         if len(POWER_ON.findall(s.qemu_log())) > n:
-            return True
+            return CYCLE_OK
     s.hmp("system_wakeup")
     time.sleep(10)
-    return len(POWER_ON.findall(s.qemu_log())) > n
+    return CYCLE_OK if len(POWER_ON.findall(s.qemu_log())) > n else SANS_RALLUMAGE
+
+
+def host_load() -> list[float] | None:
+    """loadavg de l'hôte (1, 5, 15 min), consignée dans g1.json : les blocages d'extinction connus sont soupçonnés
+    d'être liés à la charge de l'hôte."""
+    try:
+        return [round(x, 2) for x in os.getloadavg()]
+    except OSError:
+        return None
+
+
+def non_concluant(res: dict, erreurs: list) -> bool:
+    """Essai NON CONCLUANT (simulateur) et non en échec : installation, 1er démarrage et interface conformes, aucun
+    watchdog, et la seule anomalie est l'extinction tiède qui n'aboutit pas. Ce blocage est intermittent et touche
+    aussi le contenu Sony officiel (témoin) : fwbuild.py g1 relance alors l'étape (RELANCES_MAX fois au plus). Un
+    paquet qui bloquerait l'extinction à chaque fois reste donc en échec."""
+    d2 = res.get("demarrage_2") or {}
+    return (bool(res.get("installe")) and bool((res.get("demarrage_1") or {}).get("interface"))
+            and d2.get("cycle") == SANS_EXTINCTION and len(erreurs) == 1
+            and not (res.get("anomalies") or {}).get("watchdog"))
 
 
 BIS_RESETS_MAX = 2
@@ -299,11 +324,13 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
     s = C.Sesion(n, work / "vm", ("-M", f"sony-a6000,rtc-lost=on,usb-socket=127.0.0.1:{port}"))
     res["sans_wbi"] = sans_wbi
     sealed, erreurs = False, []
+    res["charge_hote"] = {"debut": host_load()}
     try:
         time.sleep(60)                           # reprise de la WBI jusqu'à l'écran de prise de vue
         try:
             install(C, s, dat, port, work, updater_wait, res["evenements"])
             res["installe"] = True
+            res["charge_hote"]["installation"] = host_load()
         except G1Error as e:
             res["installe"], res["erreur"] = False, str(e)
             try:
@@ -322,13 +349,16 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
                 erreurs.append(f"interface non atteinte en {minutes:g} min après l'installation (interface-1.png)")
             else:
                 cycle_debut = len(s.qemu_log().splitlines())
+                res["charge_hote"]["cycle"] = host_load()
                 cycle = power_cycle(s)
                 info2: dict = {}
-                ui2 = cycle and reach_ui(C, s, work, "interface-2", minutes, info2)
+                ui2 = cycle == CYCLE_OK and reach_ui(C, s, work, "interface-2", minutes, info2)
                 res["demarrage_2"] = {"cycle": cycle, "interface": ui2, "ecran": info2,
                                       "chemins": boot_paths(s.qemu_log().splitlines()[cycle_debut:])}
-                if not cycle:
-                    erreurs.append("cycle d'alimentation sans extinction ou sans rallumage relevé")
+                if cycle == SANS_EXTINCTION:
+                    erreurs.append("extinction tiède non aboutie (pas de « sub-micro power off »)")
+                elif cycle == SANS_RALLUMAGE:
+                    erreurs.append("cycle d'alimentation : extinction relevée, rallumage non relevé")
                 elif not ui2:
                     erreurs.append(f"interface non atteinte en {minutes:g} min après le cycle (interface-2.png)")
             try:
@@ -348,6 +378,8 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
         res["erreur"] = (res.get("erreur", "") + " ; " if res.get("erreur") else "") + \
             "redémarrage par le watchdog depuis le début de l'installation : parcours non conforme, essai G1 invalide"
     res["ok"] = bool(res.get("installe")) and not erreurs and res["parcours_conforme"]
+    res["non_concluant"] = non_concluant(res, erreurs)
+    res["charge_hote"]["fin"] = host_load()
     (work / "g1.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
     return res
 
@@ -368,7 +400,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods, a.machine, a.sans_wbi)
     print(json.dumps({k: res[k] for k in ("ok", "installe", "demarrage_1", "demarrage_2",
-                                                        "parcours_conforme", "correctif_devinfo", "evenements")
+                                                        "parcours_conforme", "non_concluant", "charge_hote",
+                                                        "correctif_devinfo", "evenements")
                                     if k in res}
                      | ({"erreur": res["erreur"]} if res.get("erreur") else {}), ensure_ascii=False, indent=1))
     return 0 if res["ok"] else 1

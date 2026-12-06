@@ -194,6 +194,44 @@ def test_lit_pixels_dark_shooting_screen():
     assert G.lit_pixels(b"\x20\x20\x20" * 1000) == 0, "bruit sombre non compté"
 
 
+class FakeCycle:
+    """Session pour power_cycle : apaga() réussit ou non ; power-on ajouté au log après la touche « o »."""
+    def __init__(self, off_ok, on_ok):
+        self.off_ok, self.on_ok, self.log = off_ok, on_ok, "sony-a6000: power-on\n"
+
+    def apaga(self):
+        return self.off_ok
+
+    def qemu_log(self):
+        return self.log
+
+    def tecla(self, k):
+        if self.on_ok:
+            self.log += "sony-a6000: power-on\n"
+
+    def hmp(self, cmd):
+        pass
+
+
+def test_power_cycle_states():
+    G.time.sleep = lambda s: None   # noqa: E731
+    assert G.power_cycle(FakeCycle(False, True)) == G.SANS_EXTINCTION
+    assert G.power_cycle(FakeCycle(True, True)) == G.CYCLE_OK
+    assert G.power_cycle(FakeCycle(True, False)) == G.SANS_RALLUMAGE
+
+
+def test_non_concluant_only_for_blocked_power_off():
+    base = {"installe": True, "demarrage_1": {"interface": True}, "anomalies": {"watchdog": []},
+            "demarrage_2": {"cycle": G.SANS_EXTINCTION}}
+    assert G.non_concluant(base, ["extinction tiède non aboutie"])
+    assert not G.non_concluant(base, ["extinction", "premier démarrage pas à froid"]), "autre erreur : échec"
+    assert not G.non_concluant(base | {"anomalies": {"watchdog": ["x"]}}, ["e"]), "watchdog : échec"
+    assert not G.non_concluant(base | {"demarrage_2": {"cycle": G.SANS_RALLUMAGE}}, ["e"]), "rallumage : échec"
+    assert not G.non_concluant(base | {"demarrage_1": {"interface": False}}, ["e"]), "interface : échec"
+    assert not G.non_concluant(base | {"installe": False}, ["e"])
+    assert G.host_load() is None or len(G.host_load()) == 3
+
+
 def test_watchdog_detection():
     assert G.WATCHDOG.search("cxd4115-wdt: watchdog expired at 123462 ms ... resetting system")
     assert G.FACTOR13.search("a6000: sub-micro power cycle (factor 13)")

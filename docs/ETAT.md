@@ -75,7 +75,12 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   **Résultat c3** : 4/4 aboutissent (8 threads de QEMU vérifiés sur 0-2, interface à 119-120 s). Un essai lent :
   décision à ~60 s, 215 acks au lieu d'~75 ⇒ la durée de l'arrêt varie, avec une longue queue ; les blocages en
   seraient l'extrême ? Bilan avec usb-socket : **12 OK, 3 bloqués**, les 3 le 4 déc. entre 11:45 et 12:20. La
-  privation à 3 cœurs ne suffit pas à reproduire le blocage. Le qemu.log ne journalise rien de l'USB, et
+  privation à 3 cœurs ne suffit pas à reproduire le blocage. Essai c2 (2 cœurs, 4 essais) en cours : dernier essai
+  de reproduction (l'utilisateur m'a laissé choisir la suite). Le ménage des copies de `diag/` est reporté à la fin
+  de l'enquête.
+- **Règle G1 adoptée (2026-12-06)** : une extinction tiède bloquée, si c'est la seule anomalie, rend l'essai
+  « non concluant » ; il est relancé 2 fois au plus, et la loadavg de l'hôte est consignée
+  ([`fw-build.md`](fw-build.md), méthode, point 4). Ce n'est pas un changement de délai. Le qemu.log ne journalise rien de l'USB, et
   l'anneau klog Sony est figé après la reprise (pas un marqueur).
 - Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
   le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,

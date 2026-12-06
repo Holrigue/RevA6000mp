@@ -211,6 +211,9 @@ def cmd_retour(a) -> int:
     return 0
 
 
+RELANCES_MAX = 2   # relances d'une étape G1 NON CONCLUANTE (extinction tiède bloquée), décision du 2026-12-06 (docs/ETAT.md)
+
+
 def cmd_g1(a) -> int:
     """Simulateur : installe le(s) .dat par l'updater Sony (USB virtuel) dans la machine complète, en reprenant la
     WBI comme le vrai boîtier, sur une COPIE du dump. Expérimental puis retour. Voir g1sim.py (attente bornée de
@@ -225,19 +228,30 @@ def cmd_g1(a) -> int:
     plan = ([("temoin", "retour")] if a.temoin and "retour" in man else []) + \
         [(r, r) for r in ("experimental", "retour") if r in man]
     for name, role in plan:
-        work = a.out / f"g1-{name}"
-        cmd = [str(py), str(HERE / "g1sim.py"), man[role]["dat"], str(work), "--dump", str(nand_in),
-               "--minutes", str(a.minutes), "--updater-wait", str(a.updater_wait)]
-        if a.updater_kmods:
-            cmd += ["--updater-kmods", str(a.updater_kmods.resolve())]
-        if a.machine:
-            cmd += ["--machine", str(a.machine.resolve())]
-        if man[role].get("sans_wbi"):
-            cmd += ["--sans-wbi"]
-        print("$", " ".join(cmd))
-        rc = subprocess.run(cmd, cwd=REF, check=False).returncode
-        res_file = work / "g1.json"
-        res = json.loads(res_file.read_text(encoding="utf-8")) if res_file.is_file() else {}
+        tentatives = []
+        for k in range(RELANCES_MAX + 1):
+            # Relance seulement si l'essai est NON CONCLUANT (extinction tiède bloquée, défaut intermittent connu du
+            # simulateur, docs/ETAT.md) : nouvelle copie, même entrée. Tout autre échec arrête G1.
+            work = a.out / (f"g1-{name}" if k == 0 else f"g1-{name}-relance{k}")
+            cmd = [str(py), str(HERE / "g1sim.py"), man[role]["dat"], str(work), "--dump", str(nand_in),
+                   "--minutes", str(a.minutes), "--updater-wait", str(a.updater_wait)]
+            if a.updater_kmods:
+                cmd += ["--updater-kmods", str(a.updater_kmods.resolve())]
+            if a.machine:
+                cmd += ["--machine", str(a.machine.resolve())]
+            if man[role].get("sans_wbi"):
+                cmd += ["--sans-wbi"]
+            print("$", " ".join(cmd))
+            rc = subprocess.run(cmd, cwd=REF, check=False).returncode
+            res_file = work / "g1.json"
+            res = json.loads(res_file.read_text(encoding="utf-8")) if res_file.is_file() else {}
+            tentatives.append({"dossier": str(work), "ok": rc == 0 and bool(res.get("ok")),
+                               "non_concluant": bool(res.get("non_concluant")), "erreur": res.get("erreur"),
+                               "charge_hote": res.get("charge_hote")})
+            if not res.get("non_concluant"):   # non concluant implique « pas ok »
+                break
+            print(f"{name} : NON CONCLUANT (extinction tiède bloquée, défaut connu du simulateur), relance "
+                  f"{k + 1}/{RELANCES_MAX}" if k < RELANCES_MAX else f"{name} : extinction bloquée à chaque essai")
         ok = rc == 0 and bool(res.get("ok"))
         steps.append({"etape": name, "role": role, "version": man[role]["version"], "ok": ok, "rc": rc,
                       "installe": res.get("installe"), "sans_wbi": man[role].get("sans_wbi"),
@@ -245,8 +259,12 @@ def cmd_g1(a) -> int:
                       "sellada": res.get("sellada"),
                       "parcours_conforme": res.get("parcours_conforme"), "erreur": res.get("erreur"),
                       "evenements": res.get("evenements", []), "anomalies": res.get("anomalies"),
-                      "pasos": res.get("pasos", []), "correctif_devinfo": res.get("correctif_devinfo"), "captures": [str(work / "interface-1.png"), str(work / "interface-2.png")]})
-        print(f"{name} {man[role]['version']} : " + ("installé, démarrages conformes, interface atteinte deux fois, aucun watchdog" if ok
+                      "pasos": res.get("pasos", []), "correctif_devinfo": res.get("correctif_devinfo"), "relances": len(tentatives) - 1,
+                      "tentatives": tentatives, "charge_hote": res.get("charge_hote"),
+                      "captures": [str(work / "interface-1.png"), str(work / "interface-2.png")]})
+        relances = f" (après {len(tentatives) - 1} relance(s) pour extinction bloquée)" if len(tentatives) > 1 else ""
+        print(f"{name} {man[role]['version']} : " + ("installé, démarrages conformes, interface atteinte deux fois, "
+                                                     "aucun watchdog" + relances if ok
                                                      else f"ÉCHEC — {res.get('erreur', 'voir ' + str(work))}"))
         if not ok:
             if name == "temoin":
