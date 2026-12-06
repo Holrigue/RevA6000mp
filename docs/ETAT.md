@@ -78,6 +78,13 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   privation à 3 cœurs ne suffit pas à reproduire le blocage. Essai c2 (2 cœurs, 4 essais) en cours : dernier essai
   de reproduction (l'utilisateur m'a laissé choisir la suite). Le ménage des copies de `diag/` est reporté à la fin
   de l'enquête.
+- **Essai c2 (2 cœurs) : BLOQUÉ au 1er essai** (2026-12-06), mais autrement que p1/p3 : aucun ack, la requête
+  d'arrêt n'est jamais envoyée. Sondes HMP (symboles résolus par le kallsyms du noyau 3.0.27 du dump de la caméra
+  « senser-shell ») : les **4 CPU sont au repos** (`cpu_v7_do_idle+8`, LR `default_idle+0x28`), rien n'est exécutable,
+  et aucun CPU n'est dans `hwtimer_on` ⇒ **hypothèse de la boucle réfutée**. Les compteurs ch5..8 sont **décalés de
+  ~200 ms** (ch5 en retard), alors qu'ils sont synchronisés sur le silicium ⇒ défaut du modèle du timer (recalage à
+  chaque écriture de CTRL) ⇒ **correctif 03** ([`fw-build.md`](fw-build.md)). Le lien avec le blocage reste à mesurer :
+  c2 sans, puis avec le correctif 03.
 - **Règle G1 adoptée (2026-12-06)** : une extinction tiède bloquée, si c'est la seule anomalie, rend l'essai
   « non concluant » ; il est relancé 2 fois au plus, et la loadavg de l'hôte est consignée
   ([`fw-build.md`](fw-build.md), méthode, point 4). Ce n'est pas un changement de délai. Le qemu.log ne journalise rien de l'USB, et

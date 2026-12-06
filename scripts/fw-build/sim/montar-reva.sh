@@ -1,6 +1,7 @@
 #!/bin/bash
 # RevA6000mp — machine complète dédiée au G1 (completo-reva) : la machine d'a6000-fw-decomp (montar.sh, a6k-emulator
-# 28455f9 + ses correctifs), puis le correctif 02 de RevA6000mp (dev-info NAND selon le chemin, devinfo_par_chemin.py),
+# 28455f9 + ses correctifs), puis les correctifs de RevA6000mp : 02 (dev-info NAND selon le chemin, devinfo_par_chemin.py) et 03
+# (compteurs du timer sans dérive, timer_sans_derive.py),
 # puis recompilation. Ne touche ni ~/.cache/a6000-emu/completo ni les dépôts de référence. Idempotent.
 #   REVA_COMPLETO=<dir>  dossier de la copie (par défaut ~/.cache/a6000-emu/completo-reva)
 # Ensuite : fwbuild.py g1 … --machine <dir>
@@ -31,8 +32,11 @@ if [ ! -d "$MAQ/pmca/pmca/firmware" ]; then
   echo "montar-reva : pmca/firmware repris de Sony-PMCA-RE"
 fi
 SRC="$MAQ/a6000-qemu/qemu/hw/arm/sony_a6000.c"
+TIM="$MAQ/a6000-qemu/qemu/hw/timer/cxd4115_timer.c"
 python3 -I "$HERE/devinfo_par_chemin.py" "$SRC"
+python3 -I "$HERE/timer_sans_derive.py" "$TIM"     # correctif 03 : compteurs du timer sans dérive
 echo "montar-reva : compilation de QEMU"
 (cd "$MAQ/a6000-qemu/qemu/build" && ninja qemu-system-arm > "$MAQ/build-reva.log")
 grep -q "RevA6000mp:02-devinfo-par-chemin" "$SRC"
+grep -q "RevA6000mp:03-timer-sans-derive" "$TIM"
 echo "montar-reva : prêt dans $MAQ (fwbuild.py g1 … --machine $MAQ)"

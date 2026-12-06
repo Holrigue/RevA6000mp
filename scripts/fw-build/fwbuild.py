@@ -259,7 +259,8 @@ def cmd_g1(a) -> int:
                       "sellada": res.get("sellada"),
                       "parcours_conforme": res.get("parcours_conforme"), "erreur": res.get("erreur"),
                       "evenements": res.get("evenements", []), "anomalies": res.get("anomalies"),
-                      "pasos": res.get("pasos", []), "correctif_devinfo": res.get("correctif_devinfo"), "relances": len(tentatives) - 1,
+                      "pasos": res.get("pasos", []), "correctif_devinfo": res.get("correctif_devinfo"),
+                      "correctif_timer": res.get("correctif_timer"), "relances": len(tentatives) - 1,
                       "tentatives": tentatives, "charge_hote": res.get("charge_hote"),
                       "captures": [str(work / "interface-1.png"), str(work / "interface-2.png")]})
         relances = f" (après {len(tentatives) - 1} relance(s) pour extinction bloquée)" if len(tentatives) > 1 else ""

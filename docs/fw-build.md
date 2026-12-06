@@ -222,7 +222,29 @@ Les modules viennent du `nflasha1` **du dump de l'utilisateur** et ne vont jamai
 3. le décompresser (`fsck.cramfs -x initrd initrd.img`) ;
 4. passer `initrd/kmod` à g1 (`devno`, `dmac`, `ldec`, `lld`, `nand`) avec `--updater-kmods`.
 
+### Correctif 03 du simulateur : compteurs du timer sans dérive (2026-12-06)
+Mesuré pendant un blocage de l'extinction (essai c2, QEMU confiné sur 2 cœurs) : les 4 CPU sont au repos
+(`cpu_v7_do_idle`, appelé par `default_idle`), aucun n'est coincé dans `hwtimer_on`. En revanche, les compteurs par
+CPU du hwtimer Sony (ch5..8, PA `0xF2403500 + 0x100·n`, +0xC) sont décalés de façon stable : ch5 a environ 200 ms de
+retard sur ch6, et ch8 3 ms sur ch7. Sur le silicium, `hwtimer_sync_timers()` les démarre ensemble et ils restent
+alignés.
+
+Cause, dans le modèle `hw/timer/cxd4115_timer.c` : `chan_set_ctrl` recale la base du compteur à chaque écriture de
+CTRL, ce qui perd la fraction de tick (`muldiv64`) et le temps entre deux lectures de l'horloge. Le pilote réécrit
+CTRL à chaque armement, ce qui fait environ 0,4 s de dérive pour 400 s à 2 000 écritures/s (reproduit par le test).
+
+`sim/timer_sans_derive.py` ne recale plus la base d'un canal qui tourne avant et après, à la même fréquence. Il est
+appliqué par `montar-reva.sh`, et `g1.json` le consigne dans `correctif_timer`. Le lien entre cette dérive et le
+blocage de l'extinction **reste à mesurer** : c2 sans puis avec le correctif.
+
+Écart relevé, non corrigé (une variable à la fois) : d'après `regs-timer.h` de Sony, l'autorisation d'interruption est
+TMINT = bit 8, et le mode est dans les bits 5:4. Le modèle prend le bit 1 (qui fait partie du diviseur) pour
+l'autorisation, et le bit 8 pour « reload ». Pour le hwtimer, INT_OFF (0x1032) n'y masque donc pas l'interruption.
+
 ## Tests
+- `scripts/fw-build/sim/test_timer_sans_derive.py` : correctif 03. Il compile l'original et le corrigé avec des
+  bouchons, puis vérifie la dérive (reproduite, puis nulle), l'arrêt/redémarrage du compteur, l'idempotence et les refus.
+  Il tourne en CI.
 - `scripts/fw-build/sim/test_devinfo_par_chemin.py` : correctif 02 sur une source réduite aux ancres (placement
   après la décision `hot`, idempotence, refus d'une source inattendue ou d'un correctif partiel, valeurs, compilation
   du code inséré si gcc est présent). Il tourne en CI.

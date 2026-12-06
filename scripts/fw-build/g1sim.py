@@ -77,6 +77,12 @@ def devinfo_patched(machine: Path) -> bool:
     return src.is_file() and "RevA6000mp:02-devinfo-par-chemin" in src.read_text(errors="replace")
 
 
+def timer_patched(machine: Path) -> bool:
+    """La machine porte-t-elle le correctif 03 (compteurs du timer sans dérive, sim/timer_sans_derive.py) ?"""
+    src = machine / "qemu" / "hw" / "timer" / "cxd4115_timer.c"
+    return src.is_file() and "RevA6000mp:03-timer-sans-derive" in src.read_text(errors="replace")
+
+
 class G1Error(Exception):
     pass
 
@@ -314,7 +320,8 @@ def run(dat: Path, work: Path, dump: Path, minutes: float, updater_wait: float, 
 
     work.mkdir(parents=True, exist_ok=True)
     res: dict = {"dat": str(dat), "dump": str(dump), "updater_wait_min": updater_wait, "evenements": [],
-                 "machine": str(C.MAQ), "correctif_devinfo": devinfo_patched(Path(C.E))}
+                 "machine": str(C.MAQ), "correctif_devinfo": devinfo_patched(Path(C.E)),
+                 "correctif_timer": timer_patched(Path(C.E))}
     if updater_kmods:
         # correctif du simulateur : l'état MUMIN de l'updater est déposé par son propre nand.ko (simloader.py)
         import simloader
@@ -401,7 +408,7 @@ def main(argv=None) -> int:
     res = run(a.dat, a.dossier, a.dump, a.minutes, a.updater_wait, a.port, a.updater_kmods, a.machine, a.sans_wbi)
     print(json.dumps({k: res[k] for k in ("ok", "installe", "demarrage_1", "demarrage_2",
                                                         "parcours_conforme", "non_concluant", "charge_hote",
-                                                        "correctif_devinfo", "evenements")
+                                                        "correctif_devinfo", "correctif_timer", "evenements")
                                     if k in res}
                      | ({"erreur": res["erreur"]} if res.get("erreur") else {}), ensure_ascii=False, indent=1))
     return 0 if res["ok"] else 1
