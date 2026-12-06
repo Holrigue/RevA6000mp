@@ -15,7 +15,7 @@ l'objet même du projet ; la prudence vise à ne pas perdre la caméra, pas à �
 | Palier | État |
 |---|---|
 | G0 filet de sécurité | 2 dumps ✅. Kit SWD **ou** boîtier donneur : **non décidé** (verrou avant tout flash). L'utilisateur a **une seule caméra** (2026-12-06) : pas de boîtier donneur sous la main, le filet doit être préparé avant le flash. |
-| G1 statique + simulateur | Paire canari 3.30 (texte de `/usr`, sans WBI) + retour 3.31 construite et contrôlée (`fwbuild.py pair`). **Simulateur : G1 OK le 2026-12-06** (témoin, canari, retour ; 2 passages). Audit statique : à faire. |
+| G1 statique + simulateur | Paire canari 3.30 (texte de `/usr`, sans WBI) + retour 3.31 construite et contrôlée (`fwbuild.py pair`). **Simulateur : G1 OK le 2026-12-06** (témoin, canari, retour ; 2 passages). **Audit statique OK** (un seul fichier changé). **G1 terminé.** |
 | G2 canari réel | Pas commencé. Exige G0, G1 concluant et le feu vert de l'utilisateur. |
 
 ## Simulateur G1 : où on en est
@@ -120,10 +120,23 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   - Mémoire de l'hôte ≥ 11 Go, aucun swap.
   - Écart entre les passages : les watchdogs AVANT installation (système 3.21 d'origine, non bloquants) varient de
     0 à 2.
-- **Prochaine action** : audit statique (`scripts/gui/harness/audita_cfw.py` d'a6000-fw-decomp, celui qui gère les
-  paquets sans WBI) de la 3.30 et, comme contrôle, de la 3.31. Comparaison par blocs des NAND (expérimental → retour)
-  pour savoir si le retour réécrit `nflasha5`. Ensuite : décision G0 (kit SWD, reportée par l'utilisateur), puis feu
-  vert.
+- **Audit statique (2026-12-06, `scripts/gui/harness/audita_cfw.py --completo --sin-arranque`, sans déclaration)** :
+  - **3.30 : verdict AVISO**, attendu puisque rien n'était déclaré.
+    - Conteneur conforme : CRC, 166 532 blocs, updater officiel 3.21, tar de 104 membres, 65 sommes OK.
+    - `nflasha15` : TPZL de 2373 blocs, bloc 0 identique à Sony.
+    - **Pas de `dev/nflasha5`** ⇒ démarrage à froid.
+    - `/usr` comparé à Sony 3.21 : **un seul fichier changé**, `share/network/remotecontrol/index.html` (12 octets,
+      sha256 27365b58…). Aucun ajout, aucun retrait.
+  - **3.31 (contrôle) : verdict OK.** `/usr` sans aucune différence ; `nflasha5` = instantanée Sony à l'octet ;
+    `nflasha15` = Sony.
+  - Non vérifié (NO_VERIFICADO), identique pour les deux : formats UXC non pris en charge par l'outil, recursos/NVRAM
+    non déclarés, démarrage du harnais omis (couvert par G1).
+- `nflasha5` après le retour : la comparaison par blocs physiques n'est **pas concluante**, car MUMIN est une couche
+  de traduction (2 passages identiques diffèrent déjà sur 345 Mio). Tranché autrement : le retour est le tar Sony
+  officiel à l'octet, `nflasha5` compris (audit), installé par l'updater officiel. C'est donc exactement une mise à
+  jour Sony. La lecture logique de `/dev/nflasha5` n'est pas faite ; jugée non nécessaire.
+- **G1 terminé.** Reste avant tout flash : **G0** (kit SWD ; l'utilisateur a choisi de le voir plus tard ; une seule
+  caméra), puis **feu vert explicite** de l'utilisateur dans la session.
 - **Règle G1 adoptée (2026-12-06)** : une extinction tiède bloquée, si c'est la seule anomalie, rend l'essai
   « non concluant » ; il est relancé 2 fois au plus, et la loadavg de l'hôte est consignée
   ([`fw-build.md`](fw-build.md), méthode, point 4). Ce n'est pas un changement de délai. Le qemu.log ne journalise rien de l'USB, et
