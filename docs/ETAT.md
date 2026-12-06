@@ -92,6 +92,15 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   ⇒ la dérive grandit avec le temps. Le correctif 03 est applicable à `completo-reva` (`--check`), mais n'est pas encore
   compilé : on attend l'accord de l'utilisateur. Attention : `completa.dmesg()` rend parfois le log figé dans la WBI au
   lieu du noyau vivant ; lire `__log_buf` à son adresse pour un vrai dmesg.
+- **Correctif 03 compilé dans `completo-reva`** (accord de l'utilisateur relayé par la session locale ; sauvegarde
+  `qemu-system-arm.reva-avant-03`). **c2-03** (4 essais à 2 cœurs) : **dérive supprimée**. Les écarts ch5..8 restants
+  (0,3 à 7,6 ms, sans tendance, de signe dicté par l'ordre de lecture) sont la latence entre deux commandes HMP ; avant
+  le correctif : 23 à 31 ms vers 110 s, et croissants. **0 blocage sur 4** (avant : 1 sur 4). Arrêt en 20 à 130 s
+  (avant : 20 à 240 s) ; interface en 111 à 198 s (avant : 113 à 520 s). Mémoire de l'hôte hors de cause (≥ 10,8 Go
+  disponibles, aucun swap). Il reste des arrêts lents à 2 cœurs, et 4 essais restent peu : le lien de cause avec le
+  blocage est **probable, pas prouvé**. Filet : la règle de relance.
+- **Prochaine action** : chaîne G1 complète sur `completo-reva` (02 + 03), sans confinement, PC au repos, mémoire
+  relevée.
 - **Règle G1 adoptée (2026-12-06)** : une extinction tiède bloquée, si c'est la seule anomalie, rend l'essai
   « non concluant » ; il est relancé 2 fois au plus, et la loadavg de l'hôte est consignée
   ([`fw-build.md`](fw-build.md), méthode, point 4). Ce n'est pas un changement de délai. Le qemu.log ne journalise rien de l'USB, et
@@ -107,7 +116,7 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   correctif 02) : horloge de l'hôte suspectée, non vérifié.
 - Rôle exact des watchdogs avant installation (usb-socket ?) : non établi.
 
-**Prochaine action (après `g1sim.lit_pixels`) :** `fwbuild.py g1 --out <paire-3.30-3.31> --dump <dump> --machine ~/.cache/a6000-emu/completo-reva --temoin`
+**Prochaine action (après les correctifs 02 + 03 et la règle de relance) :** `fwbuild.py g1 --out <paire-3.30-3.31> --dump <dump> --machine ~/.cache/a6000-emu/completo-reva --temoin`
 (témoin Sony officiel → 3.30 → retour 3.31) avec les critères du commit `5fb9d14`, puis analyse.
 Ensuite : audit statique (`audita_cfw.py`), décision G0, feu vert.
 
