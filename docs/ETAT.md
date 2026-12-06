@@ -15,7 +15,7 @@ l'objet même du projet ; la prudence vise à ne pas perdre la caméra, pas à �
 | Palier | État |
 |---|---|
 | G0 filet de sécurité | 2 dumps ✅. Kit SWD **ou** boîtier donneur : **non décidé** (verrou avant tout flash). L'utilisateur a **une seule caméra** (2026-12-06) : pas de boîtier donneur sous la main, le filet doit être préparé avant le flash. |
-| G1 statique + simulateur | Paire canari 3.30 (texte de `/usr`, sans WBI) + retour 3.31 construite et contrôlée (`fwbuild.py pair`). Simulateur : voir ci-dessous. |
+| G1 statique + simulateur | Paire canari 3.30 (texte de `/usr`, sans WBI) + retour 3.31 construite et contrôlée (`fwbuild.py pair`). **Simulateur : G1 OK le 2026-12-06** (témoin, canari, retour ; 2 passages). Audit statique : à faire. |
 | G2 canari réel | Pas commencé. Exige G0, G1 concluant et le feu vert de l'utilisateur. |
 
 ## Simulateur G1 : où on en est
@@ -110,8 +110,20 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
     (537 935 872 o) comme « dump » à reprovisionner (506 462 208 o attendus), d'où « a6kcopy: write failed at
     0x1e300000 ». Corrigé : `g1sim --nand` copie la NAND émulée telle quelle (`prepare_nand`), fwbuild l'utilise pour
     le retour. Rien n'est conclu sur le paquet retour.
-- **Prochaine action** : relancer la chaîne complète (2e passage du témoin et du canari = mesure de répétabilité),
-  retour compris.
+- **2e chaîne G1 complète, 2026-12-06 15:19 à 16:57 (69e85a3, `completo-reva` 02 + 03, sans confinement) : G1 OK.**
+  - Les 3 étapes ont ok=true, avec **0 relance**, 0 watchdog depuis l'updater et parcours conforme.
+  - Témoin : démarrage « image ». Canari 3.30 : démarrage **« froid »**. Retour 3.31, installé sur la NAND laissée par
+    le canari (« Updating from version 3.30 to version 3.31 », 100 %) : démarrage **« image »**.
+  - Pour chaque étape : interface, cycle d'alimentation OK, interface.
+  - **Les 6 captures sont identiques à l'octet**, et identiques à celles du 1er passage.
+  - Répétabilité : le témoin et le canari passent 2 fois sur 2.
+  - Mémoire de l'hôte ≥ 11 Go, aucun swap.
+  - Écart entre les passages : les watchdogs AVANT installation (système 3.21 d'origine, non bloquants) varient de
+    0 à 2.
+- **Prochaine action** : audit statique (`scripts/gui/harness/audita_cfw.py` d'a6000-fw-decomp, celui qui gère les
+  paquets sans WBI) de la 3.30 et, comme contrôle, de la 3.31. Comparaison par blocs des NAND (expérimental → retour)
+  pour savoir si le retour réécrit `nflasha5`. Ensuite : décision G0 (kit SWD, reportée par l'utilisateur), puis feu
+  vert.
 - **Règle G1 adoptée (2026-12-06)** : une extinction tiède bloquée, si c'est la seule anomalie, rend l'essai
   « non concluant » ; il est relancé 2 fois au plus, et la loadavg de l'hôte est consignée
   ([`fw-build.md`](fw-build.md), méthode, point 4). Ce n'est pas un changement de délai. Le qemu.log ne journalise rien de l'USB, et
@@ -127,9 +139,7 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   correctif 02) : horloge de l'hôte suspectée, non vérifié.
 - Rôle exact des watchdogs avant installation (usb-socket ?) : non établi.
 
-**Prochaine action (après les correctifs 02 + 03 et la règle de relance) :** `fwbuild.py g1 --out <paire-3.30-3.31> --dump <dump> --machine ~/.cache/a6000-emu/completo-reva --temoin`
-(témoin Sony officiel → 3.30 → retour 3.31) avec les critères du commit `5fb9d14`, puis analyse.
-Ensuite : audit statique (`audita_cfw.py`), décision G0, feu vert.
+**Prochaine action :** voir la dernière puce ci-dessus (audit statique après G1 OK).
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
