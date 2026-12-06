@@ -14,7 +14,7 @@ l'objet même du projet ; la prudence vise à ne pas perdre la caméra, pas à �
 
 | Palier | État |
 |---|---|
-| G0 filet de sécurité | 2 dumps ✅. Kit SWD **ou** boîtier donneur : **non décidé** (verrou avant tout flash). |
+| G0 filet de sécurité | 2 dumps ✅. Kit SWD **ou** boîtier donneur : **non décidé** (verrou avant tout flash). L'utilisateur a **une seule caméra** (2026-12-06) : pas de boîtier donneur sous la main, le filet doit être préparé avant le flash. |
 | G1 statique + simulateur | Paire canari 3.30 (texte de `/usr`, sans WBI) + retour 3.31 construite et contrôlée (`fwbuild.py pair`). Simulateur : voir ci-dessous. |
 | G2 canari réel | Pas commencé. Exige G0, G1 concluant et le feu vert de l'utilisateur. |
 
