@@ -69,8 +69,9 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   un symptôme. Piste suivante : espace utilisateur ou gel des tâches, en lien avec usb-socket (arrêt avec câble USB
   branché ?). Mesure B : 4 essais sans blocage (bilan avec usb-socket : 8 OK, 3 bloqués). **p1 et p3 avaient bloqué
   sans aucun pair USB** ⇒ piste « session USB ouverte » écartée. Les 3 blocages sont groupés dans le temps (4 déc.,
-  11:45 à 12:22) ⇒ charge de l'hôte suspectée. Essai suivant : charge de l'hôte provoquée (processus python, 10 puis
-  16 sur 12 cœurs), une seule variable, sonde HMP au premier blocage. Le qemu.log ne journalise rien de l'USB, et
+  11:45 à 12:22) ⇒ charge de l'hôte suspectée. Essai suivant (accord de l'utilisateur le 2026-12-06, version choisie
+  pour ménager son PC) : **QEMU confiné sur 3 cœurs** (`taskset`), 4 essais, une seule variable, sonde HMP au premier
+  blocage. Ensuite, l'utilisateur décide : 2 cœurs, ou charge de tout le PC (plan initial) si besoin. Le qemu.log ne journalise rien de l'USB, et
   l'anneau klog Sony est figé après la reprise (pas un marqueur).
 - Fidélité du simulateur AVANT l'installation (système 3.21 d'origine) : la reprise du dump fait des watchdogs dans
   le contexte g1 (usb-socket), pas hors g1 (essai C, 0/3) ; la bascule vers l'updater passe tantôt par « factor 13 »,
