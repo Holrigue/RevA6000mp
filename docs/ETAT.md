@@ -152,7 +152,17 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   correctif 02) : horloge de l'hôte suspectée, non vérifié.
 - Rôle exact des watchdogs avant installation (usb-socket ?) : non établi.
 
-**Prochaine action :** voir la dernière puce ci-dessus (audit statique après G1 OK).
+- **Essai du pire cas (2026-12-06, en cours, demandé par l'utilisateur)** : coupure brutale à 50 % de l'écriture
+  de la 3.30, puis récupération par USB avec la 3.31 (`coupure.py`, `diag/coupure-50*`).
+  - Essai 1 : pas de coupure, car le gadget USB n'était pas encore présent (« No devices found »).
+  - Essai 2 : le provisionnement de la NAND a été interrompu par un watchdog du simulateur (5833 ms, CPU0 au repos).
+    Ce n'est pas une mesure. Le correctif 03 n'est pas en cause a priori : le restart du chien passe par CLR, que 03 ne
+    touche pas (à confirmer sur completo-reva).
+  - Règle : on relance sur une sortie neuve ; si deux provisionnements tombent de suite, on compare avec et sans 03.
+  - Limite : le choix updater/normal du chargeur de l'émulateur n'est pas celui du Loader3 réel
+    (`\updater\mode` sur nflasha2, e26-r38).
+
+**Prochaine action :** résultat de l'essai de coupure, puis décision G0 de l'utilisateur et son feu vert pour G2.
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
