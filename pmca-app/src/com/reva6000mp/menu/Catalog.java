@@ -41,6 +41,7 @@ public final class Catalog {
                 Setting.list("drive", Source.MODIFIER, Type.STRING, "DriveMode", "getSupportedDriveModes", true),
                 Setting.list("burst", Source.MODIFIER, Type.STRING, "BurstDriveSpeed", "getSupportedBurstDriveSpeeds", true),
                 Setting.list("timer", Source.MODIFIER, Type.INT, "SelfTimer", "getSupportedSelfTimers", true),
+                Setting.list("bracket", Source.MODIFIER, Type.STRING, "BracketMode", "getSupportedBracketModes", true),
                 Setting.list("style", Source.MODIFIER, Type.STRING, "ColorMode", "getSupportedColorModes", true),
                 Setting.range("contrast", Source.MODIFIER, "Contrast", "getMinContrast", "getMaxContrast", true),
                 Setting.range("saturation", Source.MODIFIER, "Saturation", "getMinSaturation", "getMaxSaturation", true),
@@ -62,7 +63,8 @@ public final class Catalog {
                 Setting.list("afmode", Source.MODIFIER, Type.STRING, "AutoFocusMode", "getSupportedAutoFocusModes", true),
                 Setting.list("afarea", Source.MODIFIER, Type.STRING, "FocusAreaMode", "getSupportedFocusAreaModes", true),
                 Setting.list("face", Source.MODIFIER, Type.STRING, "FaceDetectionMode", "getSupportedFaceDetectionModes", true),
-                Setting.bool("mfassist", Source.MODIFIER, "PreviewMagnificationOnManualFocus", true))));
+                Setting.bool("mfassist", Source.MODIFIER, "PreviewMagnificationOnManualFocus", true),
+                Setting.planned("peaking"))));
         cats.add(new Category("movie", items(
                 Setting.planned("bitrate"),
                 Setting.planned("audiolevel"),

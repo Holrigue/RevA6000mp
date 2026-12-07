@@ -17,6 +17,8 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.View;
 
+import com.reva6000mp.menu.FnRenderer;
+import com.reva6000mp.menu.FnState;
 import com.reva6000mp.menu.Gfx;
 import com.reva6000mp.menu.MenuRenderer;
 import com.reva6000mp.menu.MenuState;
@@ -62,9 +64,21 @@ public final class MenuView extends View {
         }
     };
 
-    public MenuView(Context ctx, MenuState state, I18n.Lang lang) {
+    /** Quick Fn screen (same values as the menu); shown instead of the menu when {@link #fnMode} is set. */
+    private final FnState fn;
+    private volatile boolean fnMode;
+
+    public void setFnMode(boolean on) {
+        fnMode = on;
+        postInvalidate();
+    }
+
+    public boolean fnMode() { return fnMode; }
+
+    public MenuView(Context ctx, MenuState state, FnState fn, I18n.Lang lang) {
         super(ctx);
         this.state = state;
+        this.fn = fn;
         this.lang = lang;
         stroke.setStyle(Paint.Style.STROKE);
         setFocusable(false);
@@ -95,7 +109,8 @@ public final class MenuView extends View {
         canvas = c;
         try {
             synchronized (state) {
-                MenuRenderer.draw(gfx, state, lang, appInfo, topRight, loading);
+                if (fnMode) FnRenderer.draw(gfx, fn, lang, topRight, loading);
+                else MenuRenderer.draw(gfx, state, lang, appInfo, topRight, loading);
             }
         } finally {
             canvas = null;

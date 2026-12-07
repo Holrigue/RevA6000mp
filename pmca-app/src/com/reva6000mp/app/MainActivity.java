@@ -33,6 +33,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.reva6000mp.menu.Catalog;
+import com.reva6000mp.menu.FnState;
 import com.reva6000mp.menu.MenuState;
 import com.reva6000mp.menu.MenuText;
 import com.reva6000mp.menu.SettingIO;
@@ -225,7 +226,7 @@ public class MainActivity extends Activity {
         layout.addView(text, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
         layout.addView(new SurfaceView(this), new LinearLayout.LayoutParams(1, 1));
         // App menu (path 1, mockup validated on 2026-12-07): drawn over the info screen, hidden at start.
-        menuView = new MenuView(this, menu, lang);
+        menuView = new MenuView(this, menu, fn, lang);
         menuView.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
         root.addView(layout, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
@@ -448,9 +449,10 @@ public class MainActivity extends Activity {
             else if (diag != null) diag.info("menu: key not used, code " + keyCode);   // learn the Sony keys
             return true;
         }
-        // Arrows open the menu; OK keeps taking one photo (unchanged).
+        // ▼ opens the quick Fn screen, ◀▶▲ the menu (until the real Fn key code is measured on the
+        // camera); OK keeps taking one photo (unchanged).
         if (mk != null && mk != MenuState.Key.OK && event.getRepeatCount() == 0) {
-            openMenu();
+            openMenu(mk == MenuState.Key.DOWN);
             return true;
         }
         // OK / centre key: one photo, without a browser (reboot bisection test: fire without any
@@ -472,6 +474,8 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- app menu
 
     private final MenuState menu = new MenuState(new Catalog());
+    /** Quick Fn screen: same values as the menu; guarded by the same lock (menu). */
+    private final FnState fn = new FnState(menu);
     private MenuView menuView;
     /** One worker for camera reads/writes and the favourites file: never the UI thread. */
     private final java.util.concurrent.ExecutorService menuWorker =
@@ -499,8 +503,10 @@ public class MainActivity extends Activity {
         return diag == null ? null : new File(diag.file().getParentFile(), "FAVS.CFG");   // 8.3 name (FuFsys)
     }
 
-    private void openMenu() {
-        if (diag != null) diag.info("menu: open");
+    private void openMenu(boolean quickFn) {
+        if (diag != null) diag.info(quickFn ? "menu: open quick Fn" : "menu: open");
+        synchronized (menu) { fn.reset(); }
+        menuView.setFnMode(quickFn);
         menuView.setAppInfo(appInfo(), null);
         menuView.setLoading(true);
         menuView.setVisibility(View.VISIBLE);
@@ -543,7 +549,8 @@ public class MainActivity extends Activity {
 
     private void onMenuKey(MenuState.Key k) {
         final MenuState.Action a;
-        synchronized (menu) { a = menu.key(k); }
+        final boolean quickFn = menuView.fnMode();
+        synchronized (menu) { a = quickFn ? fn.key(k) : menu.key(k); }
         switch (a.type) {
             case CLOSE:
                 closeMenu();
@@ -557,12 +564,16 @@ public class MainActivity extends Activity {
                             synchronized (menu) {
                                 menu.setValue(a.setting.id, v);
                                 // The camera may keep its own value: say so instead of claiming success.
-                                menu.setStatus(same ? "ui.applied" : "ui.failed",
-                                        same ? null : MenuText.value(lang, a.setting, v.current));
+                                String st = same ? "ui.applied" : "ui.failed";
+                                String detail = same ? null : MenuText.value(lang, a.setting, v.current);
+                                if (quickFn) fn.setStatus(st, detail); else menu.setStatus(st, detail);
                             }
                         } catch (Throwable t) {
                             if (diag != null) diag.error("menu: write " + a.setting.id + " failed", t);
-                            synchronized (menu) { menu.setStatus("ui.failed", String.valueOf(t.getMessage())); }
+                            synchronized (menu) {
+                                if (quickFn) fn.setStatus("ui.failed", String.valueOf(t.getMessage()));
+                                else menu.setStatus("ui.failed", String.valueOf(t.getMessage()));
+                            }
                         }
                         menuView.postInvalidate();
                     }

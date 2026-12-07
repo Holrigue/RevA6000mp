@@ -69,6 +69,7 @@ public final class MenuTests {
         run("MenuState: favourites (My menu) and FAVS.CFG", new T() { public void go() { testFavourites(); } });
         run("MenuText: values, EV, shutter", new T() { public void go() { testText(); } });
         run("MenuRenderer: draws every category without error, both languages", new T() { public void go() { testRender(); } });
+        run("FnState: 6 × 2 grid, edit, apply, close", new T() { public void go() { testFn(); } });
         System.out.println(passed + " passed, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }
@@ -129,7 +130,7 @@ public final class MenuTests {
 
     static void testCatalog() {
         // Method names seen in the emulator inventory (menu-diag3, 2026-12-07): a typo would silently show an error.
-        List<String> known = Arrays.asList("getDriveMode", "getBurstDriveSpeed", "getSelfTimer", "getColorMode", "getContrast",
+        List<String> known = Arrays.asList("getDriveMode", "getBurstDriveSpeed", "getBracketMode", "getSelfTimer", "getColorMode", "getContrast",
                 "getSaturation", "getSharpness", "getImageAspectRatio", "getLongExposureNR", "getAntiHandBlurMode",
                 "getPictureStorageFormat", "getImageSize", "getISOSensitivity", "getExposureCompensation", "getMeteringMode",
                 "getWhiteBalance", "getDROMode", "getHDRMode", "getShutterSpeed", "getAutoFocusMode", "getFocusAreaMode",
@@ -267,6 +268,46 @@ public final class MenuTests {
             }
             check(g.calls > 1000, "drawn");
         }
+    }
+
+    static void testFn() {
+        Catalog c = new Catalog();
+        for (String id : com.reva6000mp.menu.FnState.TILES) {
+            check(c.find(id) != null, "tile in the catalog: " + id);
+            check(MenuText.has("fn." + id), "tile label: " + id);
+        }
+        MenuState st = new MenuState(c);
+        st.setValues(values());
+        com.reva6000mp.menu.FnState fn = new com.reva6000mp.menu.FnState(st);
+        check("iso".equals(fn.current().id), "opens on ISO");
+        fn.key(Key.OK);
+        check(fn.editing() && fn.pending() == 0, "ISO edit on AUTO");
+        fn.key(Key.RIGHT); fn.key(Key.RIGHT);
+        MenuState.Action a = fn.key(Key.OK);
+        check(a.type == MenuState.Action.Type.APPLY && Integer.valueOf(200).equals(a.value), "apply ISO 200: " + a.value);
+        check(!fn.editing() && "ui.applying".equals(fn.status()), "back to the grid");
+        fn.key(Key.OK); fn.key(Key.RIGHT); fn.key(Key.DOWN);
+        check(!fn.editing() && fn.pending() == -1, "▼ cancels");
+        fn.key(Key.DOWN);
+        check("peaking".equals(fn.current().id), "second row");
+        check(fn.key(Key.OK).type == MenuState.Action.Type.NONE && !fn.editing(), "planned tile not editable");
+        check(fn.key(Key.DOWN).type == MenuState.Action.Type.NONE, "bottom edge");
+        for (int i = 0; i < 8; i++) fn.key(Key.RIGHT);
+        check("bitrate".equals(fn.current().id), "right edge");
+        fn.key(Key.UP);
+        check(fn.key(Key.UP).type == MenuState.Action.Type.CLOSE, "▲ on the top row closes");
+        CountGfx g = new CountGfx();
+        for (I18n.Lang lang : I18n.Lang.values()) {
+            for (int i = 0; i < 12; i++) {
+                com.reva6000mp.menu.FnState f = new com.reva6000mp.menu.FnState(st);
+                for (int k = 0; k < i % 6; k++) f.key(Key.RIGHT);
+                if (i >= 6) f.key(Key.DOWN);
+                com.reva6000mp.menu.FnRenderer.draw(g, f, lang, "ILCE-6000", false);
+                f.key(Key.OK);
+                com.reva6000mp.menu.FnRenderer.draw(g, f, lang, null, true);
+            }
+        }
+        check(g.calls > 500, "Fn drawn");
     }
 
     // ---------------------------------------------------------------- harness

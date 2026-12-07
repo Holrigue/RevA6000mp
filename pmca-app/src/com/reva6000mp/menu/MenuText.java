@@ -54,6 +54,8 @@ public final class MenuText {
         m("set.afarea", "Focus area", "Zone de mise au point");
         m("set.face", "Face detection", "Détection des visages");
         m("set.mfassist", "MF assist", "Assistance MF");
+        m("set.bracket", "Bracket type", "Type de bracketing");
+        m("set.peaking", "Peaking", "Peaking");
         m("set.bitrate", "Movie bitrate", "Débit vidéo");
         m("set.audiolevel", "Audio level", "Niveau audio");
         m("set.zebra", "Zebras", "Zébras");
@@ -74,6 +76,25 @@ public final class MenuText {
         m("ui.planned.bitrate", "Priority no. 1: through the firmware (RAM lead).", "Priorité n° 1 : par le firmware (piste RAM).");
         m("ui.planned.audiolevel", "Needs an open recorder: later.", "Demande un enregistreur ouvert : plus tard.");
         m("ui.planned.zebra", "With the live view overlay: later.", "Avec la surimpression de la visée : plus tard.");
+        m("ui.planned.peaking", "With the live view overlay: later.", "Avec la surimpression de la visée : plus tard.");
+        // Quick Fn screen (short tile labels)
+        m("fn.title", "QUICK FN", "FN RAPIDE");
+        m("fn.drive", "Drive", "Entraîn.");
+        m("fn.afmode", "AF mode", "Mode AF");
+        m("fn.afarea", "AF area", "Zone AF");
+        m("fn.iso", "ISO", "ISO");
+        m("fn.ev", "Exp. comp.", "Correction");
+        m("fn.metering", "Metering", "Mesure");
+        m("fn.wb", "WB", "Bal. blancs");
+        m("fn.style", "Style", "Style");
+        m("fn.zebra", "Zebras", "Zébras");
+        m("fn.peaking", "Peaking", "Peaking");
+        m("fn.bracket", "Bracket", "Bracketing");
+        m("fn.bitrate", "Bitrate", "Débit vidéo");
+        m("fn.liveview", "Live view: not shown by the app yet", "Visée : pas encore affichée par l'app");
+        m("hint.fn.grid", "◀▶▲▼ Tile   OK Change   ▲ (top row) Close   MENU Quit",
+                "◀▶▲▼ Tuile   OK Modifier   ▲ (rangée du haut) Fermer   MENU Quitter");
+        m("hint.fn.edit", "◀▶ Value   OK Apply   ▲▼ Cancel", "◀▶ Valeur   OK Appliquer   ▲▼ Annuler");
         m("ui.app.language", "Follows the camera language.", "Suit la langue de la caméra.");
         m("ui.session", "Active while the app is open.", "Actif tant que l'app est ouverte.");
         m("ui.empty.mine", "Empty. Open a setting, go down to ★ and press OK.",
@@ -149,6 +170,9 @@ public final class MenuText {
         v("local", "Zone", "Zone");
         v("spot", "Spot", "Spot");
         v("wide", "Wide", "Large");
+        v("exposure", "Exposure", "Exposition");
+        v("white-balance", "White bal.", "Bal. blancs");
+        v("dro", "DRO", "DRO");
     }
 
     private static void v(String value, String en, String fr) { m("val." + value, en, fr); }

@@ -50,6 +50,7 @@ public final class MenuDemo {
         put(m, "drive", "single", "single", "burst", "bracket");
         put(m, "burst", "high", "low", "middle", "high");
         put(m, "timer", 0, 10, 2, 0);
+        put(m, "bracket", "exposure", "exposure", "white-balance", "dro");
         put(m, "style", "standard", "standard", "vivid", "neutral", "portrait", "landscape", "mono", "clear", "deep",
                 "light", "sunset", "night", "red-leaves", "sepia");
         range(m, "contrast", -3, 3, 0);
@@ -117,6 +118,31 @@ public final class MenuDemo {
         shot(dir, "menu-7-mon-menu", lang, D, R, OK, D, OK, L, D, R, OK, D, OK, L, U, U, U, R);
         shot(dir, "menu-8-video", lang, D, D, D, R, D);
         shot(dir, "menu-9-reseau", lang, D, D, D, D, R);
+        fn(dir, "fn-1-grille", lang);
+        fn(dir, "fn-2-iso-edition", lang, OK, R, R, R, R);
+        fn(dir, "fn-3-zebras", lang, D, L, L, L, L, L, R, R);
+        fn(dir, "fn-4-bb-applique", lang, D, L, L, L, OK, R, OK);
+    }
+
+    static void fn(File dir, String name, I18n.Lang lang, MenuState.Key... keys) throws Exception {
+        MenuState st = new MenuState(new Catalog());
+        st.setValues(emulatorValues());
+        com.reva6000mp.menu.FnState fn = new com.reva6000mp.menu.FnState(st);
+        for (MenuState.Key k : keys) {
+            MenuState.Action a = fn.key(k);
+            if (a.type == MenuState.Action.Type.APPLY) fn.setStatus("ui.applied", null);
+        }
+        int w = Math.round(MenuRenderer.W * SCALE), h = Math.round(MenuRenderer.H * SCALE);
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.scale(SCALE, SCALE);
+        com.reva6000mp.menu.FnRenderer.draw(new Awt(g), fn, lang, "ILCE-6000", false);
+        g.dispose();
+        File f = new File(dir, name + ".png");
+        ImageIO.write(img, "png", f);
+        System.out.println(f);
     }
 
     static void shot(File dir, String name, I18n.Lang lang, MenuState.Key... keys) throws Exception {
