@@ -1,33 +1,54 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="common.css">
 <style>
-.wrap{display:flex;gap:26px;align-items:flex-start}
-.lcd{width:640px;height:360px;background:var(--g);border-radius:6px;border:10px solid #0c0c0c;display:flex;overflow:hidden}
-.tabs{width:92px;background:#232323;display:flex;flex-direction:column}.tabs div{height:51px;border-bottom:1px solid #303030;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--b)}
-.tabs .on{background:var(--o);color:#1b1b1b;font-weight:700}
-.list{flex:1;padding:10px 12px}.hd{color:var(--o);font-size:13px;font-weight:700;margin:2px 4px 8px;letter-spacing:.05em}
-.it{display:flex;justify-content:space-between;padding:8px 10px;border-radius:4px;font-size:15px;color:#eee6dc}
-.it span:last-child{color:var(--b)}.it.sel{background:var(--o);color:#1b1b1b}.it.sel span:last-child{color:#2c2c2c}
-.it.dis{color:var(--t)}.it.dis span:last-child{color:var(--t)}
-.sw{display:grid;grid-template-columns:44px 1fr;gap:10px 12px;align-items:center;font-size:14px}.sw i{width:44px;height:44px;border-radius:8px;display:block;border:1px solid #444}
-.sw small{color:var(--mut);display:block}
+.pair{display:flex;gap:28px;align-items:flex-start}
+.col h2{font-size:14px;font-weight:600;margin:0 0 8px;color:var(--fg)}.col h2 small{color:var(--mut);font-weight:400}
+.lcd{width:520px;height:330px;border-radius:6px;border:10px solid #0c0c0c;display:flex;flex-direction:column;overflow:hidden}
+.top{display:flex;height:42px}.top div{flex:1;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;letter-spacing:.02em}
+.pages{display:flex;gap:6px;padding:6px 12px 4px;font-size:11px}.pages span{width:20px;text-align:center;border-radius:3px}
+.list{flex:1;padding:4px 10px}
+.it{display:flex;justify-content:space-between;padding:7px 10px;border-radius:3px;font-size:14px}
+/* Sony 3.21 (approximate) */
+.sony{background:#000}.sony .top{background:#111}.sony .top div{color:#bbb}.sony .top .on{color:#fff;background:#333}
+.sony .pages span{color:#888}.sony .pages .on{color:#fff;background:#444}
+.sony .it{color:#fff}.sony .it span:last-child{color:#fff}.sony .it.sel{background:#e86a1a}.sony .it.dis{color:#666}.sony .it.dis span:last-child{color:#666}
+/* Package A palette */
+.reva{background:var(--g)}.reva .top{background:#232323}.reva .top div{color:var(--b)}.reva .top .on{color:#1b1b1b;background:var(--o)}
+.reva .pages span{color:var(--t)}.reva .pages .on{color:#1b1b1b;background:var(--b)}
+.reva .it{color:#eee6dc}.reva .it span:last-child{color:var(--b)}.reva .it.sel{background:var(--o);color:#1b1b1b}.reva .it.sel span:last-child{color:#2c2c2c}
+.reva .it.dis,.reva .it.dis span:last-child{color:var(--t)}
+.sw{display:flex;gap:18px;margin-top:20px;font-size:13px}.sw div{display:flex;gap:8px;align-items:center}
+.sw i{width:26px;height:26px;border-radius:6px;display:block;border:1px solid #444}.sw small{color:var(--mut);display:block}
 </style>
-<span class="tag">Mockup — not a camera screenshot</span>
-<h1>Proposed G3 package "A": native menu colors</h1>
-<p class="sub">A single resource file modified (<code>color_cmn.uxc</code>): layout, text and icons unchanged.</p>
-<div class="wrap">
-<div class="lcd"><div class="tabs"><div class="on">Camera</div><div>Movie</div><div>Playback</div><div>Network</div><div>Apps</div><div>Setup</div><div>My Menu</div></div>
-<div class="list"><div class="hd">CAMERA SETTINGS 3/9</div>
+<span class="tag">Mockup — schematic, not a camera screenshot</span>
+<h1>Firmware package "A": native menu colors</h1>
+<p class="sub">One resource file changed (<code>color_cmn.uxc</code>). Same menus, same layout, same text and icons: only the colors change.</p>
+<div class="pair">
+<div class="col"><h2>Sony 3.21 today <small>(approximate)</small></h2>
+<div class="lcd sony"><div class="top"><div class="on">CAMERA 1</div><div>CAMERA 2</div><div>NETWORK</div><div>APPS</div><div>PLAY</div><div>SETUP</div></div>
+<div class="pages"><span>1</span><span>2</span><span class="on">3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div>
+<div class="list">
 <div class="it"><span>Focus Mode</span><span>AF-C</span></div>
 <div class="it sel"><span>Focus Area</span><span>Flexible Spot M</span></div>
 <div class="it"><span>Lock-on AF</span><span>On</span></div>
-<div class="it"><span>Face Priority AF</span><span>Off</span></div>
 <div class="it dis"><span>AF Illuminator</span><span>—</span></div>
 <div class="it"><span>ISO AUTO Min. SS</span><span>1/60</span></div>
-<div class="it"><span>Metering Mode</span><span>Multi</span></div></div></div>
+<div class="it"><span>Metering Mode</span><span>Multi</span></div></div></div></div>
+<div class="col"><h2>With package A <small>(proposed palette)</small></h2>
+<div class="lcd reva"><div class="top"><div class="on">CAMERA 1</div><div>CAMERA 2</div><div>NETWORK</div><div>APPS</div><div>PLAY</div><div>SETUP</div></div>
+<div class="pages"><span>1</span><span>2</span><span class="on">3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div>
+<div class="list">
+<div class="it"><span>Focus Mode</span><span>AF-C</span></div>
+<div class="it sel"><span>Focus Area</span><span>Flexible Spot M</span></div>
+<div class="it"><span>Lock-on AF</span><span>On</span></div>
+<div class="it dis"><span>AF Illuminator</span><span>—</span></div>
+<div class="it"><span>ISO AUTO Min. SS</span><span>1/60</span></div>
+<div class="it"><span>Metering Mode</span><span>Multi</span></div></div></div></div>
+</div>
 <div class="sw">
-<i style="background:#2C2C2C"></i><div>Graphite #2C2C2C<small>menu background</small></div>
-<i style="background:#EE7828"></i><div>Brick orange #EE7828<small>selection, active tab, headings</small></div>
-<i style="background:#C5BAAA"></i><div>Concrete #C5BAAA<small>values, secondary text</small></div>
-<i style="background:#806D61"></i><div>Taupe #806D61<small>disabled items</small></div>
-</div></div>
-<p class="foot">Exact color → element mapping: still to be established in <code>color_cmn.uxc</code> and validated in the simulator (Sony control first) before any flash.</p>
+<div><i style="background:#2C2C2C"></i><span>Graphite #2C2C2C<small>background</small></span></div>
+<div><i style="background:#EE7828"></i><span>Brick orange #EE7828<small>selection, active tab</small></span></div>
+<div><i style="background:#C5BAAA"></i><span>Concrete #C5BAAA<small>values, secondary text</small></span></div>
+<div><i style="background:#806D61"></i><span>Taupe #806D61<small>disabled items</small></span></div>
+</div>
+<p class="foot">Both screens are drawn by hand to show the idea: tab names are simplified (the camera shows icons) and the Sony colors are approximate.
+The exact color → element mapping is still to be read in <code>color_cmn.uxc</code> and checked in the simulator (Sony control first) before any flash.</p>

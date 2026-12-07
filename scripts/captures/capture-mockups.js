@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const [outDir] = process.argv.slice(2);
-const items = [['fw-gates', 1240], ['fw-colors', 1040], ['app-menu', 1400]];
+const items = [['fw-gates', 1240], ['fw-colors', 1160], ['fw-roadmap', 1240], ['app-menu', 1400]];
 (async () => {
   const b = await chromium.launch();
   for (const [name, w] of items) {

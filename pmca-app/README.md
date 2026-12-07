@@ -147,9 +147,13 @@ ANDROID_SDK=~/Android/Sdk BUILD_TOOLS=30.0.3 ./build.sh
 ```
 No NDK needed (no native code). The Sony classes (`com.sony.scalar.*`) are provided by the
 camera: we compile against stubs (`stubs/`) that are **never** shipped (`build.sh` fails if
-they end up in the APK). CI publishes the APK as an artifact (`RevA6000mp-apk`). Validated
+they end up in the APK). CI publishes the APK as an artifact (`RevA6000mp-apk`, throwaway key: for testing
+only). **Releases** are built by `.github/workflows/release-app.yml` on a tag `app-vX.Y.Z[-beta.N]`
+(must match `versionName`), signed with the project's stable key from repository secrets, and published
+on the Releases page; user guide: [`docs/install-app.md`](../docs/install-app.md). Validated
 off-camera: signature, manifest, and SPK round-trip conversion through Sony-PMCA-RE
-(`apk2spk`/`spk2apk`). Deployment: Sony-PMCA-RE's `pmca-console.py` in *updatershell* mode.
+(`apk2spk`/`spk2apk`). Deployment: Sony-PMCA-RE's `pmca-console.py install -f` (App Installer mode,
+`scripts/deploy-app.sh`).
 
 > No risky write to `nflasha`. The server only **reads** the card; no route writes or
 > deletes a file in this version.
