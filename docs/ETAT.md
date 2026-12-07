@@ -252,6 +252,15 @@ OpenMemories-Tweak : décision séparée, plus tard.
   exige une version strictement supérieure à celle installée. Le retour 3.31 est donc la 3.21 de Sony à l'octet,
   renumérotée. Chaque paquet G3 prendra le numéro suivant (3.32…), avec son propre retour.
 
+- **Visuels du dépôt (2026-12-07, demande de l'utilisateur).** Captures JPEG de l'interface web de l'app, en
+  format téléphone et ordinateur. Le vrai code sert une carte factice et le boîtier est simulé. S'y ajoutent des
+  maquettes étiquetées : paliers firmware, couleurs du menu natif (G3 « A »), menu de l'app. Le tout est dans
+  `docs/assets/captures/` ; on le régénère avec `scripts/captures/`. Pas encore de capture de l'écran de la caméra
+  (émulateur sur le PC).
+- **Dépôt public : demandé par l'utilisateur.** Audit de l'historique fait (107 commits) : aucune donnée
+  personnelle, aucune clé, aucun binaire Sony ; licence GPL déjà présente. Le changement de visibilité est refusé
+  par le proxy de la session (réglages du dépôt) : l'utilisateur le fait dans GitHub, Settings → Danger Zone.
+
 **Prochaine action :** choix de l'utilisateur pour le premier paquet G3 (A : couleurs du menu natif via
 `color_cmn.uxc`, suggéré ; B : débit vidéo, RAM d'abord), et planification de G2 (canari) à son feu vert.
 

@@ -11,6 +11,16 @@ Approche **hybride** : application Android déployée via Sony-PMCA + injection 
 > modification touchant au bas niveau est d'abord validée dans l'émulateur `a6000-qemu`
 > et reste **100 % réversible** (volatile en RAM, annulée au retrait de la batterie).
 
+## Aperçu
+
+| Interface web (ordinateur) | Interface web (téléphone) |
+|---|---|
+| ![Galerie](docs/assets/captures/app-web-ordinateur-3-selection.jpg) | ![Télécommande](docs/assets/captures/app-web-telephone-4-telecommande.jpg) |
+
+![Politique firmware par paliers](docs/assets/captures/maquette-fw-paliers.jpg)
+
+Tous les visuels, captures et maquettes : [`docs/assets/captures/`](docs/assets/captures/README.md).
+
 ## Arborescence
 
 | Dossier | Rôle |

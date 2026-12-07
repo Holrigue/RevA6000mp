@@ -13,3 +13,6 @@ référence dans `/references`, build de l'app PMCA, lancement de l'émulateur
 > Les scripts ne doivent jamais embarquer de binaire propriétaire ni de données
 > personnelles. Les chemins vers les dumps NAND sont passés en argument/variable
 > d'environnement, pas codés en dur.
+
+## `captures/`
+Captures JPEG de l'interface web de l'app (carte factice, boîtier simulé) et rendu des maquettes : `scripts/captures/run.sh` et `node scripts/captures/capture-maquettes.js docs/assets/captures`. Résultat dans `docs/assets/captures/`.

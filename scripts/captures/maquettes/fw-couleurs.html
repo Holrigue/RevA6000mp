@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="commun.css">
+<style>
+.wrap{display:flex;gap:26px;align-items:flex-start}
+.lcd{width:640px;height:360px;background:var(--g);border-radius:6px;border:10px solid #0c0c0c;display:flex;overflow:hidden}
+.tabs{width:92px;background:#232323;display:flex;flex-direction:column}.tabs div{height:51px;border-bottom:1px solid #303030;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--b)}
+.tabs .on{background:var(--o);color:#1b1b1b;font-weight:700}
+.list{flex:1;padding:10px 12px}.hd{color:var(--o);font-size:13px;font-weight:700;margin:2px 4px 8px;letter-spacing:.05em}
+.it{display:flex;justify-content:space-between;padding:8px 10px;border-radius:4px;font-size:15px;color:#eee6dc}
+.it span:last-child{color:var(--b)}.it.sel{background:var(--o);color:#1b1b1b}.it.sel span:last-child{color:#2c2c2c}
+.it.dis{color:var(--t)}.it.dis span:last-child{color:var(--t)}
+.sw{display:grid;grid-template-columns:44px 1fr;gap:10px 12px;align-items:center;font-size:14px}.sw i{width:44px;height:44px;border-radius:8px;display:block;border:1px solid #444}
+.sw small{color:var(--mut);display:block}
+</style>
+<span class="tag">Maquette — pas une capture du boîtier</span>
+<h1>Paquet G3 « A » proposé : couleurs du menu natif</h1>
+<p class="sub">Un seul fichier de ressources modifié (<code>color_cmn.uxc</code>) : mise en page, textes et icônes inchangés.</p>
+<div class="wrap">
+<div class="lcd"><div class="tabs"><div class="on">Photo</div><div>Vidéo</div><div>Lecture</div><div>Réseau</div><div>Applis</div><div>Config.</div><div>Mon menu</div></div>
+<div class="list"><div class="hd">PRISE DE VUE 3/9</div>
+<div class="it"><span>Mode mise au point</span><span>AF-C</span></div>
+<div class="it sel"><span>Zone mise au point</span><span>Spot flexible M</span></div>
+<div class="it"><span>Suivi</span><span>Activé</span></div>
+<div class="it"><span>AF priorité visage</span><span>Désactivé</span></div>
+<div class="it dis"><span>Illuminateur AF</span><span>—</span></div>
+<div class="it"><span>Vitesse mini ISO auto</span><span>1/60</span></div>
+<div class="it"><span>Mode de mesure</span><span>Multi</span></div></div></div>
+<div class="sw">
+<i style="background:#2C2C2C"></i><div>Graphite #2C2C2C<small>fond des menus</small></div>
+<i style="background:#EE7828"></i><div>Orange brique #EE7828<small>sélection, onglet actif, titres</small></div>
+<i style="background:#C5BAAA"></i><div>Béton #C5BAAA<small>valeurs, texte secondaire</small></div>
+<i style="background:#806D61"></i><div>Taupe #806D61<small>éléments désactivés</small></div>
+</div></div>
+<p class="foot">Correspondance exacte couleur → élément : à établir dans <code>color_cmn.uxc</code> et à valider dans le simulateur (témoin Sony d'abord) avant tout flash.</p>
