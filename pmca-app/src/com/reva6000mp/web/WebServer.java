@@ -223,12 +223,14 @@ public final class WebServer {
 
     private int handle(HttpRequest req, InputStream in, OutputStream out, boolean head) throws IOException, HttpException {
         String p = req.path;
+        I18n.Lang lang = I18n.fromRequest(req.header("Cookie"), req.header("Accept-Language"));
+        if (p.equals("/lang")) return switchLang(req, out);
         // --- Routes publiques : connexion / déconnexion -----------------------------
         if (p.equals("/login")) {
-            if ("POST".equals(req.method)) return login(req, in, out);
+            if ("POST".equals(req.method)) return login(req, in, out, lang);
             if (!head && !"GET".equals(req.method))
                 throw new HttpException(405, "method not allowed", "Allow", "GET, HEAD, POST");
-            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null)), head);
+            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null, lang)), head);
         }
         if (p.equals("/zip")) {
             if (!access.isAuthorized(req)) throw new HttpException(401, "authentification requise (PIN affiché sur le boîtier)");
@@ -250,14 +252,14 @@ public final class WebServer {
         // --- Tout le reste exige une session --------------------------------------
         if (!access.isAuthorized(req)) {
             if (p.equals("/")) {        // navigateur : on montre le formulaire plutôt qu'une erreur
-                return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null)), head);
+                return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null, lang)), head);
             }
             throw new HttpException(401, "authentification requise (PIN affiché sur le boîtier)");
         }
         if (p.equals("/")) {
             List<MediaIndex.Entry> entries = MediaIndex.scan(root);
             Shutter sh = latestShutter(entries);
-            String html = HtmlUi.page(cameraName, entries, sh == null ? null : sh.result, sh == null ? null : sh.path);
+            String html = HtmlUi.page(cameraName, entries, sh == null ? null : sh.result, sh == null ? null : sh.path, lang);
             return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(html), head);
         }
         if (p.equals("/api/shutter")) {
@@ -277,7 +279,7 @@ public final class WebServer {
             return send(out, 200, "application/json; charset=utf-8", Utf8.bytes(j.toString()), head);
         }
         if (p.equals("/remote")) {
-            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.remotePage(cameraName, remote != null)), head);
+            return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.remotePage(cameraName, remote != null, lang)), head);
         }
         if (p.equals("/api/log")) {
             DiagLog d = diagLog;
@@ -511,11 +513,29 @@ public final class WebServer {
         return null;
     }
 
+    /** Pages the language switch may come back to (no open redirect). */
+    private static final String[] LANG_BACK = {"/", "/remote", "/login"};
+
+    /**
+     * GET /lang?l=en|fr&r=/path: remembers the language in a cookie (one year) and comes back to the page.
+     * Public route (the sign-in page has the switch too). Only "en"/"fr" and the known pages are accepted.
+     */
+    private int switchLang(HttpRequest req, OutputStream out) throws IOException, HttpException {
+        String l = req.queryParam("l");
+        if (l == null || !(l.equals("en") || l.equals("fr"))) throw new HttpException(400, "unknown language");
+        String r = req.queryParam("r");
+        String back = "/";
+        for (String ok : LANG_BACK) if (ok.equals(r)) back = ok;
+        writeHead(out, 303, "text/plain; charset=utf-8", 0, "Location", back,
+                "Set-Cookie", I18n.COOKIE + "=" + l + "; Path=/; Max-Age=31536000; SameSite=Strict");
+        return 303;
+    }
+
     /** Longueur maximale du corps d'un POST /login (formulaire « pin=123456 »). */
     private static final int MAX_LOGIN_BODY = 256;
 
     /** POST /login : vérifie le PIN, pose le cookie de session et redirige vers la galerie. */
-    private int login(HttpRequest req, InputStream in, OutputStream out) throws IOException, HttpException {
+    private int login(HttpRequest req, InputStream in, OutputStream out, I18n.Lang lang) throws IOException, HttpException {
         byte[] body = req.body(in, MAX_LOGIN_BODY);
         String pin = HttpRequest.formParam(Utf8.string(body), "pin");
         AccessControl.Login r = access.login(pin);
@@ -525,10 +545,10 @@ public final class WebServer {
             return 303;
         }
         String msg = r.locked
-                ? "Trop d'essais. Réessaie dans " + ((r.retryAfterMs + 999) / 1000) + " s."
-                : "PIN incorrect.";
+                ? I18n.t(lang, "login.locked", (r.retryAfterMs + 999) / 1000)
+                : I18n.t(lang, "login.wrong");
         int status = r.locked ? 429 : 401;
-        byte[] page = Utf8.bytes(HtmlUi.loginPage(cameraName, msg));
+        byte[] page = Utf8.bytes(HtmlUi.loginPage(cameraName, msg, lang));
         if (r.locked) {
             writeHead(out, status, "text/html; charset=utf-8", page.length,
                     "Retry-After", Long.toString((r.retryAfterMs + 999) / 1000));

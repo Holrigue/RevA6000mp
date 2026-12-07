@@ -35,6 +35,7 @@ import com.reva6000mp.sync.NasSync;
 import com.reva6000mp.sync.Sntp;
 import com.reva6000mp.sync.SyncConfig;
 import com.reva6000mp.sync.UploadState;
+import com.reva6000mp.web.I18n;
 import com.reva6000mp.web.NetUtil;
 import com.reva6000mp.web.StorageRoot;
 import com.reva6000mp.web.DiagLog;
@@ -43,6 +44,8 @@ import com.reva6000mp.web.WebServer;
 
 public class MainActivity extends Activity {
     private static final String TAG = "RevA6000mp";
+    /** Camera-screen language: follows the system (camera menu) language, English otherwise. */
+    private final I18n.Lang lang = I18n.Lang.fromLocale(java.util.Locale.getDefault());
     /** Montage FUSE de la carte sur ces boîtiers Sony (libInfraFuFsys). */
     private static final String SONY_CARD = "/mnt/sdcard";
     private static final int PORT = 8080;
@@ -299,12 +302,10 @@ public class MainActivity extends Activity {
             maybeStartSync(root, dir);
         } catch (java.net.BindException be) {
             Log.e(TAG, "port " + PORT + " busy", be);
-            showHeader("Le port " + PORT + " est déjà utilisé :\nune autre instance de RevA6000mp tourne"
-                    + " sans doute.\nÉteins puis rallume le boîtier, et relance l'app depuis le menu."
-                    + "\n\n[MENU] pour quitter");
+            showHeader(I18n.t(lang, "cam.port.busy", PORT));
         } catch (Throwable t) {
             Log.e(TAG, "cannot start web server", t);
-            showHeader("Erreur au démarrage du serveur :\n" + t);
+            showHeader(I18n.t(lang, "cam.server.error", t));
         }
     }
 
@@ -320,7 +321,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (!cfg.auto) {
-            appendLine("\nSync configurée (auto=false) : transfert manuel non encore câblé.");
+            appendLine("\n" + I18n.t(lang, "cam.sync.manual"));
             return;
         }
         final File stateFile = new File(dir, "REVA/SYNC.STA");
@@ -340,16 +341,15 @@ public class MainActivity extends Activity {
             try {
                 Sntp.TimeResult tr = Sntp.request(cfg.ntpServer, 5000);
                 Log.i(TAG, "NTP " + cfg.ntpServer + " offset=" + tr.offsetMillis + "ms stratum=" + tr.stratum);
-                appendLine("\nNTP : décalage horloge " + tr.offsetMillis + " ms."
-                        + " (réglage de l'heure boîtier : voir docs — nécessite root/Scalar)");
+                appendLine("\n" + I18n.t(lang, "cam.ntp.offset", tr.offsetMillis));
                 // TODO: régler l'horloge du boîtier (root 'date' ou API Scalar). Non destructif tant que non câblé.
             } catch (Throwable t) {
                 Log.e(TAG, "NTP échec", t);
-                appendLine("\nNTP indisponible (" + cfg.ntpServer + ").");
+                appendLine("\n" + I18n.t(lang, "cam.ntp.fail", cfg.ntpServer));
             }
         }
         if (cfg.hasFtp()) {
-            appendLine("\nSync FTP vers " + cfg.ftpHost + "…");
+            appendLine("\n" + I18n.t(lang, "cam.ftp.start", cfg.ftpHost));
             NasSync sync = new NasSync(root, new UploadState(stateFile));
             activeSync = sync;
             FtpClient client = new FtpClient(cfg.ftpHost, cfg.ftpPort, cfg.ftpUser, cfg.ftpPass,
@@ -359,10 +359,10 @@ public class MainActivity extends Activity {
                     public void onFile(String rel, int i, int total) { appendLine("  " + i + "/" + total + " " + rel); }
                     public void onError(String rel, Throwable t) { Log.e(TAG, "upload " + rel, t); }
                 });
-                appendLine("\nSync terminée : " + r);
+                appendLine("\n" + I18n.t(lang, "cam.ftp.done", r));
             } catch (Throwable t) {
                 Log.e(TAG, "sync FTP échec", t);
-                appendLine("\nSync FTP échouée : " + t);
+                appendLine("\n" + I18n.t(lang, "cam.ftp.fail", t));
             }
         }
     }
@@ -377,24 +377,23 @@ public class MainActivity extends Activity {
 
     private String buildUrls(int port, File dir) {
         StringBuilder sb = new StringBuilder();
-        sb.append("RevA6000mp — serveur web actif\n\n");
+        sb.append(I18n.t(lang, "cam.running")).append("\n\n");
         List<String> ips = NetUtil.ipv4Addresses();
         if (ips.isEmpty()) {
-            sb.append("Wi-Fi : connexion en cours…\n(si rien ne vient : enregistre ton point d'accès\n"
-                    + "dans MENU -> Sans fil -> Réglage point d'accès)\n");
+            sb.append(I18n.t(lang, "cam.wifi.wait")).append('\n');
         } else {
-            sb.append("Ouvre dans un navigateur :\n");
+            sb.append(I18n.t(lang, "cam.open")).append('\n');
             for (int i = 0; i < ips.size(); i++) {
                 sb.append("http://").append(ips.get(i)).append(':').append(port).append("/\n");
             }
-            sb.append("Télécommande : http://").append(ips.get(0)).append(':').append(port).append("/remote\n");
+            sb.append(I18n.t(lang, "cam.remote")).append(I18n.colon(lang)).append("http://").append(ips.get(0)).append(':').append(port).append("/remote\n");
         }
         if (server != null && server.accessControl().enabled()) {
             // Seul quelqu'un qui voit cet écran peut ouvrir la galerie.
-            sb.append("\nPIN d'accès : ").append(server.accessControl().pin()).append('\n');
+            sb.append('\n').append(I18n.t(lang, "cam.pin")).append(I18n.colon(lang)).append(server.accessControl().pin()).append('\n');
         }
-        sb.append("\nDossier servi : ").append(dir.getPath());
-        sb.append("\n\n[OK] une photo   [MENU] pour quitter");
+        sb.append('\n').append(I18n.t(lang, "cam.dir")).append(I18n.colon(lang)).append(dir.getPath());
+        sb.append("\n\n").append(I18n.t(lang, "cam.keys"));
         return sb.toString();
     }
 

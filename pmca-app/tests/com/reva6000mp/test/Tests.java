@@ -99,6 +99,7 @@ public final class Tests {
         run("Sequencer sans dérive (horloge réelle)", new T() { public void go() throws Exception { testSequencerNoDrift(); } });
         run("SupportProbe : lectures seules, jamais de set", new T() { public void go() throws Exception { testSupportProbe(); } });
         run("Web : /api/diag/supported (PIN, erreurs)", new T() { public void go() throws Exception { testWebSupported(); } });
+        run("I18n : English by default, French as an option", new T() { public void go() throws Exception { testI18n(); } });
         if (failures > 0) {
             System.out.println("\n" + failures + " test(s) en échec.");
             System.exit(1);
@@ -342,7 +343,7 @@ public final class Tests {
             assertTrue(api.status == 200 && api.body.contains("\"shutterCount\":12345")
                     && api.body.contains("DSC00002.ARW"), "API : photo la plus récente (eu " + api.body + ")");
             Resp home = http(port, "GET", "/", cookie, null);
-            assertTrue(home.body.contains("Déclenchements") && home.body.contains("12\u202f345"),
+            assertTrue(home.body.contains("Shutter count") && home.body.contains("12\u202f345"),
                     "galerie affiche le compteur");
         } finally {
             srv.stop();
@@ -1113,7 +1114,7 @@ public final class Tests {
             // Sans télécommande : 503 ; sans session : 401
             String cookie = loginCookie(port, "975310");
             assertTrue(http(port, "POST", "/api/remote/shoot", cookie, "").status == 503, "pas de remote -> 503");
-            assertTrue(http(port, "GET", "/remote", cookie, null).body.contains("indisponible"), "page : indisponible");
+            assertTrue(http(port, "GET", "/remote", cookie, null).body.contains("Remote unavailable"), "page : indisponible");
             RemoteJobs r = new RemoteJobs(cam, INSTANT, Sequencer.SYSTEM_CLOCK);
             srv.setRemote(r);
             assertTrue(http(port, "POST", "/api/remote/shoot", null, "").status == 401, "sans PIN -> 401");
@@ -1261,6 +1262,58 @@ public final class Tests {
         }
     }
 
+    private static void testI18n() throws Exception {
+        // Catalogue: every key in both languages, same placeholders, no empty text.
+        for (java.util.Map.Entry<String, String[]> e : com.reva6000mp.web.I18n.all().entrySet()) {
+            String[] v = e.getValue();
+            assertTrue(v.length == 2 && !v[0].isEmpty() && !v[1].isEmpty(), "two texts for " + e.getKey());
+            assertTrue(count(v[0], "%s") == count(v[1], "%s"), "same placeholders for " + e.getKey());
+        }
+        com.reva6000mp.web.I18n.Lang EN = com.reva6000mp.web.I18n.Lang.EN, FR = com.reva6000mp.web.I18n.Lang.FR;
+        assertTrue(com.reva6000mp.web.I18n.fromRequest(null, null) == EN, "default EN");
+        assertTrue(com.reva6000mp.web.I18n.fromRequest(null, "fr-CA,fr;q=0.9,en;q=0.8") == FR, "browser fr -> FR");
+        assertTrue(com.reva6000mp.web.I18n.fromRequest(null, "de-DE,fr;q=0.5") == EN, "first language only");
+        assertTrue(com.reva6000mp.web.I18n.fromRequest("a=1; reva_lang=en", "fr") == EN, "cookie wins");
+        assertTrue(com.reva6000mp.web.I18n.fromRequest("reva_lang=xx", "fr") == FR, "bad cookie ignored");
+        assertTrue(com.reva6000mp.web.I18n.Lang.fromLocale(java.util.Locale.CANADA_FRENCH) == FR, "locale fr_CA");
+        assertTrue(com.reva6000mp.web.I18n.Lang.fromLocale(java.util.Locale.JAPAN) == EN, "locale ja -> EN");
+        assertTrue(com.reva6000mp.web.I18n.t(FR, "login.locked", 30).equals("Trop d'essais. Réessaie dans 30 s."), "format FR");
+
+        File card = tmpDir("i18ncard");
+        com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
+                com.reva6000mp.web.AccessControl.withPin("246810", null));
+        int port = srv.start(0);
+        try {
+            Resp en = http(port, "GET", "/login", null, null);
+            assertTrue(en.body.contains("lang=\"en\"") && en.body.contains("Enter the PIN"), "login EN by default");
+            Resp fr = http(port, "GET", "/login", null, null, "fr-FR,fr;q=0.9");
+            assertTrue(fr.body.contains("lang=\"fr\"") && fr.body.contains("Saisis le PIN"), "login FR from browser");
+            String bad = rawHttp(port, "POST /login HTTP/1.1\r\nHost: x\r\nAccept-Language: fr\r\n"
+                    + "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 10\r\nConnection: close\r\n\r\npin=000000");
+            assertTrue(bad.startsWith("HTTP/1.1 401") && bad.contains("PIN incorrect."), "error in FR, got " + bad);
+            // Switch: cookie set, redirect only to a known page.
+            Resp sw = http(port, "GET", "/lang?l=fr&r=%2Fremote", null, null);
+            assertTrue(sw.status == 303 && "/remote".equals(sw.location) && sw.setCookie.startsWith("reva_lang=fr"),
+                    "switch -> cookie + /remote, got " + sw.status + " " + sw.location);
+            Resp open = http(port, "GET", "/lang?l=en&r=https%3A%2F%2Fevil.example", null, null);
+            assertTrue(open.status == 303 && "/".equals(open.location), "no open redirect");
+            assertTrue(http(port, "GET", "/lang?l=de", null, null).status == 400, "unknown language -> 400");
+            String cookie = loginCookie(port, "246810");
+            Resp g = http(port, "GET", "/", cookie + "; reva_lang=fr", null, "en");
+            assertTrue(g.body.contains("Aucune photo trouvée") && g.body.contains(">FR</b>"), "gallery FR by cookie");
+            Resp g2 = http(port, "GET", "/", cookie, null);
+            assertTrue(g2.body.contains("No photos found") && g2.body.contains(">EN</b>"), "gallery EN");
+        } finally {
+            srv.stop();
+        }
+    }
+
+    private static int count(String s, String sub) {
+        int n = 0;
+        for (int i = s.indexOf(sub); i >= 0; i = s.indexOf(sub, i + 1)) n++;
+        return n;
+    }
+
     private static void testDiagLog() throws Exception {
         File card = tmpDir("diagcard");
         com.reva6000mp.web.DiagLog d = new com.reva6000mp.web.DiagLog(new File(card, "REVA/reva-log.txt"));
@@ -1315,6 +1368,11 @@ public final class Tests {
     }
 
     private static Resp http(int port, String method, String path, String cookie, String form) throws Exception {
+        return http(port, method, path, cookie, form, null);
+    }
+
+    private static Resp http(int port, String method, String path, String cookie, String form, String acceptLang)
+            throws Exception {
         java.net.HttpURLConnection c = (java.net.HttpURLConnection)
                 java.net.URI.create("http://127.0.0.1:" + port + path).toURL().openConnection(java.net.Proxy.NO_PROXY);
         c.setConnectTimeout(3000);
@@ -1322,6 +1380,7 @@ public final class Tests {
         c.setInstanceFollowRedirects(false);
         c.setRequestMethod(method);
         if (cookie != null) c.setRequestProperty("Cookie", cookie);
+        if (acceptLang != null) c.setRequestProperty("Accept-Language", acceptLang);
         if (form != null) {
             byte[] b = form.getBytes("UTF-8");
             c.setDoOutput(true);
