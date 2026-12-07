@@ -1,14 +1,14 @@
 /*
  * RevA6000mp — visual monitoring demo (host-side). GPLv3. See LICENSE.
  *
- * Outil de BUREAU (pas embarqué) : applique les VRAIS cœurs com.reva6000mp.monitor
- * (FalseColor, Zebra, FocusPeaking, Histogram, Waveform, Parade) sur une image test
- * synthétique et écrit des PNG. But : voir que les algos fonctionnent, sans boîtier.
- * Utilise javax.imageio (JDK) uniquement pour écrire les PNG — rien de tout ceci ne
- * tourne sur le boîtier, où le rendu passe par MonitorOverlayView (Canvas Android).
+ * DESKTOP tool (not shipped): applies the REAL com.reva6000mp.monitor cores (FalseColor,
+ * Zebra, FocusPeaking, Histogram, Waveform, Parade) to a synthetic test image and writes
+ * PNGs. Goal: see that the algorithms work, without a camera. Uses javax.imageio (JDK)
+ * only to write the PNGs — none of this runs on the camera, where rendering goes through
+ * MonitorOverlayView (Android Canvas).
  *
- *   javac -d out <cœurs monitor> tools/MonitorDemo.java
- *   java  -cp out MonitorDemo <dossier-sortie>
+ *   javac -d out <monitor cores> tools/MonitorDemo.java
+ *   java  -cp out MonitorDemo <output-folder>
  */
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -45,38 +45,38 @@ public final class MonitorDemo {
         write(dir, "04-peaking.png", peakingImage(scene, luma));
         write(dir, "05-scopes.png", scopesImage(scene, luma));
 
-        // Aide à la visée log : la scène encodée en S-Log2 (image plate vue au boîtier),
-        // puis la vue Rec.709 reconstruite par LogDisplayAssist.
+        // Log viewing assist: the scene encoded in S-Log2 (flat image seen on the camera),
+        // then the Rec.709 view rebuilt by LogDisplayAssist.
         RgbFrame slog = encodeSlog2(scene);
         write(dir, "06-slog2.png", toImage(slog.pixels, W, H));
         write(dir, "07-log-assist.png", toImage(LogDisplayAssist.of(LogDisplayAssist.Curve.SLOG2).apply(slog).pixels, W, H));
 
         write(dir, "00-montage.png", montage(sceneImg, dir));
-        System.out.println("PNG écrits dans " + dir.getAbsolutePath());
+        System.out.println("PNGs written to " + dir.getAbsolutePath());
     }
 
-    // ---------------------------------------------------- image test synthétique
+    // ---------------------------------------------------- synthetic test image
 
-    /** Dégradé luma + barres couleur + patchs clip + arêtes (peaking) + zone peau ~70%. */
+    /** Luma gradient + colour bars + clip patches + edges (peaking) + ~70% skin area. */
     static RgbFrame buildScene() {
         int[] px = new int[W * H];
         for (int y = 0; y < H; y++) {
             for (int x = 0; x < W; x++) {
-                int v = x * 255 / (W - 1);                 // dégradé horizontal
+                int v = x * 255 / (W - 1);                 // horizontal gradient
                 px[y * W + x] = gray(v);
             }
         }
-        // barres couleur SMPTE-ish dans le tiers supérieur
+        // SMPTE-ish colour bars in the top third
         int[] bars = { 0xFFFFFF, 0xFFFF00, 0x00FFFF, 0x00FF00, 0xFF00FF, 0xFF0000, 0x0000FF };
         int bandTop = 10, bandBot = 80, bw = W / bars.length;
         for (int i = 0; i < bars.length; i++)
             fill(px, i * bw, bandTop, (i + 1) * bw, bandBot, bars[i]);
-        // zone « tons chair » ~70 % (luma ~179) au centre
+        // "skin tone" area ~70 % (luma ~179) in the centre
         fill(px, 180, 110, 300, 170, 0xC8A090);
-        // patch clip blanc (255) et noir (0)
+        // white (255) and black (0) clip patches
         fill(px, W - 70, 95, W - 10, 150, 0xFFFFFF);
         fill(px, 10, H - 60, 70, H - 10, 0x000000);
-        // arêtes nettes pour le focus peaking : rectangles contrastés
+        // sharp edges for focus peaking: contrasted rectangles
         for (int i = 0; i < 4; i++) {
             int x0 = 120 + i * 60;
             rect(px, x0, 190, x0 + 40, 250, 0xFFFFFF, 0x202020);
@@ -84,7 +84,7 @@ public final class MonitorDemo {
         return new RgbFrame(W, H, px);
     }
 
-    /** Scène (display-referred) -> réflectance (gamma 2.2) -> code S-Log2 (formule recipe-lab) -> 8 bits. */
+    /** Scene (display-referred) -> reflectance (gamma 2.2) -> S-Log2 code (recipe-lab formula) -> 8 bits. */
     static RgbFrame encodeSlog2(RgbFrame scene) {
         int[] out = new int[scene.pixels.length];
         int[] lut = new int[256];
@@ -105,21 +105,21 @@ public final class MonitorDemo {
 
     static BufferedImage zebraImage(RgbFrame scene, LumaFrame luma) {
         int[] out = scene.pixels.clone();
-        boolean[] hi = Zebra.threshold(95.0).mask(luma, 8, 0);     // écrêtage proche du blanc
-        boolean[] skin = Zebra.band(70.0, 4.0).mask(luma, 8, 4);   // tons chair
+        boolean[] hi = Zebra.threshold(95.0).mask(luma, 8, 0);     // clipping near white
+        boolean[] skin = Zebra.band(70.0, 4.0).mask(luma, 8, 4);   // skin tones
         for (int i = 0; i < out.length; i++) {
-            if (hi[i]) out[i] = 0xFF2020;        // rayures rouges = écrêtage
-            else if (skin[i]) out[i] = 0x20FF20; // rayures vertes = peau 70%
+            if (hi[i]) out[i] = 0xFF2020;        // red stripes = clipping
+            else if (skin[i]) out[i] = 0x20FF20; // green stripes = 70% skin
         }
         return toImage(out, W, H);
     }
 
     static BufferedImage peakingImage(RgbFrame scene, LumaFrame luma) {
-        // image désaturée + arêtes nettes en rouge (comme un peaking réel)
+        // desaturated image + sharp edges in red (like real peaking)
         int[] out = new int[scene.pixels.length];
         for (int i = 0; i < out.length; i++) {
             int l = RgbFrame.luma601(scene.pixels[i]);
-            out[i] = gray(l * 2 / 3);            // assombri/désaturé
+            out[i] = gray(l * 2 / 3);            // darkened/desaturated
         }
         boolean[] mask = new FocusPeaking(90).mask(luma);
         for (int i = 0; i < mask.length; i++) if (mask[i]) out[i] = 0xFF3030;
@@ -143,7 +143,7 @@ public final class MonitorDemo {
     }
 
     static void drawHistogram(Graphics2D g, RgbFrame scene, LumaFrame luma, int ox, int oy, int w, int h) {
-        label(g, "Histogramme (R/G/B + luma)", ox, oy);
+        label(g, "Histogram (R/G/B + luma)", ox, oy);
         RgbHistogram rh = RgbHistogram.of(scene);
         Histogram lh = Histogram.ofLuma(luma);
         int peak = Math.max(1, Math.max(rh.peakBinValue(), lh.peakBinValue()));
@@ -173,7 +173,7 @@ public final class MonitorDemo {
     }
 
     static void drawParade(Graphics2D g, RgbFrame scene, int ox, int oy, int w, int h) {
-        label(g, "Parade RGB", ox, oy);
+        label(g, "RGB parade", ox, oy);
         int gh = h - 14, top = oy + 14;
         int seg = w / 3;
         Parade p = Parade.of(scene, seg, gh, 1);
@@ -211,17 +211,17 @@ public final class MonitorDemo {
         Graphics2D g = img.createGraphics();
         g.setColor(new Color(12, 12, 12));
         g.fillRect(0, 0, img.getWidth(), img.getHeight());
-        panel(g, sceneImg, "1. Image test", pad, pad, cellW);
+        panel(g, sceneImg, "1. Test image", pad, pad, cellW);
         panel(g, fc, "2. False Color", pad * 2 + cellW, pad, cellW);
-        panel(g, zb, "3. Zébras (rouge=clip, vert=peau 70%)", pad, pad * 2 + cellH, cellW);
+        panel(g, zb, "3. Zebras (red=clip, green=70% skin)", pad, pad * 2 + cellH, cellW);
         panel(g, pk, "4. Focus peaking", pad * 2 + cellW, pad * 2 + cellH, cellW);
         g.drawImage(sc, pad, gridH, null);
-        // colonne droite sous la grille : S-Log2 plat puis aide à la visée (réduits)
+        // right column under the grid: flat S-Log2, then the viewing assist (scaled down)
         int rx = pad * 2 + cellW, sw = 300, sh = sw * H / W;
-        label(g, "6. S-Log2 (vue plate au boîtier)", rx, gridH);
+        label(g, "6. S-Log2 (flat view on the camera)", rx, gridH);
         g.drawImage(sl, rx, gridH + 16, sw, sh, null);
         int y2 = gridH + 16 + sh + 6;
-        label(g, "7. Aide à la visée log -> Rec.709", rx, y2);
+        label(g, "7. Log viewing assist -> Rec.709", rx, y2);
         g.drawImage(la, rx, y2 + 16, sw, sh, null);
         g.dispose();
         return img;

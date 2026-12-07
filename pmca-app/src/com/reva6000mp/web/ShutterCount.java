@@ -1,16 +1,16 @@
 /*
  * RevA6000mp — Sony shutter counter (metadata reader). GPLv3.
  *
- * Lit le nombre de déclenchements que l'A6000 (et les boîtiers Sony de la même famille)
- * enregistre dans chaque photo : MakerNote Sony, balise 0x9050, bloc CHIFFRÉ.
- * Format repris d'ExifTool (Image::ExifTool::Sony, table Tag9050a — Phil Harvey,
- * licence Perl/Artistic+GPL) :
- *   - chiffrement par substitution d'octets : c = b^3 mod 249 (b <= 248), 249..255 inchangés ;
- *   - ShutterCount  : int32 little-endian à 0x0032, masque 0x00FFFFFF ;
- *   - ShutterCount2 : int32 LE à 0x004C (ILCE-7/7R/7S/7M2/5000/5100/6000/QX1), invalide si
- *     le flash s'est déclenché — FlashStatus = octet 0x0031 du MÊME bloc (bit 0 = déclenché).
- * Lit les JPEG (Exif dans APP1) et les ARW (TIFF). Rien n'est décodé au-delà de quelques
- * Ko ; fichier jamais lu en entier, jamais modifié. Java pur : testable hors boîtier.
+ * Reads the shutter count that the A6000 (and the Sony bodies of the same family) records in
+ * each photo: Sony MakerNote, tag 0x9050, ENCIPHERED block.
+ * Format taken from ExifTool (Image::ExifTool::Sony, table Tag9050a — Phil Harvey,
+ * Perl/Artistic+GPL licence):
+ *   - byte substitution cipher: c = b^3 mod 249 (b <= 248), 249..255 unchanged;
+ *   - ShutterCount  : little-endian int32 at 0x0032, mask 0x00FFFFFF;
+ *   - ShutterCount2 : LE int32 at 0x004C (ILCE-7/7R/7S/7M2/5000/5100/6000/QX1), invalid if
+ *     the flash fired — FlashStatus = byte 0x0031 of the SAME block (bit 0 = fired).
+ * Reads JPEGs (Exif in APP1) and ARWs (TIFF). Nothing is decoded beyond a few KB; the file
+ * is never read in full, never modified. Plain Java: testable off-camera.
  */
 package com.reva6000mp.web;
 
@@ -20,15 +20,15 @@ import java.io.RandomAccessFile;
 
 public final class ShutterCount {
 
-    /** Résultat de lecture. {@code count} = -1 si introuvable. */
+    /** Reading result. {@code count} = -1 if not found. */
     public static final class Result {
         public final String make;
         public final String model;
-        /** ShutterCount (0x0032), ou -1. */
+        /** ShutterCount (0x0032), or -1. */
         public final int count;
-        /** ShutterCount2 (0x004C) si applicable à ce modèle et flash non déclenché, sinon -1. */
+        /** ShutterCount2 (0x004C) if it applies to this model and the flash did not fire, otherwise -1. */
         public final int count2;
-        /** Vrai si le modèle relève de la table Tag9050a (format connu). */
+        /** True if the model falls under table Tag9050a (known format). */
         public final boolean supportedModel;
 
         Result(String make, String model, int count, int count2, boolean supportedModel) {
@@ -49,10 +49,10 @@ public final class ShutterCount {
     static final int OFF_FLASH_STATUS = 0x0031, OFF_COUNT = 0x0032, OFF_COUNT2 = 0x004c;
     private static final int MAX_ENTRIES = 512, MAX_SEGMENTS = 32;
 
-    /** Table de déchiffrement : DECIPHER[c] = b tel que b^3 mod 249 = c (bijection sur 0..248). */
+    /** Decipher table: DECIPHER[c] = b such that b^3 mod 249 = c (bijection on 0..248). */
     static final int[] DECIPHER = new int[256];
     static {
-        for (int b = 0; b < 256; b++) DECIPHER[b] = b;       // 249..255 inchangés
+        for (int b = 0; b < 256; b++) DECIPHER[b] = b;       // 249..255 unchanged
         for (int b = 0; b < 249; b++) DECIPHER[encipher(b)] = b;
     }
 
@@ -63,26 +63,26 @@ public final class ShutterCount {
         return (int) (((long) b * b * b) % 249);
     }
 
-    /** Déchiffre en place un bloc 0x9050/0x94xx. */
+    /** Deciphers a 0x9050/0x94xx block in place. */
     static void decipher(byte[] data) {
         for (int i = 0; i < data.length; i++) data[i] = (byte) DECIPHER[data[i] & 0xff];
     }
 
     /**
-     * Modèles décodés avec la table Tag9050a d'ExifTool (même condition) : tout sauf
-     * DSC-*, Stellar, ZV-* et les ILCE/ILCA/ILME récents qui utilisent Tag9050b/c/d.
+     * Models decoded with ExifTool's Tag9050a table (same condition): everything except
+     * DSC-*, Stellar, ZV-* and the recent ILCE/ILCA/ILME, which use Tag9050b/c/d.
      */
     static boolean usesTag9050a(String model) {
         if (model == null) return false;
         return !model.matches("^(DSC-|Stellar|ILCE-(1|6100|6300|6400|6500|6600|6700|7C|7M3|7M4|7RM2|7RM3A?|7RM4A?|7RM5|7SM2|7SM3|9|9M2)|ILCA-99M2|ILME-FX3|ZV-).*");
     }
 
-    /** Modèles pour lesquels ShutterCount2 (0x004C) est défini (condition ExifTool). */
+    /** Models for which ShutterCount2 (0x004C) is defined (ExifTool condition). */
     static boolean hasCount2(String model) {
         return model != null && model.matches("^(ILCE-(7(R|S|M2)?|[56]000|5100|QX1))\\b.*");
     }
 
-    /** Lit le compteur d'un JPEG ou d'un ARW. Fichier non pris en charge -> count = -1. */
+    /** Reads the counter of a JPEG or an ARW. Unsupported file -> count = -1. */
     public static Result read(File f) throws IOException {
         RandomAccessFile raf = new RandomAccessFile(f, "r");
         try {
@@ -108,7 +108,7 @@ public final class ShutterCount {
         return new Result(null, null, -1, -1, false);
     }
 
-    /** {début, fin} du TIFF du premier segment APP1 « Exif\0\0 » avant SOS, ou null. */
+    /** {start, end} of the TIFF of the first APP1 "Exif\0\0" segment before SOS, or null. */
     private static long[] exifTiff(RandomAccessFile raf, long length) throws IOException {
         byte[] m = new byte[10];
         long p = 2;
@@ -133,7 +133,7 @@ public final class ShutterCount {
         return null;
     }
 
-    /** Lecture bornée d'un TIFF ; offsets relatifs à {@code base}, rien lu au-delà de {@code end}. */
+    /** Bounded TIFF reader; offsets relative to {@code base}, nothing read beyond {@code end}. */
     private static final class Tiff {
         private final RandomAccessFile raf;
         private final long base, end;
@@ -172,7 +172,7 @@ public final class ShutterCount {
             }
             if (mn == null || !supported) return new Result(make, model, -1, -1, supported);
 
-            // MakerNote Sony : en-tête « SONY DSC \0\0\0 » (JPEG) -> IFD à +12 ; sinon IFD direct (ARW).
+            // Sony MakerNote: "SONY DSC \0\0\0" header (JPEG) -> IFD at +12; otherwise a direct IFD (ARW).
             long mnOff = mn.dataOffset();
             byte[] head = new byte[12];
             long mnIfd = mnOff;
@@ -188,7 +188,7 @@ public final class ShutterCount {
                 decipher(data);
                 int c1 = (int) (le32(data, OFF_COUNT) & 0x00ffffffL);
                 int c2 = -1;
-                int flashStatus = data[OFF_FLASH_STATUS] & 0xff;      // comme ExifTool (FlashStatus)
+                int flashStatus = data[OFF_FLASH_STATUS] & 0xff;      // as in ExifTool (FlashStatus)
                 if (n >= OFF_COUNT2 + 4 && hasCount2(model) && (flashStatus & 0x01) == 0) {
                     c2 = (int) (le32(data, OFF_COUNT2) & 0x00ffffffL);
                 }
@@ -202,7 +202,7 @@ public final class ShutterCount {
             long count, value;
             long valueFieldOffset;
 
-            /** Offset (relatif TIFF) des données : en ligne si <= 4 octets, sinon pointeur. */
+            /** Offset (TIFF-relative) of the data: inline if <= 4 bytes, otherwise a pointer. */
             long dataOffset() {
                 long size = count * typeSize(type);
                 return size <= 4 ? valueFieldOffset : value;

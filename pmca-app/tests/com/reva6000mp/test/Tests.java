@@ -1067,7 +1067,7 @@ public final class Tests {
         long t1 = System.currentTimeMillis();
         while (fr.status().running() && System.currentTimeMillis() - t1 < 6000) Thread.sleep(50);
         RemoteJobs.Status fs = fr.status();
-        assertTrue(fs.state == RemoteJobs.State.CANCELLED && fs.message.contains("ne répondait plus"),
+        assertTrue(fs.state == RemoteJobs.State.CANCELLED && fs.message.contains("stopped responding"),
                 "arrêt forcé, eu " + fs.state + " / " + fs.message);
         fr.startShot();                                    // une nouvelle série est possible
         assertTrue(fr.status().running(), "nouvelle série après arrêt forcé");

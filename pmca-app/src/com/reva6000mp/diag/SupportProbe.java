@@ -12,44 +12,44 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Inventaire en LECTURE SEULE de ce qu'un objet de paramètres accepte (menu de l'app, voie 1 ;
- * docs/menu-app-reglages.md).
+ * READ-ONLY inventory of what a parameters object accepts (app menu, path 1;
+ * docs/app-menu-settings.md).
  *
- * Le code appelle par réflexion les méthodes publiques SANS argument dont le nom est une lecture :
+ * The code calls, by reflection, the public methods WITHOUT arguments whose name is a read:
  * {@code getSupported…}, {@code isSupported…}, {@code is…Supported}, {@code getMax…}, {@code getMin…},
- * ainsi que les lectures de valeur courante {@code get…}/{@code is…}. Aucune méthode {@code set…}
- * n'est jamais appelée. L'appelant ne doit lui passer que des objets de PARAMÈTRES (copies de
- * valeurs, comme {@code Camera.Parameters} ou {@code CameraEx.ParametersModifier}), jamais l'objet
- * caméra lui-même.
+ * as well as the current-value reads {@code get…}/{@code is…}. No {@code set…} method is ever
+ * called. The caller must only pass PARAMETERS objects (value copies, such as
+ * {@code Camera.Parameters} or {@code CameraEx.ParametersModifier}), never the camera object
+ * itself.
  *
- * Java pur, sans android.* : testé hors boîtier avec de fausses classes.
+ * Plain Java, no android.*: tested off-camera with fake classes.
  */
 public final class SupportProbe {
     private SupportProbe() {}
 
-    /** Profondeur maximale de rendu des valeurs (objets imbriqués). */
+    /** Maximum rendering depth of values (nested objects). */
     static final int MAX_DEPTH = 4;
-    /** Nombre maximal d'éléments rendus par liste ou tableau. */
+    /** Maximum number of items rendered per list or array. */
     static final int MAX_ITEMS = 256;
 
-    /** Les méthodes jamais appelées, même si leur nom ressemble à une lecture (effets de bord possibles). */
+    /** Methods never called, even if their name looks like a read (possible side effects). */
     private static final String[] DENY = {"getClass", "hashCode", "toString", "notify", "notifyAll", "wait"};
 
-    /** Vrai si le nom est celui d'une lecture que l'on accepte d'appeler. */
+    /** True if the name is that of a read we agree to call. */
     static boolean isReadName(String n) {
         if (n.startsWith("set") || n.startsWith("try") || n.startsWith("start") || n.startsWith("stop")) return false;
         for (String d : DENY) if (d.equals(n)) return false;
         return (n.startsWith("get") && n.length() > 3) || (n.startsWith("is") && n.length() > 2);
     }
 
-    /** Catégorie de la lecture, pour trier la sortie : supported, limits, current. */
+    /** Category of the read, to sort the output: supported, limits, current. */
     static String kind(String n) {
         if (n.startsWith("getSupported") || n.startsWith("isSupported") || n.endsWith("Supported")) return "supported";
         if (n.startsWith("getMax") || n.startsWith("getMin")) return "limits";
         return "current";
     }
 
-    /** Résultat d'une lecture : la valeur rendue en JSON, ou l'erreur. */
+    /** Result of one read: the value rendered as JSON, or the error. */
     public static final class Entry {
         public final String name, kind, json, error;
         Entry(String name, String kind, String json, String error) {
@@ -57,7 +57,7 @@ public final class SupportProbe {
         }
     }
 
-    /** Appelle toutes les lectures publiques sans argument de {@code target}, triées par catégorie puis nom. */
+    /** Calls all the public argument-less reads of {@code target}, sorted by category then name. */
     public static List<Entry> probe(Object target) {
         List<Entry> out = new ArrayList<Entry>();
         if (target == null) return out;
@@ -75,7 +75,7 @@ public final class SupportProbe {
         });
         String prev = null;
         for (Method m : ms) {
-            if (m.getName().equals(prev)) continue;      // surcharges covariantes : une seule fois
+            if (m.getName().equals(prev)) continue;      // covariant overloads: once only
             prev = m.getName();
             try {
                 m.setAccessible(true);
@@ -90,7 +90,7 @@ public final class SupportProbe {
         return out;
     }
 
-    /** Rendu JSON d'une valeur quelconque (null, nombres, chaînes, tableaux, listes, cartes, objets à champs). */
+    /** JSON rendering of any value (null, numbers, strings, arrays, lists, maps, objects with fields). */
     static void render(StringBuilder sb, Object v, int depth) {
         if (v == null) { sb.append("null"); return; }
         if (v instanceof Boolean || v instanceof Integer || v instanceof Long || v instanceof Short
@@ -136,7 +136,7 @@ public final class SupportProbe {
             sb.append('}');
             return;
         }
-        // Objet à champs publics (ex. android.util.Pair, CameraEx.ApertureInfo) : on rend ses champs.
+        // Object with public fields (e.g. android.util.Pair, CameraEx.ApertureInfo): render its fields.
         List<Field> fs = new ArrayList<Field>();
         for (Field f : v.getClass().getFields()) if (!Modifier.isStatic(f.getModifiers())) fs.add(f);
         if (fs.isEmpty()) { quote(sb, String.valueOf(v)); return; }
@@ -158,8 +158,8 @@ public final class SupportProbe {
     }
 
     /**
-     * Rapport JSON complet : {@code sections} = (libellé, objet de paramètres) dans l'ordre ; {@code raw} =
-     * chaînes brutes à joindre (ex. {@code Camera.Parameters.flatten()}), libellé → texte.
+     * Full JSON report: {@code sections} = (label, parameters object) in order; {@code raw} =
+     * raw strings to attach (e.g. {@code Camera.Parameters.flatten()}), label → text.
      */
     public static String report(String model, String firmware, long whenMillis,
                                 List<String[]> notes, List<Object[]> sections, List<String[]> raw) {
@@ -216,11 +216,11 @@ public final class SupportProbe {
     }
 
     /**
-     * Nom de la copie sur la carte : {@code SUPnnnnn.JSN}, au format 8.3. La carte de l'A6000 passe par le FUSE
-     * Sony « FuFsys », qui n'accepte que des noms 8.3 (mesuré dans l'émulateur le 2026-12-07 : « supported-1.json »
-     * et « sup1.json » échouent en ENOENT, « SUP00001.JSN » réussit ; casse convertie en majuscules). {@code existing}
-     * = noms déjà présents dans le dossier (casse quelconque) ; on prend le numéro suivant le plus grand, de 1 à
-     * 99999, puis on revient à 1.
+     * Name of the copy on the card: {@code SUPnnnnn.JSN}, in 8.3 format. The A6000 card goes through the Sony
+     * FUSE "FuFsys", which only accepts 8.3 names (measured in the emulator on 2026-12-07: "supported-1.json"
+     * and "sup1.json" fail with ENOENT, "SUP00001.JSN" succeeds; case converted to upper case). {@code existing}
+     * = names already in the folder (any case); takes the number after the largest, from 1 to 99999, then
+     * wraps back to 1.
      */
     public static String copyName(String[] existing) {
         int max = 0;
@@ -232,7 +232,7 @@ public final class SupportProbe {
                 try {
                     max = Math.max(max, Integer.parseInt(u.substring(3, 8)));
                 } catch (NumberFormatException e) {
-                    // pas une copie de l'inventaire
+                    // not a copy of the inventory
                 }
             }
         }
