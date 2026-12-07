@@ -171,8 +171,10 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
       La présence de `mode` est déduite de la règle du chargeur, pas lue ; `comp` n'est pas vérifié.
     - La 3.31 s'est installée à 100 % du premier coup, avec Darwin réécrit.
     - 1er démarrage : chemin « image », interface, capture **identique à l'octet** au G1 (md5 7733867…).
-    - 2e démarrage : non concluant (extinction tiède bloquée, défaut connu). Un essai de cycle seul sur une copie de
-      la NAND récupérée est en cours.
+    - 2e démarrage : non concluant (extinction tiède bloquée, défaut connu). Complété par **`cycle2`** (2026-12-07,
+      0 relance), sur une copie de la NAND récupérée : interface, puis extinction (factor 7), rallumage HOT et
+      interface. Les deux captures sont identiques au G1 ; 0 watchdog. **Récupération après coupure mesurée de bout en
+      bout dans le simulateur.**
     - 0 watchdog ; loadavg ≤ 2.
     - Cohérent avec e26-r49 §8 (vraie A6000 coupée à 45 %).
     - Pas encore couvert : une coupure PENDANT l'écriture de Darwin (le cas le plus dangereux selon e24-04).
