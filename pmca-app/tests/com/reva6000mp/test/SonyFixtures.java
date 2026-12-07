@@ -1,10 +1,10 @@
 /*
  * RevA6000mp — synthetic "Sony-like" test files (JPEG and ARW). GPLv3.
  *
- * Construit un TIFF/Exif minimal : IFD0 (Make, Model, ExifIFD) -> ExifIFD (Flash,
- * MakerNote) -> MakerNote Sony (avec ou sans en-tête « SONY DSC ») -> bloc 0x9050 de
- * 944 octets CHIFFRÉ (b^3 mod 249), compteur à 0x32 et 0x4C. Sert aux tests Java ET à
- * la vérification croisée avec ExifTool (main() écrit les fichiers sur disque).
+ * Builds a minimal TIFF/Exif: IFD0 (Make, Model, ExifIFD) -> ExifIFD (Flash,
+ * MakerNote) -> Sony MakerNote (with or without a "SONY DSC" header) -> ENCIPHERED
+ * 944-byte 0x9050 block (b^3 mod 249), counter at 0x32 and 0x4C. Used by the Java tests AND
+ * the cross-check with ExifTool (main() writes the files to disk).
  */
 package com.reva6000mp.test;
 
@@ -15,7 +15,7 @@ import java.io.FileOutputStream;
 public final class SonyFixtures {
     private SonyFixtures() {}
 
-    /** JPEG minimal avec Exif dans APP1 (MakerNote avec en-tête « SONY DSC \0\0\0 »). */
+    /** Minimal JPEG with Exif in APP1 (MakerNote with a "SONY DSC \0\0\0" header). */
     public static byte[] jpeg(String model, int count, int count2, boolean flashFired) throws Exception {
         byte[] tiff = tiff(model, count, count2, flashFired, true);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -29,7 +29,7 @@ public final class SonyFixtures {
         return out.toByteArray();
     }
 
-    /** « ARW » minimal : TIFF dont le MakerNote n'a pas d'en-tête (comme les ARW réels). */
+    /** Minimal "ARW": a TIFF whose MakerNote has no header (like real ARWs). */
     public static byte[] arw(String model, int count, int count2, boolean flashFired) throws Exception {
         return tiff(model, count, count2, flashFired, false);
     }
@@ -37,7 +37,7 @@ public final class SonyFixtures {
     static byte[] tiff(String model, int count, int count2, boolean flashFired, boolean sonyHeader) {
         byte[] t = new byte[4096];
         t[0] = 'I'; t[1] = 'I'; le16(t, 2, 42); le32(t, 4, 8);
-        // IFD0 @8 : Make, Model, ExifIFD
+        // IFD0 @8: Make, Model, ExifIFD
         int ifd0 = 8, ifd0Size = 2 + 3 * 12 + 4;
         int makeOff = ifd0 + ifd0Size;                          // 50
         byte[] make = ascii("SONY");
@@ -51,12 +51,12 @@ public final class SonyFixtures {
         le32(t, ifd0 + 38, 0);
         System.arraycopy(make, 0, t, makeOff, make.length);
         System.arraycopy(mdl, 0, t, modelOff, mdl.length);
-        // ExifIFD : Flash (0x9209) puis MakerNote (0x927c), triés.
+        // ExifIFD: Flash (0x9209) then MakerNote (0x927c), sorted.
         int exifSize = 2 + 2 * 12 + 4;
         int mnOff = even(exifOff + exifSize);
         int mnHeader = sonyHeader ? 12 : 0;
         int mnIfd = mnOff + mnHeader;
-        int mnEntries = 3;                                       // > 1 : un IFD Sony réel n'en a jamais 1
+        int mnEntries = 3;                                       // > 1: a real Sony IFD never has just 1
         int mnIfdSize = 2 + mnEntries * 12 + 4;
         int dataOff = even(mnIfd + mnIfdSize);
         int dataLen = 944;
@@ -69,15 +69,15 @@ public final class SonyFixtures {
             byte[] h = { 'S', 'O', 'N', 'Y', ' ', 'D', 'S', 'C', ' ', 0, 0, 0 };
             System.arraycopy(h, 0, t, mnOff, 12);
         }
-        // IFD MakerNote : 2 balises neutres + 0x9050.
+        // MakerNote IFD: 2 neutral tags + 0x9050.
         le16(t, mnIfd, mnEntries);
-        entry(t, mnIfd + 2, 0x0102, 4, 1, 0);                   // Quality (neutre)
-        entry(t, mnIfd + 14, 0x0104, 4, 1, 0);                  // FlashExposureComp (neutre)
+        entry(t, mnIfd + 2, 0x0102, 4, 1, 0);                   // Quality (neutral)
+        entry(t, mnIfd + 14, 0x0104, 4, 1, 0);                  // FlashExposureComp (neutral)
         entry(t, mnIfd + 26, 0x9050, 7, dataLen, dataOff);
         le32(t, mnIfd + 38, 0);
-        // Bloc 0x9050 en clair puis chiffré.
+        // 0x9050 block in clear, then enciphered.
         byte[] plain = new byte[dataLen];
-        plain[0x31] = (byte) (flashFired ? 65 : 64);           // FlashStatus : flash intégré (bit0 = déclenché)
+        plain[0x31] = (byte) (flashFired ? 65 : 64);           // FlashStatus: built-in flash (bit0 = fired)
         le32(plain, 0x32, count);
         le32(plain, 0x4c, count2);
         for (int i = 0; i < dataLen; i++) t[dataOff + i] = (byte) encipher(plain[i] & 0xff);
@@ -109,7 +109,7 @@ public final class SonyFixtures {
         b[o] = (byte) v; b[o + 1] = (byte) (v >> 8); b[o + 2] = (byte) (v >> 16); b[o + 3] = (byte) (v >> 24);
     }
 
-    /** Écrit les fichiers de vérification croisée : java ... SonyFixtures <dossier>. */
+    /** Writes the cross-check files: java ... SonyFixtures <folder>. */
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);
         dir.mkdirs();
