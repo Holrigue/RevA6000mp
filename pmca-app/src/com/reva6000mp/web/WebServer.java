@@ -338,8 +338,8 @@ public final class WebServer {
         ArwPreview.Jpeg j = pv.pick(small);
         if (j == null) throw new HttpException(404, "no embedded preview");
         if ("1".equals(req.queryParam("dl"))) {
-            // Téléchargement de l'aperçu JPEG d'un RAW, nommé « <base>-apercu.JPG ».
-            String fname = ZipExport.safeFileName(ZipExport.leaf(ZipExport.base(rel)) + "-apercu.JPG");
+            // Téléchargement de l'aperçu JPEG d'un RAW, nommé « <base>-preview.JPG ».
+            String fname = ZipExport.safeFileName(ZipExport.leaf(ZipExport.base(rel)) + "-preview.JPG");
             writeHead(out, 200, "image/jpeg", j.length, "X-Orientation", String.valueOf(pv.orientation),
                     "Content-Disposition", "attachment; filename=\"" + fname + "\"");
             if (!head) copy(f, j.offset, j.length, out);

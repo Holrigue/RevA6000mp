@@ -1,14 +1,13 @@
 /*
  * RevA6000mp — embedded web server: PIN access control. GPLv3. See LICENSE.
  *
- * Un PIN à 6 chiffres est tiré au démarrage et affiché sur l'écran du boîtier : seul
- * quelqu'un qui voit l'écran peut ouvrir une session. Une connexion réussie délivre un
- * jeton de session aléatoire (128 bits) posé en cookie HttpOnly ; toutes les routes
- * l'exigent ensuite.
+ * A 6-digit PIN is drawn at start-up and shown on the camera screen: only someone who
+ * sees the screen can open a session. A successful sign-in issues a random session token
+ * (128 bits) set as an HttpOnly cookie; every route requires it afterwards.
  *
- * Anti force brute : après MAX_FAILURES échecs consécutifs, les tentatives sont refusées
- * pendant LOCK_BASE_MS, durée doublée à chaque échec supplémentaire (plafond LOCK_MAX_MS).
- * Comparaisons en temps constant. Java pur (aucune dépendance android.*) : testable.
+ * Anti brute force: after MAX_FAILURES consecutive failures, attempts are refused for
+ * LOCK_BASE_MS, doubled at each further failure (capped at LOCK_MAX_MS). Constant-time
+ * comparisons. Plain Java (no android.* dependency): testable.
  */
 package com.reva6000mp.web;
 
@@ -24,7 +23,7 @@ public final class AccessControl {
     public static final long LOCK_MAX_MS = 15 * 60000L;
     private static final int MAX_SESSIONS = 16;
 
-    /** Horloge injectable (ms) pour tester le verrouillage. */
+    /** Injectable clock (ms) to test the lock-out. */
     public interface Clock {
         long now();
     }
@@ -33,13 +32,13 @@ public final class AccessControl {
         public long now() { return System.currentTimeMillis(); }
     };
 
-    /** Résultat d'une tentative de connexion. */
+    /** Result of a sign-in attempt. */
     public static final class Login {
-        /** Jeton de session si succès, sinon null. */
+        /** Session token on success, otherwise null. */
         public final String token;
-        /** Vrai si la tentative a été refusée parce que l'accès est verrouillé. */
+        /** True if the attempt was refused because access is locked. */
         public final boolean locked;
-        /** Millisecondes avant déverrouillage (0 si non verrouillé). */
+        /** Milliseconds before unlocking (0 if not locked). */
         public final long retryAfterMs;
 
         Login(String token, boolean locked, long retryAfterMs) {
@@ -49,7 +48,7 @@ public final class AccessControl {
         }
     }
 
-    private final String pin;            // null = accès libre (explicitement demandé)
+    private final String pin;            // null = open access (explicitly requested)
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
     private final Set<String> sessions = new LinkedHashSet<String>();
@@ -61,23 +60,23 @@ public final class AccessControl {
         this.clock = clock == null ? SYSTEM_CLOCK : clock;
     }
 
-    /** PIN aléatoire à 6 chiffres (cas normal : affiché sur l'écran du boîtier). */
+    /** Random 6-digit PIN (normal case: shown on the camera screen). */
     public static AccessControl withRandomPin() {
         SecureRandom r = new SecureRandom();
         return new AccessControl(String.format("%06d", r.nextInt(1000000)), SYSTEM_CLOCK);
     }
 
-    /** PIN imposé (tests, ou PIN fixe choisi par l'utilisateur). Au moins 4 chiffres. */
+    /** Given PIN (tests, or a fixed PIN chosen by the user). At least 4 digits. */
     public static AccessControl withPin(String pin, Clock clock) {
-        if (pin == null || pin.length() < 4) throw new IllegalArgumentException("PIN de 4 chiffres minimum");
+        if (pin == null || pin.length() < 4) throw new IllegalArgumentException("PIN of at least 4 digits");
         for (int i = 0; i < pin.length(); i++) {
             char c = pin.charAt(i);
-            if (c < '0' || c > '9') throw new IllegalArgumentException("PIN numérique uniquement");
+            if (c < '0' || c > '9') throw new IllegalArgumentException("numeric PIN only");
         }
         return new AccessControl(pin, clock);
     }
 
-    /** Aucun contrôle d'accès. À n'utiliser qu'en connaissance de cause (réseau isolé, tests). */
+    /** No access control. Only use it knowingly (isolated network, tests). */
     public static AccessControl open() {
         return new AccessControl(null, SYSTEM_CLOCK);
     }
@@ -86,12 +85,12 @@ public final class AccessControl {
         return pin != null;
     }
 
-    /** Le PIN à afficher sur l'écran du boîtier (null si accès libre). */
+    /** The PIN to show on the camera screen (null if access is open). */
     public String pin() {
         return pin;
     }
 
-    /** Tente une connexion avec {@code candidate}. */
+    /** Tries to sign in with {@code candidate}. */
     public synchronized Login login(String candidate) {
         if (pin == null) return new Login(newToken(), false, 0);
         long now = clock.now();
@@ -112,7 +111,7 @@ public final class AccessControl {
         return new Login(null, false, 0);
     }
 
-    /** Vrai si la requête porte un cookie de session valide (ou si l'accès est libre). */
+    /** True if the request carries a valid session cookie (or if access is open). */
     public synchronized boolean isAuthorized(HttpRequest req) {
         if (pin == null) return true;
         String token = cookieValue(req.header("Cookie"), COOKIE);
@@ -123,7 +122,7 @@ public final class AccessControl {
         return false;
     }
 
-    /** Ferme la session portée par la requête. */
+    /** Closes the session carried by the request. */
     public synchronized void logout(HttpRequest req) {
         String token = cookieValue(req.header("Cookie"), COOKIE);
         if (token != null) sessions.remove(token);
@@ -137,7 +136,7 @@ public final class AccessControl {
             sb.append(Character.forDigit((b[i] >> 4) & 0xf, 16)).append(Character.forDigit(b[i] & 0xf, 16));
         }
         String t = sb.toString();
-        if (sessions.size() >= MAX_SESSIONS) {            // on évince la plus ancienne
+        if (sessions.size() >= MAX_SESSIONS) {            // evict the oldest one
             Iterator<String> it = sessions.iterator();
             it.next();
             it.remove();
@@ -146,7 +145,7 @@ public final class AccessControl {
         return t;
     }
 
-    /** Valeur du cookie {@code name} dans un en-tête Cookie, ou null. */
+    /** Value of cookie {@code name} in a Cookie header, or null. */
     static String cookieValue(String header, String name) {
         if (header == null) return null;
         String[] parts = header.split(";");
@@ -158,7 +157,7 @@ public final class AccessControl {
         return null;
     }
 
-    /** Égalité en temps constant (ne s'arrête pas au premier caractère différent). */
+    /** Constant-time equality (does not stop at the first differing character). */
     static boolean constantTimeEquals(String a, String b) {
         if (a == null || b == null) return false;
         int diff = a.length() ^ b.length();

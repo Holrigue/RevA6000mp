@@ -407,10 +407,10 @@ public final class Tests {
             String selPrev = "mode=previews&f=" + enc(d + "DSC00002.ARW") + "&f=" + enc(d + "DSC00003.ARW")
                     + "&f=" + enc(d + "DSC00003.JPG");
             java.util.Map<String, byte[]> p = unzip(http(port, "POST", "/zip", cookie, selPrev).raw);
-            assertTrue(java.util.Arrays.equals(p.get(d + "DSC00002-apercu.JPG"), EMBEDDED_JPEG),
+            assertTrue(java.util.Arrays.equals(p.get(d + "DSC00002-preview.JPG"), EMBEDDED_JPEG),
                     "aperçu = JPEG embarqué du RAW (eu " + p.keySet() + ")");
             assertTrue(java.util.Arrays.equals(p.get(d + "DSC00003.JPG"), jpg3), "RAW+JPEG : le JPEG du boîtier est gardé");
-            assertTrue(!p.containsKey(d + "DSC00003-apercu.JPG") && !p.containsKey(d + "DSC00003.ARW"),
+            assertTrue(!p.containsKey(d + "DSC00003-preview.JPG") && !p.containsKey(d + "DSC00003.ARW"),
                     "RAW+JPEG : pas de doublon d'aperçu");
 
             assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("REVA/SYNC.CFG")).status == 403, "SYNC.CFG -> 403");
@@ -424,7 +424,7 @@ public final class Tests {
 
             Resp t = http(port, "GET", "/thumb?path=" + enc(d + "DSC00002.ARW") + "&size=large&dl=1", cookie, null);
             assertTrue(t.status == 200 && java.util.Arrays.equals(t.raw, EMBEDDED_JPEG), "JPEG d'un RAW téléchargé");
-            assertTrue(t.disposition != null && t.disposition.contains("DSC00002-apercu.JPG"), "nom du JPEG d'aperçu");
+            assertTrue(t.disposition != null && t.disposition.contains("DSC00002-preview.JPG"), "nom du JPEG d'aperçu");
 
             Resp home = http(port, "GET", "/", cookie, null);
             assertTrue(home.body.contains("action=\"/zip\"") && home.body.contains("name=\"f\""), "galerie : sélection + ZIP");

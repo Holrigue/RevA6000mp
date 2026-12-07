@@ -1,6 +1,6 @@
 /*
  * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
- * Adapté de HttpRequest.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
+ * Adapted from HttpRequest.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
  */
 package com.reva6000mp.web;
 
@@ -12,16 +12,16 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** Une tête de requête HTTP/1.x analysée. Le serveur ne gère que GET et HEAD. */
+/** A parsed HTTP/1.x request head. The server only handles GET and HEAD. */
 public final class HttpRequest {
     public static final int MAX_HEAD = 16 * 1024;
     private static final int MAX_HEADERS = 100;
 
     public final String method;
     public final String target;
-    /** Partie chemin décodée (%XX) du target ; '+' reste '+'. */
+    /** Decoded (%XX) path part of the target; '+' stays '+'. */
     public final String path;
-    /** Chaîne de requête brute après '?', ou null. */
+    /** Raw query string after '?', or null. */
     public final String query;
     public final String version;
     private final Map<String, String> headers;
@@ -36,14 +36,14 @@ public final class HttpRequest {
         this.headers = headers;
     }
 
-    /** Valeur d'en-tête par nom insensible à la casse, ou null. */
+    /** Header value by case-insensitive name, or null. */
     public String header(String name) {
         return headers.get(name.toLowerCase(Locale.US));
     }
 
     /**
-     * Corps de la requête, lu juste après la tête : exactement Content-Length octets.
-     * Absent = 411, au-delà de {@code max} = 413 (rien n'est lu), flux tronqué = 400.
+     * Request body, read right after the head: exactly Content-Length bytes.
+     * Missing = 411, above {@code max} = 413 (nothing is read), truncated stream = 400.
      */
     public byte[] body(InputStream in, int max) throws IOException, HttpException {
         String cl = header("Content-Length");
@@ -60,12 +60,12 @@ public final class HttpRequest {
         return b;
     }
 
-    /** Paramètre d'un corps application/x-www-form-urlencoded, ou null. */
+    /** Parameter of an application/x-www-form-urlencoded body, or null. */
     public static String formParam(String form, String name) throws HttpException {
         return param(form, name);
     }
 
-    /** Toutes les valeurs du paramètre {@code name} d'un formulaire (cases à cocher multiples). */
+    /** All the values of form parameter {@code name} (multiple checkboxes). */
     public static java.util.List<String> formParams(String form, String name) throws HttpException {
         java.util.List<String> out = new java.util.ArrayList<String>();
         if (form == null || form.length() == 0) return out;
@@ -79,7 +79,7 @@ public final class HttpRequest {
         return out;
     }
 
-    /** Premier paramètre de requête nommé {@code name}, décodé ('+' = espace), ou null. */
+    /** First query parameter named {@code name}, decoded ('+' = space), or null. */
     public String queryParam(String name) throws HttpException {
         return param(query, name);
     }
@@ -99,7 +99,7 @@ public final class HttpRequest {
         return null;
     }
 
-    /** Lit une tête de requête. null si le flux se ferme avant tout octet. 400 pour tout format invalide. */
+    /** Reads a request head. null if the stream closes before any byte. 400 for any invalid format. */
     public static HttpRequest read(InputStream in) throws IOException, HttpException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream(512);
         int newlines = 0;
@@ -131,7 +131,7 @@ public final class HttpRequest {
         return parse(head);
     }
 
-    /** Analyse une tête complète (ligne de requête + en-têtes, séparées CRLF ou LF). */
+    /** Parses a complete head (request line + headers, separated by CRLF or LF). */
     public static HttpRequest parse(String head) throws HttpException {
         String[] lines = head.split("\r?\n");
         if (lines.length == 0 || lines[0].length() == 0) throw new HttpException(400, "empty request");
@@ -177,7 +177,7 @@ public final class HttpRequest {
         return new HttpRequest(method, target, percentDecode(rawPath, false), query, version, headers);
     }
 
-    /** Décode les échappements %XX en UTF-8. {@code plusIsSpace} pour les chaînes de requête. */
+    /** Decodes %XX escapes as UTF-8. {@code plusIsSpace} for query strings. */
     public static String percentDecode(String s, boolean plusIsSpace) throws HttpException {
         if (s.indexOf('%') < 0 && !(plusIsSpace && s.indexOf('+') >= 0)) return s;
         ByteArrayOutputStream out = new ByteArrayOutputStream(s.length());

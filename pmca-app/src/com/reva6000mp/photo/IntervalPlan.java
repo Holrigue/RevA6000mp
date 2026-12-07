@@ -1,10 +1,10 @@
 /*
  * RevA6000mp — photo tools (Phase 1.2). GPLv3. See LICENSE.
  *
- * Plan d'intervallomètre / astrophotographie : une suite de phases, chacune
- * produisant N images d'un type donné, avec une pose (BULB si > 0) et un
- * intervalle entre déclenchements. Purement calculatoire et testable ; l'exécution
- * (déclenchement réel) est confiée à un {@link Capture} via {@link Sequencer}.
+ * Intervalometer / astrophotography plan: a sequence of phases, each producing N frames
+ * of a given type, with an exposure (BULB if > 0) and an interval between shots. Pure
+ * computation, testable; execution (the real shutter release) is delegated to a
+ * {@link Capture} through {@link Sequencer}.
  */
 package com.reva6000mp.photo;
 
@@ -13,13 +13,13 @@ import java.util.List;
 
 public final class IntervalPlan {
 
-    /** Une phase homogène : {@code count} images de type {@code type}. */
+    /** A uniform phase: {@code count} frames of type {@code type}. */
     public static final class Phase {
         public final FrameType type;
         public final int count;
-        /** Pose en secondes : > 0 => BULB de cette durée ; 0 => vitesse réglée sur le boîtier. */
+        /** Exposure in seconds: > 0 => BULB of this length; 0 => speed set on the camera. */
         public final double exposureSec;
-        /** Intervalle entre deux débuts de déclenchement, en ms. */
+        /** Interval between the starts of two shots, in ms. */
         public final long intervalMs;
 
         public Phase(FrameType type, int count, double exposureSec, long intervalMs) {
@@ -38,12 +38,12 @@ public final class IntervalPlan {
         }
     }
 
-    /** Une image planifiée, résolue dans le temps depuis le début du plan. */
+    /** A scheduled frame, placed in time from the start of the plan. */
     public static final class ScheduledShot {
         public final int index;          // 0-based, global
         public final FrameType type;
         public final double exposureSec;
-        public final long startOffsetMs; // depuis le début du plan
+        public final long startOffsetMs; // from the start of the plan
 
         ScheduledShot(int index, FrameType type, double exposureSec, long startOffsetMs) {
             this.index = index;
@@ -54,14 +54,14 @@ public final class IntervalPlan {
     }
 
     private final List<Phase> phases;
-    /** Délai initial avant la première image (ex. attendre la nuit / éviter les vibrations). */
+    /** Initial delay before the first frame (e.g. wait for night / avoid vibrations). */
     public final long startDelayMs;
-    /** Temps de stabilisation après chaque pose (anti-vibration), compté dans la cadence. */
+    /** Settling time after each exposure (anti-vibration), counted in the cadence. */
     public final long settleMs;
 
     public IntervalPlan(List<Phase> phases, long startDelayMs, long settleMs) {
-        if (phases == null || phases.isEmpty()) throw new IllegalArgumentException("au moins une phase");
-        if (startDelayMs < 0 || settleMs < 0) throw new IllegalArgumentException("délais >= 0");
+        if (phases == null || phases.isEmpty()) throw new IllegalArgumentException("at least one phase");
+        if (startDelayMs < 0 || settleMs < 0) throw new IllegalArgumentException("delays >= 0");
         this.phases = new ArrayList<Phase>(phases);
         this.startDelayMs = startDelayMs;
         this.settleMs = settleMs;
@@ -78,30 +78,30 @@ public final class IntervalPlan {
     }
 
     /**
-     * Durée minimale d'un cycle de déclenchement dans une phase : la cadence demandée
-     * ne peut pas être plus courte que pose + stabilisation. On la relève au minimum
-     * si besoin (et {@link #warnings()} le signale).
+     * Minimum length of a shooting cycle in a phase: the requested cadence cannot be shorter
+     * than exposure + settling. It is raised to the minimum if needed (and
+     * {@link #warnings()} reports it).
      */
     long effectiveIntervalMs(Phase p) {
         long floor = p.exposureMs() + settleMs;
         return Math.max(p.intervalMs, floor);
     }
 
-    /** Messages d'avertissement (cadence relevée, etc.), vide si tout est cohérent. */
+    /** Warning messages (cadence raised, etc.), empty if everything is consistent. */
     public List<String> warnings() {
         List<String> w = new ArrayList<String>();
         for (int i = 0; i < phases.size(); i++) {
             Phase p = phases.get(i);
             long floor = p.exposureMs() + settleMs;
             if (p.count > 1 && p.intervalMs < floor) {
-                w.add("Phase " + (i + 1) + " (" + p.type + ") : intervalle " + p.intervalMs
-                        + " ms < pose+stab " + floor + " ms, relevé à " + floor + " ms.");
+                w.add("Phase " + (i + 1) + " (" + p.type + "): interval " + p.intervalMs
+                        + " ms < exposure+settle " + floor + " ms, raised to " + floor + " ms.");
             }
         }
         return w;
     }
 
-    /** Développe le plan en images horodatées (offset depuis t0). */
+    /** Expands the plan into timestamped frames (offset from t0). */
     public List<ScheduledShot> schedule() {
         List<ScheduledShot> out = new ArrayList<ScheduledShot>();
         long t = startDelayMs;
@@ -113,9 +113,9 @@ public final class IntervalPlan {
                 out.add(new ScheduledShot(index++, p.type, p.exposureSec, t));
                 boolean lastOfAll = (pi == phases.size() - 1) && (k == p.count - 1);
                 if (!lastOfAll) {
-                    // Entre deux images de la même phase : la cadence « interval ».
-                    // Pour la toute dernière image d'une phase, on avance d'un cycle aussi,
-                    // afin que la phase suivante démarre après stabilisation.
+                    // Between two frames of the same phase: the "interval" cadence.
+                    // For the very last frame of a phase, move on by one cycle too,
+                    // so that the next phase starts after settling.
                     t += interval;
                 }
             }
@@ -123,7 +123,7 @@ public final class IntervalPlan {
         return out;
     }
 
-    /** Estimation de la durée totale (début du plan -> fin de la dernière pose + stab). */
+    /** Estimated total length (start of the plan -> end of the last exposure + settling). */
     public long totalDurationMs() {
         List<ScheduledShot> s = schedule();
         if (s.isEmpty()) return 0;
