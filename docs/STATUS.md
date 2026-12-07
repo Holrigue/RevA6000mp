@@ -291,6 +291,10 @@ OpenMemories-Tweak: a separate decision, later.
 - **Other cameras (2026-12-07, user agreed).** App only: A6000 tested; A5000/A5100/A6300/A6500 (same CXD90014
   platform, PMCA) "should work, not tested", reports through the issue form `compatibility-report.yml`;
   A6100/A6400/A6600/A6700 incompatible (no PMCA). RAM tools and firmware packages: A6000 3.21 only.
+- **App menu and quick Fn built (2026-12-07, user request).** The validated mockup, inside the PMCA app
+  (no firmware change): rail menu, value panel, "My menu", quick Fn 6 × 2. Layer A only. Tried in the emulator
+  (settings read, written and read back, MENU quits); **not tried on the camera**. Details and what to measure:
+  [`app-menu-settings.md`](app-menu-settings.md) §6.
 
 **Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
 [`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with
