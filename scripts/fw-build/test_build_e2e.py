@@ -97,7 +97,7 @@ def main() -> int:
             assert Path(man[role]["dat"]).is_file(), role
             assert all(c["ok"] for c in man[role]["checks"]), role
         ids = lambda r: {c["id"] for c in man[r]["checks"]}  # noqa: E731
-        assert "relu.R4.sans_nflasha5" in ids("experimental")
+        assert "relu.R4.no_nflasha5" in ids("experimental")
         assert "relu.R4.wbi_sony" in ids("retour")
         ret_tar = Path(man["retour"]["dat"]).parents[1] / "firmware.tar"
         assert ret_tar.read_bytes() == (fw / "firmware.tar").read_bytes(), "retour = tar officiel intact"

@@ -111,8 +111,8 @@ def main() -> int:
             print(f"  OK   {name}")
         except Exception as e:  # noqa: BLE001
             bad += 1
-            print(f"  FAIL {name} : {e!r}")
-    print("Tous les tests OK." if not bad else f"{bad} test(s) en échec.")
+            print(f"  FAIL {name}: {e!r}")
+    print("All tests OK." if not bad else f"{bad} test(s) failed.")
     return 1 if bad else 0
 
 
