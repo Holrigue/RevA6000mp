@@ -19,7 +19,9 @@ javac -encoding UTF-8 -d "$OUT" \
   src/com/reva6000mp/monitor/*.java \
   src/com/reva6000mp/audio/*.java \
   src/com/reva6000mp/diag/*.java \
+  src/com/reva6000mp/menu/*.java \
   tests/com/reva6000mp/test/*.java
 
 echo "==> running"
 java -cp "$OUT" com.reva6000mp.test.Tests
+java -cp "$OUT" com.reva6000mp.test.MenuTests

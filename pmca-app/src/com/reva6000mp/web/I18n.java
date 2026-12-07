@@ -137,7 +137,7 @@ public final class I18n {
         m("cam.remote", "Remote", "Télécommande");
         m("cam.pin", "Access PIN", "PIN d'accès");
         m("cam.dir", "Served folder", "Dossier servi");
-        m("cam.keys", "[OK] one photo   [MENU] to quit", "[OK] une photo   [MENU] pour quitter");
+        m("cam.keys", "[◀▶▲▼] menu   [OK] one photo   [MENU] to quit", "[◀▶▲▼] menu   [OK] une photo   [MENU] pour quitter");
         m("cam.ok.requested", "[OK] photo requested…", "[OK] photo demandée…");
         m("cam.ok.refused", "[OK] refused: %s", "[OK] refusé : %s");
         m("cam.port.busy", "Port %s is already in use:\nanother RevA6000mp instance is probably running.\n"

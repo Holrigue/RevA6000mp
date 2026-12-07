@@ -12,7 +12,9 @@
 package com.reva6000mp.app;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import android.app.Activity;
 import android.content.Context;
@@ -25,9 +27,15 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.SurfaceView;
+import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.reva6000mp.menu.Catalog;
+import com.reva6000mp.menu.MenuState;
+import com.reva6000mp.menu.MenuText;
+import com.reva6000mp.menu.SettingIO;
 import com.reva6000mp.photo.RemoteJobs;
 
 import com.reva6000mp.sync.FtpClient;
@@ -216,7 +224,13 @@ public class MainActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.addView(text, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
         layout.addView(new SurfaceView(this), new LinearLayout.LayoutParams(1, 1));
-        setContentView(layout);
+        // App menu (path 1, mockup validated on 2026-12-07): drawn over the info screen, hidden at start.
+        menuView = new MenuView(this, menu, lang);
+        menuView.setVisibility(View.GONE);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(layout, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
+        root.addView(menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
+        setContentView(root);
         enableWifi();
         startServer();
         startUiWatchdog();
@@ -428,6 +442,17 @@ public class MainActivity extends Activity {
             finish();
             return true;
         }
+        MenuState.Key mk = menuKey(keyCode);
+        if (menuView != null && menuView.getVisibility() == View.VISIBLE) {
+            if (mk != null) onMenuKey(mk);
+            else if (diag != null) diag.info("menu: key not used, code " + keyCode);   // learn the Sony keys
+            return true;
+        }
+        // Arrows open the menu; OK keeps taking one photo (unchanged).
+        if (mk != null && mk != MenuState.Key.OK && event.getRepeatCount() == 0) {
+            openMenu();
+            return true;
+        }
         // OK / centre key: one photo, without a browser (reboot bisection test: fire without any
         // web request during the shot, like RemoteShutter's SHUTTER button).
         if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
@@ -444,8 +469,155 @@ public class MainActivity extends Activity {
         return super.onKeyDown(keyCode, event);
     }
 
+    // ---------------------------------------------------------------- app menu
+
+    private final MenuState menu = new MenuState(new Catalog());
+    private MenuView menuView;
+    /** One worker for camera reads/writes and the favourites file: never the UI thread. */
+    private final java.util.concurrent.ExecutorService menuWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "reva-menu");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+
+    private static MenuState.Key menuKey(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_DPAD_UP: return MenuState.Key.UP;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return MenuState.Key.DOWN;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return MenuState.Key.LEFT;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return MenuState.Key.RIGHT;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER: return MenuState.Key.OK;
+            default: return null;
+        }
+    }
+
+    private File favsFile() {
+        return diag == null ? null : new File(diag.file().getParentFile(), "FAVS.CFG");   // 8.3 name (FuFsys)
+    }
+
+    private void openMenu() {
+        if (diag != null) diag.info("menu: open");
+        menuView.setAppInfo(appInfo(), null);
+        menuView.setLoading(true);
+        menuView.setVisibility(View.VISIBLE);
+        menuView.invalidate();
+        menuWorker.execute(new Runnable() {
+            public void run() {
+                File f = favsFile();
+                if (f != null && f.isFile()) {
+                    try {
+                        String t = new String(readAll(f), "UTF-8");
+                        synchronized (menu) { menu.setFavourites(MenuState.parseFavourites(t)); }
+                    } catch (Throwable t) {
+                        if (diag != null) diag.error("menu: cannot read " + f.getName(), t);
+                    }
+                }
+                String model = CameraExCapture.modelName(), fw = CameraExCapture.firmware();
+                Map<String, String> info = appInfo();
+                info.put("model", model == null ? "—" : model);
+                info.put("firmware", fw == null ? "—" : fw);
+                menuView.setAppInfo(info, (model == null ? "" : model) + (fw == null ? "" : " · " + fw));
+                try {
+                    if (cameraGlue == null) throw new IllegalStateException("camera glue not started");
+                    Map<String, SettingIO.Value> v = cameraGlue.menuRead(menu.catalog().all());
+                    synchronized (menu) { menu.setValues(v); }
+                    if (diag != null) diag.info("menu: " + v.size() + " settings read");
+                } catch (Throwable t) {
+                    if (diag != null) diag.error("menu: camera read failed", t);
+                    synchronized (menu) { menu.setStatus("ui.failed", String.valueOf(t.getMessage())); }
+                }
+                menuView.setLoading(false);
+            }
+        });
+    }
+
+    private void closeMenu() {
+        if (diag != null) diag.info("menu: close");
+        menuView.setVisibility(View.GONE);
+        if (cameraGlue != null) cameraGlue.menuClosed();
+    }
+
+    private void onMenuKey(MenuState.Key k) {
+        final MenuState.Action a;
+        synchronized (menu) { a = menu.key(k); }
+        switch (a.type) {
+            case CLOSE:
+                closeMenu();
+                return;
+            case APPLY:
+                menuWorker.execute(new Runnable() {
+                    public void run() {
+                        try {
+                            SettingIO.Value v = cameraGlue.menuWrite(a.setting, a.value);
+                            boolean same = v.current != null && String.valueOf(v.current).equals(String.valueOf(a.value));
+                            synchronized (menu) {
+                                menu.setValue(a.setting.id, v);
+                                // The camera may keep its own value: say so instead of claiming success.
+                                menu.setStatus(same ? "ui.applied" : "ui.failed",
+                                        same ? null : MenuText.value(lang, a.setting, v.current));
+                            }
+                        } catch (Throwable t) {
+                            if (diag != null) diag.error("menu: write " + a.setting.id + " failed", t);
+                            synchronized (menu) { menu.setStatus("ui.failed", String.valueOf(t.getMessage())); }
+                        }
+                        menuView.postInvalidate();
+                    }
+                });
+                break;
+            case FAVS_CHANGED:
+                final String text;
+                synchronized (menu) { text = menu.favouritesText(); }
+                menuWorker.execute(new Runnable() {
+                    public void run() {
+                        File f = favsFile();
+                        if (f == null) return;
+                        try {
+                            java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+                            try { o.write(text.getBytes("UTF-8")); } finally { o.close(); }
+                        } catch (Throwable t) {
+                            if (diag != null) diag.error("menu: cannot write " + f.getName(), t);
+                        }
+                    }
+                });
+                break;
+            default:
+                break;
+        }
+        menuView.invalidate();
+    }
+
+    /** Values of the Network / Setup lines. */
+    private Map<String, String> appInfo() {
+        Map<String, String> m = new HashMap<String, String>();
+        List<String> ips = NetUtil.ipv4Addresses();
+        m.put("url", ips.isEmpty() ? I18n.t(lang, "cam.wifi.wait") : "http://" + ips.get(0) + ":" + servedPort + "/");
+        m.put("pin", server != null && server.accessControl().enabled() ? server.accessControl().pin() : "—");
+        m.put("wifi", ips.isEmpty() ? "—" : ips.get(0));
+        m.put("appversion", appVersion());
+        m.put("language", lang == I18n.Lang.FR ? "Français" : "English");
+        return m;
+    }
+
+    private static byte[] readAll(File f) throws java.io.IOException {
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        try {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[1024];
+            int n;
+            while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+            return b.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        menuWorker.shutdownNow();
         if (diag != null) diag.info("app exit (onDestroy" + (isFinishing() ? ", finish" : ", by the system") + ")");
         watchdogOn = false;
         handler.removeCallbacks(uiHeartbeat);
