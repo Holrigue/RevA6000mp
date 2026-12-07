@@ -4,7 +4,7 @@
 > **ce qui est mesuré** (avec la source), **ce qui est supposé**, la prochaine action. Ne pas y recopier les détails
 > techniques qui vivent dans les docs de référence : y pointer.
 
-Dernière mise à jour : 2026-12-06.
+Dernière mise à jour : 2026-12-07.
 
 ## Objectif en cours
 Premier firmware personnalisé, par la politique par paliers ([`firmware-politique-proposee.md`](firmware-politique-proposee.md)).
@@ -14,9 +14,10 @@ l'objet même du projet ; la prudence vise à ne pas perdre la caméra, pas à �
 
 | Palier | État |
 |---|---|
-| G0 filet de sécurité | 2 dumps ✅. Kit SWD **ou** boîtier donneur : **non décidé** (verrou avant tout flash). L'utilisateur a **une seule caméra** (2026-12-06) : pas de boîtier donneur sous la main, le filet doit être préparé avant le flash. Guide et liste de contrôle : [`g0-kit-swd.md`](g0-kit-swd.md). |
+| G0 filet de sécurité | 2 dumps ✅ (2 lectures identiques à l'octet par version) ; copie hors du PC : l'utilisateur s'en occupe. **Une seule caméra.** Kit SWD : acheté **seulement si besoin** (décision de l'utilisateur, 2026-12-06). Adresses du Loader3 non vérifiées sur sa caméra (reporté, choix « B »). Pire cas (coupure à 50 %) récupéré dans le simulateur. Guide : [`g0-kit-swd.md`](g0-kit-swd.md). |
 | G1 statique + simulateur | Paire canari 3.30 (texte de `/usr`, sans WBI) + retour 3.31 construite et contrôlée (`fwbuild.py pair`). **Simulateur : G1 OK le 2026-12-06** (témoin, canari, retour ; 2 passages). **Audit statique OK** (un seul fichier changé). **G1 terminé.** |
-| G2 canari réel | Pas commencé. Exige G0, G1 concluant et le feu vert de l'utilisateur. |
+| G2 canari réel | Pas commencé. Prêt côté outillage ; attend le **feu vert explicite de l'utilisateur**, dans la session. Réussi seulement si le canari démarre ET le retour 3.31 s'installe sur la vraie caméra. |
+| G3 une fonction par paquet | Après G2. Inventaire des fonctions prévu le 2026-12-08 (voir « Plan pour la suite »). |
 
 ## Simulateur G1 : où on en est
 Détails et commandes : [`fw-build.md`](fw-build.md).
@@ -185,8 +186,23 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   sur une autre A6000 en 3.21 (r47/r49), mais non vérifiées sur la sienne. Copie des dumps hors du PC : l'utilisateur
   s'en occupe.
 
-**Prochaine action :** décision G0 restante de l'utilisateur (kit SWD si besoin), puis son feu vert explicite pour
-le flash du canari G2.
+## Plan pour la suite (fixé le 2026-12-07, branche fusionnée dans `main`)
+1. **Inventaire des fonctions souhaitées** (prochaine séance, avec l'utilisateur). Classer chaque fonction :
+   - (a) déjà faite par l'app PMCA ou la RAM : la valider sur la vraie caméra ;
+   - (b) faisable en RAM (voie préférée, réversible au retrait de la batterie) ;
+   - (c) exige le firmware (`/usr`, un changement par paquet, G3) ;
+   - (d) impossible (4K, 10-bit, IBIS mécanique, tactile).
+   Sources : [`roadmap.md`](roadmap.md) (Phases 1 à 4, backlog) et la liste d'origine de l'utilisateur. En tirer
+   l'ordre des paquets G3.
+2. **G2 : flash du canari 3.30, puis retour 3.31** sur la vraie caméra, au feu vert explicite de l'utilisateur,
+   avec la liste de contrôle de [`g0-kit-swd.md`](g0-kit-swd.md) §6.
+3. **G3 : une fonction par paquet** : construction (`fwbuild.py pair`), simulateur G1 avec témoin, audit statique,
+   feu vert, flash, vérification, retour possible à chaque fois. Les fonctions en RAM (b) avancent en parallèle,
+   sans flash.
+4. En attente, à la demande de l'utilisateur : lecture du Loader3 de sa caméra (`updatershell bootloader`, lecture
+   seule) ; kit SWD si besoin.
+
+**Prochaine action :** inventaire des fonctions avec l'utilisateur (point 1).
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
