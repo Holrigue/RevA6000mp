@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tests du correctif 03 (timer_sans_derive.py). Pur stdlib + gcc (test de dérive sauté si gcc est absent).
+"""Tests for fix 03 (timer_no_drift.py). Pure stdlib + gcc (drift test skipped if gcc is missing).
 
-La source de référence est reproduite ici (extrait du modèle cxd4115_timer.c, a6000-qemu qemu-overlay, identique à
-l'ancre) : on compile l'original et le corrigé avec des bouchons, puis on simule ~800 000 réécritures de CTRL à des
-instants quelconques, comme le pilote hwtimer de Sony sur cpu0.
+The reference source is reproduced here (excerpt of the cxd4115_timer.c model, a6000-qemu qemu-overlay, identical to
+the anchor): the original and the fixed versions are compiled with stubs, then ~800,000 CTRL rewrites are simulated
+at arbitrary instants, like Sony's hwtimer driver on cpu0.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import timer_sans_derive as T  # noqa: E402
+import timer_no_drift as T  # noqa: E402
 
 PRELUDE = r"""
 #include <stdint.h>
@@ -49,19 +49,19 @@ int main(void)
 {
     CXDChan a = {0}, b = {0};
     fake_now = 1000;
-    chan_set_ctrl(&a, 0x1032); chan_set_ctrl(&b, 0x1032);     /* hwtimer_sync_timers : départ commun, 1 MHz */
+    chan_set_ctrl(&a, 0x1032); chan_set_ctrl(&b, 0x1032);     /* hwtimer_sync_timers: common start, 1 MHz */
     uint64_t x = 88172645463325252ull;
-    for (int i = 0; i < 800000; i++) {                       /* ~2000 écritures/s pendant 400 s sur « cpu0 » */
+    for (int i = 0; i < 800000; i++) {                       /* ~2000 writes/s for 400 s on "cpu0" */
         x ^= x << 13; x ^= x >> 7; x ^= x << 17;
-        fake_now += 100000 + (int64_t)(x % 800000);           /* 100 à 900 µs entre deux écritures */
+        fake_now += 100000 + (int64_t)(x % 800000);           /* 100 to 900 µs between two writes */
         chan_set_ctrl(&a, (i & 1) ? 0x1132 : 0x1032);         /* INT_ON / INT_OFF */
     }
     long skew = (long)(int32_t)(chan_count(&b) - chan_count(&a));
-    chan_set_ctrl(&a, 0x0032);                                /* arrêt : le compteur se fige */
+    chan_set_ctrl(&a, 0x0032);                                /* stop: the counter freezes */
     uint32_t frozen = chan_count(&a);
     fake_now += 5000000;
     int stop_ok = chan_count(&a) == frozen;
-    chan_set_ctrl(&a, 0x1032);                                /* redémarrage : repart de la valeur figée */
+    chan_set_ctrl(&a, 0x1032);                                /* restart: continues from the frozen value */
     fake_now += 1000;
     int restart_ok = chan_count(&a) == frozen + 1;
     printf("%ld %d %d\n", skew, stop_ok, restart_ok);
@@ -80,7 +80,7 @@ def _build_and_run(src_fn: str) -> tuple[int, int, int]:
 
 
 def test_patch_and_idempotence():
-    src = "/* tête */\n" + T.ANCHOR + "/* suite */\n"
+    src = "/* head */\n" + T.ANCHOR + "/* rest */\n"
     new, changed = T.patch(src)
     assert changed and T.MARK in new and T.ANCHOR not in new
     again, changed2 = T.patch(new)
@@ -88,28 +88,28 @@ def test_patch_and_idempotence():
 
 
 def test_refuses_unexpected_source():
-    for bad in ("rien", T.ANCHOR + T.ANCHOR, T.ANCHOR.replace("cnt", "count")):
+    for bad in ("nothing", T.ANCHOR + T.ANCHOR, T.ANCHOR.replace("cnt", "count")):
         try:
             T.patch(bad)
         except T.PatchError:
             continue
-        raise AssertionError("source inattendue acceptée")
+        raise AssertionError("unexpected source accepted")
     try:
         T.patch(f"/* {T.MARK} */ /* {T.MARK} */")
     except T.PatchError:
         return
-    raise AssertionError("double marqueur accepté")
+    raise AssertionError("double marker accepted")
 
 
 def test_drift_removed():
     if not shutil.which("gcc"):
-        print("    (gcc absent : test de dérive sauté)")
+        print("    (gcc missing: drift test skipped)")
         return
     skew_orig, _, _ = _build_and_run(T.ANCHOR)
     skew_new, stop_ok, restart_ok = _build_and_run(T.REPLACEMENT)
-    assert skew_orig > 100_000, f"le défaut doit se reproduire (dérive d'origine {skew_orig} µs)"
-    assert skew_new == 0, f"dérive après correctif : {skew_new} µs"
-    assert stop_ok and restart_ok, "arrêt / redémarrage du compteur"
+    assert skew_orig > 100_000, f"the defect must reproduce (original drift {skew_orig} µs)"
+    assert skew_new == 0, f"drift after fix: {skew_new} µs"
+    assert stop_ok and restart_ok, "counter stop / restart"
 
 
 def test_cli_check(tmp=None):
@@ -119,7 +119,7 @@ def test_cli_check(tmp=None):
         assert T.main([str(f), "--check"]) == 0 and T.MARK not in f.read_text()
         assert T.main([str(f)]) == 0 and T.MARK in f.read_text()
         assert T.main([str(f)]) == 0
-        f.write_text("autre chose", encoding="utf-8")
+        f.write_text("something else", encoding="utf-8")
         assert T.main([str(f)]) == 1
 
 
@@ -131,8 +131,8 @@ def main() -> int:
             print(f"  OK   {name}")
         except Exception as e:  # noqa: BLE001
             bad += 1
-            print(f"  FAIL {name} : {e!r}")
-    print("Tous les tests OK." if not bad else f"{bad} test(s) en échec.")
+            print(f"  FAIL {name}: {e!r}")
+    print("All tests OK." if not bad else f"{bad} test(s) failed.")
     return 1 if bad else 0
 
 
