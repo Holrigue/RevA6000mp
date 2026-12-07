@@ -47,6 +47,11 @@ Management, like any PlayMemories Camera App.
 
 Full guide (download check, update, uninstall): [`docs/install-app.md`](docs/install-app.md).
 
+**Other cameras:** tested on the A6000. The A5000, A5100, A6300 and A6500 share its platform and should run the
+app too, but are not tested yet; reports are welcome
+([compatibility table](docs/install-app.md#compatible-cameras)). The A6100, A6400, A6600 and A6700 cannot run
+camera apps. The RAM tools and firmware packages are for the A6000 only.
+
 **What has been checked on a real A6000 so far** (releases stay *beta* until the second row is measured):
 
 | Status | Features |

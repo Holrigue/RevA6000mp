@@ -4,4 +4,4 @@ name: RevA6000mp
 author: RevA6000mp contributors
 desc: Safe A6000 mod — embedded web server, photo tools (RAM/PMCA)
 homepage: https://github.com/Holrigue/RevA6000mp
-# Deployment via Sony-PMCA-RE (updatershell mode). GPLv3 licence.
+# Deployment via Sony-PMCA-RE (App Installer mode: pmca-console install -f). GPLv3 licence.

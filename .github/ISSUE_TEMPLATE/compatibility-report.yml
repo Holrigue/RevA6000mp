@@ -1,0 +1,68 @@
+name: Compatibility report
+description: Tell us how the RevA6000mp app runs on your camera (any model).
+title: "[Compatibility] <camera model> — <firmware version>"
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! This report is about the **app** only. Do not try the RAM tools or the firmware packages on a
+        camera other than an A6000 on firmware 3.21.
+        Please do not attach photos with personal content, serial numbers or GPS data.
+  - type: input
+    id: model
+    attributes:
+      label: Camera model
+      placeholder: "e.g. ILCE-6300"
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Camera firmware version
+      description: Menu → Setup → Version
+      placeholder: "e.g. 2.01"
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      placeholder: "e.g. 0.1.0-beta.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Did the app install and start?
+      options:
+        - "Yes, installed and starts"
+        - "Installed, but does not start or crashes"
+        - "Installation failed"
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What did you check that works?
+      options:
+        - label: Web interface (PIN login, gallery)
+        - label: Download (single file / ZIP), RAW previews
+        - label: Remote shooting
+        - label: Intervalometer
+        - label: Bracketing
+        - label: Focus stacking
+        - label: BULB longer than 30 s
+        - label: Shutter count
+        - label: FTP sync / NTP
+        - label: Monitoring overlays
+  - type: textarea
+    id: problems
+    attributes:
+      label: What did not work?
+      description: Steps, what you expected, what happened. For install failures, paste the output of `pmca-console install -f …`.
+  - type: textarea
+    id: diag
+    attributes:
+      label: Diagnostic file (optional)
+      description: The app's diagnostic page (`/api/diag/supported`) lists the settings your camera exposes. Paste it or attach the `REVA/SUPnnnnn.JSN` file from the card.
