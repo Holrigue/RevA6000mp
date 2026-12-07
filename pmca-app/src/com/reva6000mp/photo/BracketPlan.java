@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — bracketing étendu (backlog #6). GPLv3. Voir LICENSE.
+ * RevA6000mp — extended bracketing (backlog #6). GPLv3. See LICENSE.
  *
  * Plan de bracketing d'exposition (HDR) au-delà du bracketing natif de l'A6000 (3 images,
  * 3 EV au plus) : un nombre impair d'images, de 3 à 15, centrées sur la vitesse actuelle, avec

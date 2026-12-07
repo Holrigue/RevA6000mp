@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — outils photo + télécommande, glue Android. GPLv3. Voir LICENSE.
+ * RevA6000mp — photo tools + remote, Android glue. GPLv3. See LICENSE.
  *
  * Adaptateur du cœur (Capture, ExposureControl) vers com.sony.scalar.hardware.CameraEx, PAR
  * RÉFLEXION, exactement comme les deux apps qui fonctionnent sur un vrai A6000 :

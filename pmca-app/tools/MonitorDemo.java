@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — démo visuelle du monitoring (host-side). GPLv3. Voir LICENSE.
+ * RevA6000mp — visual monitoring demo (host-side). GPLv3. See LICENSE.
  *
  * Outil de BUREAU (pas embarqué) : applique les VRAIS cœurs com.reva6000mp.monitor
  * (FalseColor, Zebra, FocusPeaking, Histogram, Waveform, Parade) sur une image test

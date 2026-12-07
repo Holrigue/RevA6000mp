@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — serveur web embarqué : contrôle d'accès par PIN. GPLv3. Voir LICENSE.
+ * RevA6000mp — embedded web server: PIN access control. GPLv3. See LICENSE.
  *
  * Un PIN à 6 chiffres est tiré au démarrage et affiché sur l'écran du boîtier : seul
  * quelqu'un qui voit l'écran peut ouvrir une session. Une connexion réussie délivre un

@@ -1,18 +1,17 @@
 /*
- * RevA6000mp — monitoring d'exposition (Phase 2.2). GPLv3. Voir LICENSE.
+ * RevA6000mp — exposure monitoring (Phase 2.2). GPLv3. See LICENSE.
  *
- * Waveform de luminance : pour chaque colonne de sortie, la distribution verticale
- * des niveaux de luma présents dans la colonne source correspondante. C'est la
- * donnée que la glue d'affichage trace (axe X = position horizontale, axe Y = luma).
- * Léger : largeur de sortie et nombre de niveaux configurables, échantillonnage des
- * lignes pour borner le coût.
+ * Luminance waveform: for each output column, the vertical distribution of the luma
+ * levels found in the matching source column. This is the data the display glue
+ * draws (X axis = horizontal position, Y axis = luma). Lightweight: output width and
+ * number of levels are configurable, rows are sampled to bound the cost.
  */
 package com.reva6000mp.monitor;
 
 public final class Waveform {
     public final int outWidth;
     public final int levels;
-    /** counts[x][level] : nombre de pixels de luma ~level dans la colonne de sortie x. */
+    /** counts[x][level]: number of pixels of luma ~level in output column x. */
     public final int[][] counts;
     public final int maxCount;
 
@@ -24,9 +23,9 @@ public final class Waveform {
     }
 
     /**
-     * @param outWidth   nombre de colonnes de sortie (ex. largeur du widget)
-     * @param levels     résolution verticale (ex. 128 ou 256)
-     * @param rowStride  n'échantillonne qu'une ligne sur {@code rowStride} (>=1), pour la légèreté
+     * @param outWidth   number of output columns (e.g. widget width)
+     * @param levels     vertical resolution (e.g. 128 or 256)
+     * @param rowStride  samples only one row in {@code rowStride} (>=1), to stay light
      */
     public static Waveform ofLuma(LumaFrame f, int outWidth, int levels, int rowStride) {
         if (outWidth < 1) outWidth = 1;
@@ -48,7 +47,7 @@ public final class Waveform {
         return new Waveform(outWidth, levels, counts, max);
     }
 
-    /** Intensité normalisée 0..1 d'une cellule (pour l'opacité du tracé). */
+    /** Normalised intensity 0..1 of a cell (for the trace opacity). */
     public double intensity(int x, int level) {
         if (maxCount == 0) return 0.0;
         return (double) counts[x][level] / maxCount;

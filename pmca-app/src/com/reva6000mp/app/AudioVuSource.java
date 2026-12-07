@@ -1,10 +1,10 @@
 /*
- * RevA6000mp — capture audio pour le VU-mètre (Phase 3.3), glue Android. GPLv3.
+ * RevA6000mp — audio capture for the VU meter (Phase 3.3), Android glue. GPLv3.
  *
- * Lit le micro via android.media.AudioRecord (PCM 16 bits mono) et alimente le cœur
- * testé com.reva6000mp.audio.VuMeter. CE fichier dépend d'android.* et n'est pas
- * compilé/testé ici. La source audio exacte sur le boîtier (micro interne vs API
- * Scalar) et la désactivation de l'AGC restent à établir/valider.
+ * Reads the microphone through android.media.AudioRecord (16-bit mono PCM) and feeds the
+ * tested core com.reva6000mp.audio.VuMeter. THIS file depends on android.* and is not
+ * compiled/tested here. The exact audio source on the camera (internal mic vs Scalar
+ * API) and disabling the AGC remain to be established/validated.
  */
 package com.reva6000mp.app;
 
@@ -41,7 +41,7 @@ public final class AudioVuSource {
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, min * 2);
         short[] buf = new short[min];
         try {
-            if (rec.getState() != AudioRecord.STATE_INITIALIZED) return;   // micro indisponible
+            if (rec.getState() != AudioRecord.STATE_INITIALIZED) return;   // microphone unavailable
             rec.startRecording();
             int errors = 0;
             while (running) {
@@ -50,13 +50,13 @@ public final class AudioVuSource {
                     errors = 0;
                     cb.onLevels(VuMeter.analyze(buf, n));
                 } else {
-                    // 0 ou code d'erreur (ERROR_INVALID_OPERATION…) : ne pas boucler à vide.
-                    if (n < 0 && ++errors >= 10) break;     // erreur persistante : on abandonne
+                    // 0 or error code (ERROR_INVALID_OPERATION…): do not spin.
+                    if (n < 0 && ++errors >= 10) break;     // persistent error: give up
                     try { Thread.sleep(50); } catch (InterruptedException ie) { break; }
                 }
             }
         } catch (Throwable t) {
-            // silencieux : la glue affiche l'absence de niveau
+            // silent: the glue shows the missing level
         } finally {
             try { rec.stop(); } catch (Throwable ignored) {}
             try { rec.release(); } catch (Throwable ignored) {}

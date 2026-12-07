@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — injection de la table gamma ISP (Phase 2.1), glue Android. GPLv3.
+ * RevA6000mp — ISP gamma table injection (Phase 2.1), glue Android. GPLv3.
  *
  * Écrit une table gamma (fabriquée par le cœur testé com.reva6000mp.isp.GammaTable)
  * dans la SRAM ISP 0xF3215300 en appelant le binaire `gammamod` sur le boîtier.

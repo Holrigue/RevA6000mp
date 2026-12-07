@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — télécommande (backlog #1). GPLv3. Voir LICENSE.
+ * RevA6000mp — remote (backlog #1). GPLv3. See LICENSE.
  *
  * Exécute UNE série à la fois depuis la télécommande web : déclenchement simple,
  * intervallomètre, focus stacking, bracketing étendu. La série tourne sur son propre thread ;

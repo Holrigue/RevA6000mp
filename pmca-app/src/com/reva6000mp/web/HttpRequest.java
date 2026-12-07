@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
  * Adapté de HttpRequest.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
  */
 package com.reva6000mp.web;

@@ -1,6 +1,6 @@
 /*
- * RevA6000mp — sortie « nom<TAB>count<TAB>count2 » de notre lecteur, au même format que
- * `exiftool -T -FileName -ShutterCount -ShutterCount2`, pour la vérification croisée. GPLv3.
+ * RevA6000mp — "name<TAB>count<TAB>count2" output of our reader, in the same format as
+ * `exiftool -T -FileName -ShutterCount -ShutterCount2`, for cross-checking. GPLv3.
  */
 package com.reva6000mp.test;
 

@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — téléchargement groupé en ZIP (point 7). GPLv3. Voir LICENSE.
+ * RevA6000mp — batch ZIP download (item 7). GPLv3. See LICENSE.
  *
  * Écrit une sélection de photos dans un ZIP envoyé EN FLUX (rien n'est mis en mémoire,
  * une seule lecture de la carte). Les photos sont déjà compressées : entrées DEFLATED au

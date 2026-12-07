@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — outils photo (Phase 1.2). GPLv3. Voir LICENSE.
+ * RevA6000mp — photo tools (Phase 1.2). GPLv3. See LICENSE.
  *
  * Exécute un IntervalPlan ou un FocusStackPlan contre un {@link Capture}, en
  * respectant la cadence via un {@link Sleeper} injectable (horloge réelle sur

@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — application PMCA (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — PMCA application (Phase 1.3). GPLv3. See LICENSE.
  *
  * Glue Android : démarre le serveur web embarqué et affiche l'URL à ouvrir
  * depuis un navigateur sur le même réseau Wi-Fi que le boîtier.

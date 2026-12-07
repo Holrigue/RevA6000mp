@@ -1,12 +1,12 @@
 /*
- * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
- * Conception inspirée de recipe-lab-sony-pmca (voxivoid, GPLv3).
+ * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
+ * Design inspired by recipe-lab-sony-pmca (voxivoid, GPLv3).
  */
 package com.reva6000mp.web;
 
 import java.io.UnsupportedEncodingException;
 
-/** Conversions UTF-8 sûres (l'encodage est toujours présent sur Dalvik/JVM). */
+/** Safe UTF-8 conversions (the encoding is always present on Dalvik/JVM). */
 public final class Utf8 {
     private Utf8() {}
 

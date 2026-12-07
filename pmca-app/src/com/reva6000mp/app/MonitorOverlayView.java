@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — overlay de monitoring (Phase 2.2), glue Android. GPLv3. Voir LICENSE.
+ * RevA6000mp — monitoring overlay (Phase 2.2), glue Android. GPLv3. See LICENSE.
  *
  * Vue transparente qui dessine par-dessus le live-view les aides calculées par les
  * cœurs com.reva6000mp.monitor. Les cœurs sont testés ; CE dessin dépend d'android.*

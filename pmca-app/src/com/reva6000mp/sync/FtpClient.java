@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — sync NAS (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — NAS sync (Phase 1.3). GPLv3. See LICENSE.
  *
  * Client FTP minimal (mode passif) en Java pur : connexion, login, TYPE I,
  * création de dossiers, STOR avec écriture temporaire + renommage. Aucune

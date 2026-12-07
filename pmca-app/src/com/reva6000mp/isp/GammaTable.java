@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — fabrique de tables gamma ISP (Phase 2.1). GPLv3. Voir LICENSE.
+ * RevA6000mp — ISP gamma table builder (Phase 2.1). GPLv3. See LICENSE.
  *
  * Portage fidèle en Java de a6000-qemu/mods/look/make_hwgamma.py (voxivoid, GPLv3)
  * — lui-même fondé sur la RE de la gamma ISP A6000/A6400 par ivica00/bionz-x-research.

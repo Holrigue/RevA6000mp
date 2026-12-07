@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — suite de tests du cœur Java (Phase 1). GPLv3. Voir LICENSE.
+ * RevA6000mp — Java core test suite (Phase 1). GPLv3. See LICENSE.
  *
  * Tests autonomes, sans framework : serveurs FTP et NTP factices en-process,
  * dossier temporaire jouant la carte. Lancer via pmca-app/tests/run-tests.sh.
@@ -670,7 +670,7 @@ public final class Tests {
             new ShutterStepper(stuck, INSTANT).moveTo(ShutterScale.indexOf(1, 60));
             throw new RuntimeException("blocage non détecté");
         } catch (IllegalStateException e) {
-            assertTrue(e.getMessage().contains("mode M") && stuck.adjusts == 3, "abandon après 3 crans sans effet");
+            assertTrue(e.getMessage().contains("M mode") && stuck.adjusts == 3, "abandon après 3 crans sans effet");
         }
     }
 

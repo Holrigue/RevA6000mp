@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — compteur de déclenchements Sony (lecture des métadonnées). GPLv3.
+ * RevA6000mp — Sony shutter counter (metadata reader). GPLv3.
  *
  * Lit le nombre de déclenchements que l'A6000 (et les boîtiers Sony de la même famille)
  * enregistre dans chaque photo : MakerNote Sony, balise 0x9050, bloc CHIFFRÉ.

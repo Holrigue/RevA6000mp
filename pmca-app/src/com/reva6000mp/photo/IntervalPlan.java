@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — outils photo (Phase 1.2). GPLv3. Voir LICENSE.
+ * RevA6000mp — photo tools (Phase 1.2). GPLv3. See LICENSE.
  *
  * Plan d'intervallomètre / astrophotographie : une suite de phases, chacune
  * produisant N images d'un type donné, avec une pose (BULB si > 0) et un

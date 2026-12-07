@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — aide à la visée en log (« Gamma Display Assist »). GPLv3. Voir LICENSE.
+ * RevA6000mp — log viewing assist ("Gamma Display Assist"). GPLv3. See LICENSE.
  *
  * Quand on filme en S-Log2/S-Log3 (profils écrits dans l'ISP par recipe-lab), l'image
  * live est plate et délavée : difficile de juger contraste et couleurs. Cette classe

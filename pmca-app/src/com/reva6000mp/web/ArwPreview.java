@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
  * Porté de ArwPreview.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
  *
  * Trouve les JPEG embarqués dans un .ARW en parcourant sa structure TIFF ; rien

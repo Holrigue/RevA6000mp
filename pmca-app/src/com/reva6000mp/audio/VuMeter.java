@@ -1,22 +1,22 @@
 /*
- * RevA6000mp — vumètre audio (Phase 3.3, moitié calculable). GPLv3. Voir LICENSE.
+ * RevA6000mp — audio VU meter (Phase 3.3, computable half). GPLv3. See LICENSE.
  *
- * Calcule les niveaux crête et RMS (en dBFS) d'un bloc d'échantillons PCM 16 bits.
- * Pur calcul : la capture audio (AudioRecord / API Scalar) et l'affichage sont de
- * la glue. La désactivation de l'AGC est un réglage bas niveau (RAM/registre) à
- * documenter et valider à part ; ici on fournit la mesure fiable à afficher.
+ * Computes the peak and RMS levels (in dBFS) of a block of 16-bit PCM samples. Pure
+ * computation: audio capture (AudioRecord / Scalar API) and display are glue.
+ * Disabling the AGC is a low-level setting (RAM/register) to document and validate
+ * separately; here we provide the reliable measurement to display.
  */
 package com.reva6000mp.audio;
 
 public final class VuMeter {
-    /** Plancher en dB pour un silence total (évite -Infini). */
+    /** Floor in dB for total silence (avoids -Infinity). */
     public static final double FLOOR_DB = -96.0;
-    private static final double FULL_SCALE = 32768.0; // |min| d'un s16
+    private static final double FULL_SCALE = 32768.0; // |min| of an s16
 
     public static final class Levels {
-        public final double peakDb;  // crête, dBFS (<= 0)
+        public final double peakDb;  // peak, dBFS (<= 0)
         public final double rmsDb;   // RMS, dBFS (<= 0)
-        public final int peakSample; // amplitude crête brute (0..32768)
+        public final int peakSample; // raw peak amplitude (0..32768)
 
         Levels(double peakDb, double rmsDb, int peakSample) {
             this.peakDb = peakDb;
@@ -27,7 +27,7 @@ public final class VuMeter {
 
     private VuMeter() {}
 
-    /** Mesure un bloc PCM 16 bits signé mono (ou un seul canal déjà extrait). */
+    /** Measures a signed 16-bit mono PCM block (or a single channel already extracted). */
     public static Levels analyze(short[] samples, int count) {
         if (samples == null) throw new IllegalArgumentException("samples null");
         int n = Math.min(count, samples.length);
@@ -36,7 +36,7 @@ public final class VuMeter {
         double sumSquares = 0.0;
         for (int i = 0; i < n; i++) {
             int s = samples[i];
-            int a = s < 0 ? -s : s;          // |s| (−32768 -> 32768, saturé plus bas)
+            int a = s < 0 ? -s : s;          // |s| (−32768 -> 32768, clamped below)
             if (a > peak) peak = a;
             double norm = s / FULL_SCALE;
             sumSquares += norm * norm;
@@ -47,14 +47,14 @@ public final class VuMeter {
         return new Levels(toDb(peakNorm), toDb(rms), peak);
     }
 
-    /** Linéaire (0..1) -> dBFS, borné au plancher. */
+    /** Linear (0..1) -> dBFS, bounded by the floor. */
     public static double toDb(double linear) {
         if (linear <= 0.0) return FLOOR_DB;
         double db = 20.0 * Math.log10(linear);
         return db < FLOOR_DB ? FLOOR_DB : db;
     }
 
-    /** Extrait un canal d'un buffer entrelacé stéréo (channel 0 = gauche, 1 = droite). */
+    /** Extracts one channel from an interleaved stereo buffer (channel 0 = left, 1 = right). */
     public static short[] extractChannel(short[] interleaved, int channel, int channels) {
         if (channels < 1) channels = 1;
         int frames = interleaved.length / channels;

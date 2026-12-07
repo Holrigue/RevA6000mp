@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — fichiers de test synthétiques « façon Sony » (JPEG et ARW). GPLv3.
+ * RevA6000mp — synthetic "Sony-like" test files (JPEG and ARW). GPLv3.
  *
  * Construit un TIFF/Exif minimal : IFD0 (Make, Model, ExifIFD) -> ExifIFD (Flash,
  * MakerNote) -> MakerNote Sony (avec ou sans en-tête « SONY DSC ») -> bloc 0x9050 de

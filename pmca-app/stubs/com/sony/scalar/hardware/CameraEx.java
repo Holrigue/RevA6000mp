@@ -1,9 +1,9 @@
 /*
- * STUB DE COMPILATION UNIQUEMENT — jamais embarqué dans l'APK.
+ * COMPILE-TIME STUB ONLY — never shipped in the APK.
  *
- * La vraie classe com.sony.scalar.hardware.CameraEx est fournie par le firmware du
- * boîtier (classpath système). Ce stub ne reprend QUE les signatures utilisées par
- * RevA6000mp, recopiées des stubs jasmin d'OpenMemories-Framework
+ * The real class com.sony.scalar.hardware.CameraEx is provided by the camera firmware
+ * (system classpath). This stub only carries the signatures used by RevA6000mp,
+ * copied from the jasmin stubs of OpenMemories-Framework
  * (stubs/src/main/jasmin/com/sony/scalar/hardware/CameraEx*.j) :
  *   .method public burstableTakePicture()V
  *   .method public startDirectShutter()V
@@ -16,8 +16,8 @@
  *   .method public getNormalCamera()Landroid/hardware/Camera;
  *   .method public createParametersModifier(Landroid/hardware/Camera$Parameters;)Lcom/sony/scalar/hardware/CameraEx$ParametersModifier;
  *   CameraEx$ParametersModifier.getShutterSpeed()Landroid/util/Pair;
- * Les corps lèvent une exception : si ce stub se retrouvait par erreur dans l'APK, ça
- * échouerait bruyamment au lieu d'agir silencieusement.
+ * The bodies throw: if this stub ever ended up in the APK by mistake, it would fail
+ * loudly instead of acting silently.
  */
 package com.sony.scalar.hardware;
 

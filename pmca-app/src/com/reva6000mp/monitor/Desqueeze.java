@@ -1,9 +1,9 @@
 /*
- * RevA6000mp — desqueeze anamorphique (Phase 2.2). GPLv3. Voir LICENSE.
+ * RevA6000mp — anamorphic desqueeze (Phase 2.2). GPLv3. See LICENSE.
  *
- * Un objectif anamorphique comprime l'image horizontalement d'un facteur (1.33x
- * ou 1.5x courants). Le desqueeze restitue les proportions en étirant
- * horizontalement à l'affichage (le flux enregistré reste comprimé). Pur calcul.
+ * An anamorphic lens squeezes the image horizontally by a factor (1.33x or 1.5x
+ * are common). Desqueeze restores the proportions by stretching horizontally on
+ * display (the recorded stream stays squeezed). Pure computation.
  */
 package com.reva6000mp.monitor;
 
@@ -15,23 +15,23 @@ public final class Desqueeze {
     public final double factor;
 
     public Desqueeze(double factor) {
-        if (factor <= 0) throw new IllegalArgumentException("facteur > 0");
+        if (factor <= 0) throw new IllegalArgumentException("factor > 0");
         this.factor = factor;
     }
 
-    /** Largeur d'affichage desqueezée pour une largeur enregistrée {@code recordedWidth}. */
+    /** Desqueezed display width for a recorded width {@code recordedWidth}. */
     public int displayedWidth(int recordedWidth) {
         return (int) Math.round(recordedWidth * factor);
     }
 
-    /** Ratio effectif (largeur/hauteur) après desqueeze d'une image {@code w} x {@code h}. */
+    /** Effective aspect ratio (width/height) after desqueezing a {@code w} x {@code h} image. */
     public double effectiveAspect(int w, int h) {
         return (w * factor) / h;
     }
 
     /**
-     * Rectangle d'affichage desqueezé centré dans un écran {@code dispW} x {@code dispH},
-     * en conservant le ratio effectif (ajuste pour tenir dans l'écran).
+     * Desqueezed display rectangle centred in a {@code dispW} x {@code dispH} screen,
+     * keeping the effective ratio (scaled to fit the screen).
      */
     public FramingGuides.Rect fitInto(int dispW, int dispH, int recW, int recH) {
         return FramingGuides.fit(dispW, dispH, effectiveAspect(recW, recH));

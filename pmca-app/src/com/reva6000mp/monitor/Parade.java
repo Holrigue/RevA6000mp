@@ -1,9 +1,9 @@
 /*
- * RevA6000mp — monitoring d'exposition (Phase 2.2). GPLv3. Voir LICENSE.
+ * RevA6000mp — exposure monitoring (Phase 2.2). GPLv3. See LICENSE.
  *
- * Parade RGB : pour chaque colonne de sortie, la distribution verticale de chaque
- * canal (R, G, B). C'est la donnée tracée par la glue (trois « waveforms » côte à
- * côte ou superposées). Léger : largeur de sortie, niveaux et pas de ligne réglables.
+ * RGB parade: for each output column, the vertical distribution of each channel
+ * (R, G, B). This is the data the glue draws (three "waveforms" side by side or
+ * overlaid). Lightweight: output width, levels and row stride are adjustable.
  */
 package com.reva6000mp.monitor;
 

@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — sync horloge (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — clock sync (Phase 1.3). GPLv3. See LICENSE.
  *
  * Client SNTP (RFC 2030) en Java pur : interroge un serveur NTP et calcule
  * l'heure correcte et le décalage de l'horloge locale. Il NE règle PAS l'horloge

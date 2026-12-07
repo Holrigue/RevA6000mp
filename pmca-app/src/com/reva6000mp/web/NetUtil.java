@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
  */
 package com.reva6000mp.web;
 
@@ -10,14 +10,14 @@ import java.util.Enumeration;
 import java.util.List;
 
 /**
- * Découverte de l'adresse IPv4 à présenter à l'utilisateur. Purement java.net :
- * fonctionne que le boîtier soit point d'accès (Wi-Fi Direct) ou client d'un réseau,
- * sans dépendre de WifiManager. Les adresses de boucle locale et lien-local sont écartées.
+ * Finds the IPv4 address to show to the user. Plain java.net: works whether the camera
+ * is an access point (Wi-Fi Direct) or a client on a network, without WifiManager.
+ * Loopback and link-local addresses are left out.
  */
 public final class NetUtil {
     private NetUtil() {}
 
-    /** Toutes les IPv4 utilisables, interfaces montées, hors loopback et 169.254.x. */
+    /** All usable IPv4 addresses on up interfaces, excluding loopback and 169.254.x. */
     public static List<String> ipv4Addresses() {
         List<String> out = new ArrayList<String>();
         try {
@@ -28,7 +28,7 @@ public final class NetUtil {
                 try {
                     if (!ni.isUp() || ni.isLoopback()) continue;
                 } catch (Throwable t) {
-                    // isUp/isLoopback peuvent manquer sur de vieux runtimes : on continue l'inspection.
+                    // isUp/isLoopback may be missing on old runtimes: keep inspecting.
                 }
                 Enumeration<InetAddress> addrs = ni.getInetAddresses();
                 while (addrs.hasMoreElements()) {
@@ -42,12 +42,12 @@ public final class NetUtil {
                 }
             }
         } catch (Throwable t) {
-            // Enumération indisponible : on renverra une liste vide, l'appelant gère.
+            // Enumeration unavailable: return an empty list, the caller copes.
         }
         return out;
     }
 
-    /** La « meilleure » IPv4 à afficher : réseau privé d'abord, sinon la première trouvée, sinon null. */
+    /** The "best" IPv4 to show: private network first, otherwise the first one found, otherwise null. */
     public static String bestIpv4() {
         List<String> all = ipv4Addresses();
         for (int i = 0; i < all.size(); i++) {
@@ -71,7 +71,7 @@ public final class NetUtil {
         return true;
     }
 
-    /** Plages RFC 1918 : 10/8, 172.16/12, 192.168/16. */
+    /** RFC 1918 ranges: 10/8, 172.16/12, 192.168/16. */
     static boolean isPrivate(String ip) {
         if (!isIpv4(ip)) return false;
         String[] p = ip.split("\\.", -1);
