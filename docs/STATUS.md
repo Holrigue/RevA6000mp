@@ -271,7 +271,15 @@ OpenMemories-Tweak: a separate decision, later.
   user's explicit go-ahead, in the session, at the time of the flash. Prerequisite set by the user: the repository
   is up to date first (PR #8 merged: English, visuals).
 
-**Next action:** once PR #8 is merged, plan G2 (canary 3.30 then return 3.31, checklist in
+- **PR #8 merged into `main` (2026-12-07, user's agreement)** as 7809dd2.
+- **Standalone tool, name chosen (2026-12-07, user): `a6000-test-before-flash`.** It will hold `scripts/fw-build/`
+  and `scripts/fw-lab/` (build of a package + return pair, R1–R6 policy, G1 simulator with Sony control, fixes 02/03).
+  Plan: now, make both folders usable on their own (own README, no dependency on the app) and check
+  a6k-emulator's licence (not in `references/`, unknown); **after G2**, split them out with `git subtree split`
+  into a separate repository created by the user, and offer fixes 02/03 upstream to a6k-emulator. Reason for
+  waiting: the simulator's fidelity to the real camera is **assumed** until the G2 canary measures it.
+
+**Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
 [`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with
 control → static audit.
 
