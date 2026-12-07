@@ -36,11 +36,14 @@ Rendered by the real monitoring cores: see [`../monitor/`](../monitor/).
 
 ## Firmware: what is planned (mockups)
 
+### Roadmap: canary, way back, package A, package B
+![](mockup-fw-roadmap.jpg)
+
+### Package "A": native menu colors, before / after (schematic)
+![](mockup-fw-colors.jpg)
+
 ### Gated policy G0 → G3
 ![](mockup-fw-gates.jpg)
-
-### Proposed G3 package "A": native menu colors
-![](mockup-fw-colors.jpg)
 
 ## App menu (path 1): mockup
 ![](mockup-app-menu.jpg)

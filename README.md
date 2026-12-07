@@ -19,6 +19,19 @@ The app and its web interface default to **English**, with **French** available 
 |---|---|
 | ![Gallery](docs/assets/captures/app-web-desktop-3-selection.jpg) | ![Remote](docs/assets/captures/app-web-phone-4-remote.jpg) |
 
+### Firmware preview (planned, mockups)
+
+The optional firmware path changes **one thing per package**, with a prepared way back to Sony every time.
+These are drawings of the plan, not camera screenshots.
+
+![Firmware roadmap](docs/assets/captures/mockup-fw-roadmap.jpg)
+
+First visible change, package "A": the native menus keep their layout, text and icons; only the colors change.
+
+![Native menu colors, before and after](docs/assets/captures/mockup-fw-colors.jpg)
+
+How a package reaches a camera (gates G0 → G3):
+
 ![Gated firmware policy](docs/assets/captures/mockup-fw-gates.jpg)
 
 All visuals, screenshots and mockups: [`docs/assets/captures/`](docs/assets/captures/README.md).

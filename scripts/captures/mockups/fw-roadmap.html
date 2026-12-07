@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.card{background:#242424;border:1px solid #333;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.ver{font:700 26px/1 ui-monospace,Menlo,Consolas,monospace;color:var(--fg)}
+.kind{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.card h3{font-size:16px}.card p{color:var(--mut);font-size:13px}
+.st{align-self:flex-start;font-size:12px;padding:3px 8px;border-radius:999px;font-weight:600}
+.ok{background:#22382a;color:#9fd7ad}.wait{background:#3a2f22;color:#f0b27a}.next{background:#2e2e2e;color:var(--b)}
+.vis{height:86px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mut);border:1px dashed #444;text-align:center;padding:6px}
+.mini{width:100%;height:86px;border-radius:6px;overflow:hidden;background:var(--g);display:flex;flex-direction:column}
+.mini .t{display:flex;height:16px}.mini .t i{flex:1;background:#232323}.mini .t i.on{background:var(--o)}
+.mini .l{padding:6px}.mini .l i{display:block;height:9px;margin:4px 0;border-radius:2px;background:#3a3a3a}.mini .l i.s{background:var(--o)}.mini .l i.d{background:#4a403a}
+.bars{width:100%;height:86px;display:flex;align-items:flex-end;gap:10px;padding:6px 18px;border-radius:6px;background:#1f1f1f}
+.bars div{flex:1;border-radius:3px 3px 0 0;position:relative}.bars span{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:11px;color:var(--mut)}
+.arrow{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:12px;margin-top:14px}
+</style>
+<span class="tag">Mockup — plan, not a camera screenshot</span>
+<h1>Firmware roadmap: one change per package, a way back every time</h1>
+<p class="sub">Each package passes G1 (simulator with the official Sony control first, static audit) and is only flashed on the owner's explicit go-ahead.</p>
+<div class="row">
+<div class="card"><div class="kind">G2 · canary</div><div class="ver">3.30</div><h3>Path test</h3>
+<div class="vis"><div>No visible change<br>(one harmless text in <code>/usr</code>)</div></div>
+<p>Proves that a modified package installs, boots and can be undone on a real A6000.</p><span class="st ok">G1 passed · flash pending</span></div>
+<div class="card"><div class="kind">G2 · way back</div><div class="ver">3.31</div><h3>Back to Sony</h3>
+<div class="vis"><div>Sony 3.21, byte for byte<br>(renumbered so the updater accepts it)</div></div>
+<p>Prepared before the canary is ever flashed.</p><span class="st ok">G1 passed · flash pending</span></div>
+<div class="card"><div class="kind">G3 · package A</div><div class="ver">3.32</div><h3>Native menu colors</h3>
+<div class="mini"><div class="t"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div><div class="l"><i></i><i class="s"></i><i></i><i class="d"></i></div></div>
+<p>Graphite, brick orange, concrete, taupe. One file: <code>color_cmn.uxc</code>.</p><span class="st next">Next: build + G1</span></div>
+<div class="card"><div class="kind">G3 · package B</div><div class="ver">RAM first</div><h3>Video bitrate</h3>
+<div class="bars"><div style="height:46%;background:#555"><span>Sony</span></div><div style="height:80%;background:var(--o)"><span>target ?</span></div></div>
+<p>Tried in RAM first (reversible by removing the battery). A firmware package only if RAM fails.</p><span class="st wait">After A</span></div>
+</div>
+<p class="arrow">Never touched: bootloader, Darwin microcode, partition table. Never planned: 4K, 10-bit, mechanical IBIS, touch (hardware limits).</p>
+<p class="foot">The bitrate bars are illustrative: the target is not set yet and will be measured. Version numbers 3.30+ are the project's own; Sony's latest official firmware for the A6000 is 3.21.</p>
