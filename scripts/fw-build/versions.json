@@ -1,0 +1,8 @@
+{
+  "_doc": "Versions firmware du boîtier de l'utilisateur. L'updater n'accepte qu'une version strictement supérieure : chaque installation réelle CONSOMME sa version. À mettre à jour uniquement après un flash réel (feu vert explicite de l'utilisateur, règle 4).",
+  "installed": "3.21",
+  "consumed": [],
+  "history": [
+    {"version": "3.21", "content": "Sony officiel", "date": "avant le projet"}
+  ]
+}

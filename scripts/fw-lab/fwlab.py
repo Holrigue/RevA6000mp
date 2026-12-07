@@ -25,7 +25,9 @@ Commandes :
                                        reconstruction sans modification identique, ext2 lisible
   ls       --dump D [--grep TXT] [--max-size N]   fichiers de /usr
   cat      --dump D PATH              contenu d'un fichier de /usr
-  patch    --dump D --out COPIE --file PATH --find TXT --replace TXT
+  patch    --dump D --out COPIE --file PATH --find TXT --replace TXT [--member-out IMG]
+           --member-out : écrit aussi le nouveau membre nflasha15 (TPZL, forme du paquet
+           Sony) pour scripts/fw-build/fwbuild.py pair --change nflasha15 --image IMG
   selftest                             chaîne complète sur un ext2 synthétique (aucun fichier Sony)
 """
 from __future__ import annotations
@@ -206,7 +208,7 @@ def patch_partition(region: bytes, img, data: bytes, path: str, find: bytes, rep
         raise SystemExit("des blocs ext2 autres que ceux du fichier ont changé")
     if ext2.Ext2(data2).read(path) != new:
         raise SystemExit("le fichier relu ne correspond pas au contenu voulu")
-    return bytes(out), new_fs, {
+    return bytes(out), new_fs, new_tpzl, {
         "fichier": "/usr/" + path.strip("/"),
         "blocs_ext2_modifies": touched,
         "blocs_tpzl_modifies": changed,
@@ -228,8 +230,10 @@ def e2fsck_ok(image: bytes, t: str) -> str:
 
 def cmd_patch(a) -> int:
     guard_out(a.out, a.dump)
+    if a.member_out:
+        guard_out(a.member_out, a.dump)
     region, img, data = load(a.dump, a.offset, a.size, not a.no_cache)
-    new_region, new_fs, report = patch_partition(region, img, data, a.file,
+    new_region, new_fs, member, report = patch_partition(region, img, data, a.file,
                                                  a.find.encode("utf-8"), a.replace.encode("utf-8"))
     with tempfile.TemporaryDirectory(dir=WORK if os.path.isdir(WORK) else None) as t:
         report["e2fsck_avant"] = e2fsck_ok(data, t)
@@ -259,6 +263,15 @@ def cmd_patch(a) -> int:
     finally:
         if not done and os.path.exists(tmp):
             os.remove(tmp)               # jamais de copie partielle de 480 Mo laissée derrière
+    if a.member_out:
+        # Le membre du paquet = l'image TPZL seule (Sony : 84 042 977 o en 3.21), sans le bourrage
+        # de la partition. Contrôle : relu, il redonne le /usr voulu.
+        if tpzl.TpzlImage.parse(member).decompressed() != new_fs:
+            raise SystemExit("membre nflasha15 incohérent avec le /usr voulu")
+        with open(a.member_out, "xb") as f:
+            f.write(member)
+        report["membre_nflasha15"] = {"fichier": os.path.abspath(a.member_out), "taille": len(member),
+                                      "sha256": sha256(member)}
     report["copie"] = os.path.abspath(a.out)
     report["sha256_copie"] = sha256(open(a.out, "rb").read())
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -319,9 +332,10 @@ def cmd_selftest(_a) -> int:
         data = img.decompressed()
         rebuilt, _ = tpzl.rebuild(img, {0: data[:img.block_size]}, workers=1)
         assert rebuilt == part, "reconstruction sans modification non identique"
-        new_region, new_fs, rep = patch_partition(region, img, data, "share/doc/version.txt",
+        new_region, new_fs, member, rep = patch_partition(region, img, data, "share/doc/version.txt",
                                                   b"3.21 original", b"3.21 REVA-LAB")
         assert e2fsck_ok(new_fs, t) in ("OK", "absent"), "e2fsck"
+        assert tpzl.TpzlImage.parse(member).decompressed() == new_fs, "membre nflasha15"
         if shutil.which("debugfs"):
             p = os.path.join(t, "mod.ext2")
             open(p, "wb").write(new_fs)
@@ -351,6 +365,7 @@ def main() -> int:
     sp = sub.add_parser("patch"); common(sp)
     sp.add_argument("--out", required=True); sp.add_argument("--file", required=True)
     sp.add_argument("--find", required=True); sp.add_argument("--replace", required=True)
+    sp.add_argument("--member-out", help="écrit aussi le membre nflasha15 du paquet (pour fwbuild.py)")
     sub.add_parser("selftest")
     a = p.parse_args()
     return {"check": cmd_check, "ls": cmd_ls, "cat": cmd_cat, "patch": cmd_patch, "selftest": cmd_selftest}[a.cmd](a)
