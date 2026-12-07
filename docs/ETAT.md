@@ -152,7 +152,7 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
   correctif 02) : horloge de l'hôte suspectée, non vérifié.
 - Rôle exact des watchdogs avant installation (usb-socket ?) : non établi.
 
-- **Essai du pire cas (2026-12-06, en cours, demandé par l'utilisateur)** : coupure brutale à 50 % de l'écriture
+- **Essai du pire cas (2026-12-06/07, terminé, demandé par l'utilisateur)** : coupure brutale à 50 % de l'écriture
   de la 3.30, puis récupération par USB avec la 3.31 (`coupure.py`, `diag/coupure-50*`).
   - Essai 1 : pas de coupure, car le gadget USB n'était pas encore présent (« No devices found »).
   - Essai 2 : le provisionnement de la NAND a été interrompu par un watchdog du simulateur (5833 ms, CPU0 au repos).
