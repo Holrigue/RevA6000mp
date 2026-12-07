@@ -223,7 +223,17 @@ OpenMemories-Tweak : décision séparée, plus tard.
      structure est difficile à changer.
 - G2 : pas de feu vert à ce jour.
 
-**Prochaine action :** choix de l'utilisateur pour les menus ; démarrer la piste RAM du débit vidéo.
+- **Menus : choix fait (2026-12-07).** La voie 1, un menu dans l'app PMCA, est le chemin principal. La maquette est
+  validée : rail vertical, 7 catégories, Fn rapide 6×2, palette graphite / orange brique / béton / taupe.
+  - Inventaire des réglages pilotables : [`menu-app-reglages.md`](menu-app-reglages.md) (lu dans les références,
+    à mesurer sur la caméra).
+  - Voie 2 (UI native) explorée en lecture seule par la session locale :
+    - risque modéré (un paquet G3 chacun) : couleurs (`color_cmn.uxc`), textes, entrées de menu ;
+    - icônes (`image_cmn_169.uxc`) à proscrire : toutes les builds ont échoué sur caméra dans a6000-fw-decomp ;
+    - refonte structurelle native : pas réaliste à court terme.
+
+**Prochaine action :** page de diagnostic des `getSupported…()` (lecture seule) pour l'inventaire mesuré, puis piste
+RAM du débit vidéo.
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
