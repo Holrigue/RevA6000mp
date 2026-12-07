@@ -547,7 +547,7 @@ public final class WebServer {
 
     /**
      * Résout une photo servable : chemin validé par StorageRoot (anti-traversée) ET restreint
-     * aux ARW/JPEG hors dossiers exclus. Tout autre fichier de la carte (REVA/sync.conf avec le
+     * aux ARW/JPEG hors dossiers exclus. Tout autre fichier de la carte (REVA/SYNC.CFG avec le
      * mot de passe FTP, PRIVATE/, vidéos…) est refusé en 403, même s'il existe.
      */
     private File photoFile(String rel) throws HttpException {

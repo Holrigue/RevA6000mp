@@ -308,22 +308,22 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Sync opt-in : ne fait rien sans REVA/sync.conf. 'auto=true' lance le transfert au démarrage. */
+    /** Sync opt-in : ne fait rien sans REVA/SYNC.CFG (nom 8.3 : la carte FuFsys refuse les noms longs). 'auto=true' lance le transfert au démarrage. */
     private void maybeStartSync(final StorageRoot root, File dir) {
-        File conf = new File(dir, "REVA/sync.conf");
+        File conf = new File(dir, "REVA/SYNC.CFG");
         if (!conf.isFile()) return;
         final SyncConfig cfg;
         try {
             cfg = SyncConfig.fromFile(conf);
         } catch (Throwable t) {
-            Log.e(TAG, "sync.conf illisible", t);
+            Log.e(TAG, "SYNC.CFG illisible", t);
             return;
         }
         if (!cfg.auto) {
             appendLine("\nSync configurée (auto=false) : transfert manuel non encore câblé.");
             return;
         }
-        final File stateFile = new File(dir, "REVA/sync.state");
+        final File stateFile = new File(dir, "REVA/SYNC.STA");
         Thread worker = new Thread(new Runnable() {
             public void run() { runSync(root, cfg, stateFile); }
         }, "reva-sync");

@@ -80,6 +80,6 @@ La carte est montée par le FUSE Sony « FuFsys » (`fuse.FuFsys`), pas en vfat 
 - FuFsys est du code du firmware Sony : on attend la même règle sur la caméra (**inférence, non mesurée**).
 
 À reprendre ailleurs dans l'app, **non corrigé à ce jour** :
-- `REVA/sync.conf`, `REVA/sync.state` et son `.tmp` (sync FTP) ne sont pas 8.3. La sync ne pourrait ni lire sa
-  configuration ni écrire son état sur la caméra.
+- ~~`REVA/sync.conf`, `REVA/sync.state` et son `.tmp`~~ : **renommés** en `REVA/SYNC.CFG`, `REVA/SYNC.STA` et
+  `SYNC.TMP` (accord de l'utilisateur, 2026-12-07). À vérifier sur la caméra quand la sync y sera essayée.
 - `IspInjector` (`reva_gamma_orig.bin`…) n'est branché nulle part pour l'instant.

@@ -122,6 +122,19 @@ public final class Tests {
         s2.load();
         assertTrue(s2.contains(sig), "signature persistée et relue");
         assertTrue(s2.size() == 1, "une seule entrée");
+        // Carte FuFsys : le temporaire doit rester au format 8.3 (SYNC.STA -> SYNC.TMP), pas SYNC.STA.tmp.
+        File sta = new File(dir, "SYNC.STA");
+        UploadState s3 = new UploadState(sta);
+        s3.add(sig);
+        s3.save();
+        assertTrue(sta.isFile() && !new File(dir, "SYNC.TMP").exists() && !new File(dir, "SYNC.STA.tmp").exists(),
+                "état écrit, temporaire supprimé");
+        String[] left = dir.list();
+        for (String n : left) {
+            int dot = n.indexOf('.');
+            String base = dot < 0 ? n : n.substring(0, dot), ext = dot < 0 ? "" : n.substring(dot + 1);
+            if (n.startsWith("SYNC")) assertTrue(base.length() <= 8 && ext.length() <= 3 && n.indexOf('.', dot + 1) < 0, "8.3 : " + n);
+        }
     }
 
     // ------------------------------------------------------------------ SNTP
@@ -373,7 +386,7 @@ public final class Tests {
         fixture(card, d + "DSC00002.ARW", arw2);
         fixture(card, d + "DSC00003.ARW", arwWithPreview());
         fixture(card, d + "DSC00003.JPG", jpg3);
-        fixture(card, "REVA/sync.conf", "ftp.pass = secret".getBytes("UTF-8"));
+        fixture(card, "REVA/SYNC.CFG", "ftp.pass = secret".getBytes("UTF-8"));
         com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
                 com.reva6000mp.web.AccessControl.withPin("424242", null));
         int port = srv.start(0);
@@ -399,7 +412,7 @@ public final class Tests {
             assertTrue(!p.containsKey(d + "DSC00003-apercu.JPG") && !p.containsKey(d + "DSC00003.ARW"),
                     "RAW+JPEG : pas de doublon d'aperçu");
 
-            assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("REVA/sync.conf")).status == 403, "sync.conf -> 403");
+            assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("REVA/SYNC.CFG")).status == 403, "SYNC.CFG -> 403");
             assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("../../etc/passwd")).status == 400, "traversée -> 400");
             assertTrue(http(port, "POST", "/zip", cookie, "mode=originals").status == 400, "sélection vide -> 400");
             assertTrue(http(port, "GET", "/zip", cookie, null).status == 405, "GET /zip -> 405");
@@ -910,7 +923,7 @@ public final class Tests {
     private static void testWebServable() throws Exception {
         assertTrue(MediaIndex.servable("DCIM/100MSDCF/DSC00001.JPG"), "JPEG servable");
         assertTrue(MediaIndex.servable("DCIM/100MSDCF/DSC00002.ARW"), "ARW servable");
-        assertTrue(!MediaIndex.servable("REVA/sync.conf"), "sync.conf refusé");
+        assertTrue(!MediaIndex.servable("REVA/SYNC.CFG"), "SYNC.CFG refusé");
         assertTrue(!MediaIndex.servable("reva/x.JPG"), "dossier REVA (toute casse) refusé");
         assertTrue(!MediaIndex.servable("PRIVATE/M4ROOT/x.JPG"), "PRIVATE refusé");
         assertTrue(!MediaIndex.servable(".hidden/x.JPG"), "dot-dir refusé");
@@ -919,7 +932,7 @@ public final class Tests {
         // Bout-en-bout : vrai serveur HTTP sur un port libre.
         File card = tmpDir("webcard");
         writeFile(new File(card, "DCIM/100MSDCF/DSC00001.JPG"), "jpeg");
-        writeFile(new File(card, "REVA/sync.conf"), "ftp.pass = secret");
+        writeFile(new File(card, "REVA/SYNC.CFG"), "ftp.pass = secret");
         writeFile(new File(card, "PRIVATE/x.JPG"), "prive");
         com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
                 com.reva6000mp.web.AccessControl.withPin("246810", null));
@@ -928,9 +941,9 @@ public final class Tests {
             String cookie = loginCookie(port, "246810");
             assertTrue(cookie != null, "connexion avec le bon PIN");
             assertTrue(http(port, "GET", "/files/DCIM/100MSDCF/DSC00001.JPG", cookie, null).status == 200, "photo -> 200");
-            assertTrue(http(port, "GET", "/files/REVA/sync.conf", cookie, null).status == 403, "sync.conf -> 403");
+            assertTrue(http(port, "GET", "/files/REVA/SYNC.CFG", cookie, null).status == 403, "SYNC.CFG -> 403");
             assertTrue(http(port, "GET", "/files/PRIVATE/x.JPG", cookie, null).status == 403, "PRIVATE -> 403");
-            assertTrue(http(port, "GET", "/thumb?path=REVA%2Fsync.conf", cookie, null).status == 403, "thumb sync.conf -> 403");
+            assertTrue(http(port, "GET", "/thumb?path=REVA%2FSYNC.CFG", cookie, null).status == 403, "thumb SYNC.CFG -> 403");
             assertTrue(http(port, "GET", "/files/%2e%2e/etc/passwd", cookie, null).status == 400, "traversée -> 400");
         } finally {
             srv.stop();

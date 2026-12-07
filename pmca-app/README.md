@@ -42,7 +42,7 @@ pmca-app/
       UploadState.java         mémoire des fichiers déjà transférés (reprise)
       NasSync.java             orchestration : scan carte -> transfert du nouveau
       Sntp.java                client NTP (offset d'horloge ; ne règle pas l'heure)
-      SyncConfig.java          lecture de REVA/sync.conf (clé = valeur)
+      SyncConfig.java          lecture de REVA/SYNC.CFG (clé = valeur)
     photo/                   CŒUR — Java pur (Phase 1.2) :
       IntervalPlan.java        plan intervallomètre/astro (phases, cadence, BULB)
       FocusStackPlan.java      plan focus stacking (pas de MAP, sens)
@@ -75,15 +75,15 @@ pmca-app/
       AudioVuSource.java       capture micro (AudioRecord) -> VuMeter
       IspInjector.java         injecte la table gamma via gammamod (root requis)
   tests/                     suite de tests du cœur (hors boîtier) : run-tests.sh
-  sync.conf.example          modèle à copier en REVA/sync.conf sur la carte
+  SYNC.CFG.example           modèle à copier en REVA/SYNC.CFG sur la carte
 ```
 
 ## Synchronisation NAS + NTP (Phase 1.3)
-Opt-in par fichier `REVA/sync.conf` sur la carte (voir `sync.conf.example`). Si absent,
+Opt-in par fichier `REVA/SYNC.CFG` sur la carte (voir `SYNC.CFG.example` ; noms 8.3 obligatoires sur la carte de l'A6000). Si absent,
 seul le serveur web tourne. Avec `auto = true`, l'app, au démarrage :
 1. interroge le serveur NTP et affiche le décalage d'horloge (le **réglage** effectif de
    l'heure du boîtier nécessite root/Scalar — câblage à venir, non destructif) ;
-2. transfère en FTP vers le NAS les photos nouvelles (état dans `REVA/sync.state`,
+2. transfère en FTP vers le NAS les photos nouvelles (état dans `REVA/SYNC.STA`,
    reprise propre ; écriture distante en fichier temporaire puis renommage).
 
 ## Tests du cœur (sans SDK)
@@ -111,7 +111,7 @@ NTP, parsing config. (Le serveur web se teste aussi à la main : voir plus bas.)
 Sécurité : chemins validés par `StorageRoot` (rejet de `..`, chemins absolus,
 antislash, échappement hors carte → 400). **Seules les photos ARW/JPEG sont servies** :
 tout autre fichier, et tout ce qui est sous `PRIVATE/`, `AVF_INFO/`, `REVA/` (où vit
-`sync.conf` avec le mot de passe FTP) ou un dot-dir → **403**. **Accès par PIN** : un PIN à 6 chiffres est tiré à chaque démarrage et affiché sur
+`SYNC.CFG` avec le mot de passe FTP) ou un dot-dir → **403**. **Accès par PIN** : un PIN à 6 chiffres est tiré à chaque démarrage et affiché sur
 l'écran du boîtier ; sans session valide, toutes les routes (sauf `/login`) répondent 401.
 Cookie de session aléatoire 128 bits, HttpOnly, SameSite=Strict. Après 5 PIN faux,
 verrouillage 30 s doublé à chaque nouvel échec (plafond 15 min). Limite connue : quelqu'un

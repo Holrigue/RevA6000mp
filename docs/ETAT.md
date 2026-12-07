@@ -240,8 +240,8 @@ OpenMemories-Tweak : décision séparée, plus tard.
   - Exemples : modes AF a/s/c, rafale low/middle/high, 13 styles, ISO 100 à 25600, EV ±5 au tiers.
   - L'app répond ensuite ; aucun plantage.
   - Copie sur la carte : 2 échecs. **Cause mesurée** : la carte (FUSE Sony « FuFsys ») n'accepte que des noms 8.3.
-    Corrigé : `REVA/SUPnnnnn.JSN`, à revérifier. La même règle casse `sync.conf` et `sync.state` (sync FTP), pas
-    encore corrigés ([`menu-app-reglages.md`](menu-app-reglages.md) §5).
+    Corrigé : `REVA/SUPnnnnn.JSN`, à revérifier. La même règle cassait `sync.conf` et `sync.state` (sync FTP) :
+    renommés `SYNC.CFG` / `SYNC.STA` avec l'accord de l'utilisateur ([`menu-app-reglages.md`](menu-app-reglages.md) §5).
   - Valeurs de l'émulateur : **à confirmer sur la caméra**.
 
 **Prochaine action :** revérifier la copie sur la carte dans l'émulateur, puis lancer la page sur la caméra avec

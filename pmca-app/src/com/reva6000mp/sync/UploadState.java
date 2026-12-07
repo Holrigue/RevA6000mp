@@ -61,11 +61,23 @@ public final class UploadState {
         }
     }
 
+    /**
+     * Fichier temporaire au format 8.3 à côté de l'état : même nom, extension {@code .TMP} (ex. SYNC.STA →
+     * SYNC.TMP). La carte de l'A6000 (FUSE Sony « FuFsys ») refuse les noms longs comme {@code SYNC.STA.tmp}.
+     */
+    static File tmpFile(File state) {
+        String n = state.getName();
+        int dot = n.lastIndexOf('.');
+        String base = dot > 0 ? n.substring(0, dot) : n;
+        String ext = n.endsWith(".TMP") || n.endsWith(".tmp") ? ".TM_" : ".TMP";
+        return new File(state.getParentFile(), base + ext);
+    }
+
     /** Écrit l'état (temp + renommage). */
     public synchronized void save() throws IOException {
         File parent = file.getParentFile();
         if (parent != null && !parent.isDirectory()) parent.mkdirs();
-        File tmp = new File(file.getPath() + ".tmp");
+        File tmp = tmpFile(file);
         FileOutputStream fos = new FileOutputStream(tmp);
         try {
             Writer w = new OutputStreamWriter(fos, "UTF-8");
