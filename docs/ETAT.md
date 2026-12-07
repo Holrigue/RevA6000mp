@@ -244,8 +244,16 @@ OpenMemories-Tweak : décision séparée, plus tard.
     renommés `SYNC.CFG` / `SYNC.STA` avec l'accord de l'utilisateur ([`menu-app-reglages.md`](menu-app-reglages.md) §5).
   - Valeurs de l'émulateur : **à confirmer sur la caméra**.
 
-**Prochaine action :** lancer la page de diagnostic sur la caméra (réinstallation de l'app, avec l'accord de
-l'utilisateur) ; ensuite la piste RAM du débit vidéo.
+- **Retour au firmware (2026-12-07, demande de l'utilisateur).** La réinstallation de l'app sur la caméra pour le
+  diagnostic est en attente : « oui, mais pas maintenant ». L'APK f04b3ae, signé avec la clé d'origine, est prêt sur
+  le PC. La caméra n'a pas été touchée.
+- **Numéros de version (à ne pas confondre).** Le firmware officiel le plus récent de Sony pour l'A6000 est la
+  **3.21**, celui de la caméra. **3.30** (canari) et **3.31** (retour) sont nos propres numéros. L'updater de Sony
+  exige une version strictement supérieure à celle installée. Le retour 3.31 est donc la 3.21 de Sony à l'octet,
+  renumérotée. Chaque paquet G3 prendra le numéro suivant (3.32…), avec son propre retour.
+
+**Prochaine action :** choix de l'utilisateur pour le premier paquet G3 (A : couleurs du menu natif via
+`color_cmn.uxc`, suggéré ; B : débit vidéo, RAM d'abord), et planification de G2 (canari) à son feu vert.
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
