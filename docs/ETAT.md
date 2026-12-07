@@ -202,7 +202,58 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
 4. En attente, à la demande de l'utilisateur : lecture du Loader3 de sa caméra (`updatershell bootloader`, lecture
    seule) ; kit SWD si besoin.
 
-**Prochaine action :** inventaire des fonctions avec l'utilisateur (point 1).
+### Inventaire des fonctions (fait le 2026-12-07, classement validé par l'utilisateur)
+| Classe | Fonctions |
+|---|---|
+| (a) faites, validées sur la caméra | bracketing, télécommande, intervallomètre |
+| (a) faites, à valider sur la caméra | focus stacking, BULB > 30 s, compteur de déclenchements, FTP/NTP, overlays de monitoring |
+| (a) couvertes par recipe-lab | Picture Profiles, S-Log, pellicules |
+| (b) en RAM | débit vidéo, NR/netteté de l'ISP, AGC audio, loupe de MAP pendant l'enregistrement |
+| (b) ou (c) | seuils thermiques, HDMI propre |
+| (d) impossibles | obturateur silencieux (exigerait Darwin, interdit), 4K, 10 bits, IBIS, tactile |
+
+OpenMemories-Tweak : décision séparée, plus tard.
+
+- **Priorité n° 1 : le débit vidéo.** D'abord par la piste RAM (patch d'`av-cam` en RAM). Un paquet firmware G3
+  seulement si la RAM échoue.
+- **Nouvelle demande forte : refaire l'UX/UI des menus** (jugés alambiqués et démodés). Deux voies, **choix de
+  l'utilisateur en attente** :
+  1. un menu moderne dans l'app PMCA, sans flash, limité aux réglages exposés par Scalar/CameraEx ;
+  2. la refonte du menu natif dans `/usr` (classe c). Beaucoup de rétro-ingénierie ; au mieux un reskin, la
+     structure est difficile à changer.
+- G2 : pas de feu vert à ce jour.
+
+- **Menus : choix fait (2026-12-07).** La voie 1, un menu dans l'app PMCA, est le chemin principal. La maquette est
+  validée : rail vertical, 7 catégories, Fn rapide 6×2, palette graphite / orange brique / béton / taupe.
+  - Inventaire des réglages pilotables : [`menu-app-reglages.md`](menu-app-reglages.md) (lu dans les références,
+    à mesurer sur la caméra).
+  - Voie 2 (UI native) explorée en lecture seule par la session locale :
+    - risque modéré (un paquet G3 chacun) : couleurs (`color_cmn.uxc`), textes, entrées de menu ;
+    - icônes (`image_cmn_169.uxc`) à proscrire : toutes les builds ont échoué sur caméra dans a6000-fw-decomp ;
+    - refonte structurelle native : pas réaliste à court terme.
+
+- **Page de diagnostic (2026-12-07)** : `GET /api/diag/supported`, en lecture seule
+  ([`menu-app-reglages.md`](menu-app-reglages.md) §5). **Essayée dans l'émulateur** (f9bbbb5) : HTTP 200,
+  19 015 o en 11 s.
+  - `Camera.Parameters` : 36 lectures, 3 erreurs.
+  - `ParametersModifier` : 191 lectures, 1 erreur.
+  - Exemples : modes AF a/s/c, rafale low/middle/high, 13 styles, ISO 100 à 25600, EV ±5 au tiers.
+  - L'app répond ensuite ; aucun plantage.
+  - Copie sur la carte : 2 échecs. **Cause mesurée** : la carte (FUSE Sony « FuFsys ») n'accepte que des noms 8.3.
+    Corrigé : `REVA/SUPnnnnn.JSN`, **vérifié dans l'émulateur** (50fcb54 : SUP00001 puis SUP00002, octets écrits = relus = taille HTTP). La même règle cassait `sync.conf` et `sync.state` (sync FTP) :
+    renommés `SYNC.CFG` / `SYNC.STA` avec l'accord de l'utilisateur ([`menu-app-reglages.md`](menu-app-reglages.md) §5).
+  - Valeurs de l'émulateur : **à confirmer sur la caméra**.
+
+- **Retour au firmware (2026-12-07, demande de l'utilisateur).** La réinstallation de l'app sur la caméra pour le
+  diagnostic est en attente : « oui, mais pas maintenant ». L'APK f04b3ae, signé avec la clé d'origine, est prêt sur
+  le PC. La caméra n'a pas été touchée.
+- **Numéros de version (à ne pas confondre).** Le firmware officiel le plus récent de Sony pour l'A6000 est la
+  **3.21**, celui de la caméra. **3.30** (canari) et **3.31** (retour) sont nos propres numéros. L'updater de Sony
+  exige une version strictement supérieure à celle installée. Le retour 3.31 est donc la 3.21 de Sony à l'octet,
+  renumérotée. Chaque paquet G3 prendra le numéro suivant (3.32…), avec son propre retour.
+
+**Prochaine action :** choix de l'utilisateur pour le premier paquet G3 (A : couleurs du menu natif via
+`color_cmn.uxc`, suggéré ; B : débit vidéo, RAM d'abord), et planification de G2 (canari) à son feu vert.
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe

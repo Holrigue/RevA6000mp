@@ -1,5 +1,5 @@
 # RevA6000mp — exemple de configuration de synchronisation NAS + NTP.
-# Copier sur la carte du boîtier en : REVA/sync.conf
+# Copier sur la carte du boîtier en : REVA/SYNC.CFG
 # Opt-in : sans ce fichier, seul le serveur web tourne (aucun transfert).
 
 # --- Transfert FTP vers le NAS local ---

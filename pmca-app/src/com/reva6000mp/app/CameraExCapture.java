@@ -20,6 +20,8 @@ package com.reva6000mp.app;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -31,6 +33,7 @@ import android.os.Looper;
 import android.util.Log;
 import android.util.Pair;
 
+import com.reva6000mp.diag.SupportProbe;
 import com.reva6000mp.photo.Capture;
 import com.reva6000mp.photo.ExposureControl;
 import com.reva6000mp.photo.RemoteJobs;
@@ -300,6 +303,75 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                 ui.removeCallbacks(idleRelease);
                 ui.postDelayed(idleRelease, IDLE_RELEASE_MS);
             }
+        }
+    }
+
+    /**
+     * Inventaire en LECTURE SEULE de ce que le boîtier accepte (menu de l'app, docs/menu-app-reglages.md) :
+     * lectures {@code getSupported…}/{@code is…Supported}/{@code getMax…}/{@code getMin…}/{@code get…} sur
+     * {@code Camera.Parameters} et {@code CameraEx.ParametersModifier}, plus {@code flatten()}. Aucun {@code set…},
+     * aucun {@code setParameters} : la caméra n'est que lue. Ouverture ponctuelle comme {@link #getShutterSpeed()}.
+     */
+    public String supportedJson() throws Exception {
+        boolean transientOpen = !session && !isOpen();
+        if (diag != null) diag.info("inventaire des réglages : début (lecture seule)");
+        ensureOpen();
+        try {
+            String j = onUi(new Callable<String>() {
+                public String call() throws Exception {
+                    Camera.Parameters p = camera.getParameters();
+                    Object pm = null;
+                    String pmError = null;
+                    try {
+                        Method create = cameraEx.getClass().getMethod("createParametersModifier", Camera.Parameters.class);
+                        pm = create.invoke(cameraEx, p);
+                    } catch (Throwable t) {
+                        pmError = cause(t);
+                    }
+                    List<Object[]> sections = new ArrayList<Object[]>();
+                    sections.add(new Object[] {"Camera.Parameters", p});
+                    sections.add(new Object[] {"CameraEx.ParametersModifier", pm});
+                    List<String[]> notes = new ArrayList<String[]>();
+                    notes.add(new String[] {"mode", "lecture seule : aucun set…, aucun setParameters"});
+                    notes.add(new String[] {"non couvert", "MediaRecorder.Parameters et AudioManager.Parameters "
+                            + "(exigent un enregistreur ouvert) : à part"});
+                    if (pmError != null) notes.add(new String[] {"ParametersModifier", pmError});
+                    List<String[]> raw = new ArrayList<String[]>();
+                    String flat;
+                    try { flat = p.flatten(); } catch (Throwable t) { flat = "!" + cause(t); }
+                    raw.add(new String[] {"Camera.Parameters.flatten", flat});
+                    return SupportProbe.report(scalarProperty("model.name"), firmwareVersion(),
+                            System.currentTimeMillis(), notes, sections, raw);
+                }
+            });
+            if (diag != null) diag.info("inventaire des réglages : fin, " + j.length() + " caractères");
+            return j;
+        } finally {
+            if (transientOpen) {
+                ui.removeCallbacks(idleRelease);
+                ui.postDelayed(idleRelease, IDLE_RELEASE_MS);
+            }
+        }
+    }
+
+    /** Propriété ScalarProperties (ex. « model.name »), null si indisponible (même voie que recipe-lab KeyProbe). */
+    private static String scalarProperty(String key) {
+        try {
+            Class<?> c = Class.forName("com.sony.scalar.sysutil.ScalarProperties");
+            Object v = c.getMethod("getString", String.class).invoke(null, key);
+            return v == null ? null : String.valueOf(v);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static String firmwareVersion() {
+        try {
+            Class<?> c = Class.forName("com.sony.scalar.sysutil.ScalarProperties");
+            Object v = c.getMethod("getFirmwareVersion").invoke(null);
+            return v == null ? null : String.valueOf(v);
+        } catch (Throwable t) {
+            return null;
         }
     }
 

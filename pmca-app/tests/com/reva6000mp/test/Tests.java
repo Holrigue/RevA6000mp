@@ -97,6 +97,8 @@ public final class Tests {
         run("Web : ZIP groupé (originaux / aperçus) + JPEG d'un RAW", new T() { public void go() throws Exception { testWebZip(); } });
         run("Sntp rejette KoD / originate faux", new T() { public void go() throws Exception { testSntpRejects(); } });
         run("Sequencer sans dérive (horloge réelle)", new T() { public void go() throws Exception { testSequencerNoDrift(); } });
+        run("SupportProbe : lectures seules, jamais de set", new T() { public void go() throws Exception { testSupportProbe(); } });
+        run("Web : /api/diag/supported (PIN, erreurs)", new T() { public void go() throws Exception { testWebSupported(); } });
         if (failures > 0) {
             System.out.println("\n" + failures + " test(s) en échec.");
             System.exit(1);
@@ -120,6 +122,19 @@ public final class Tests {
         s2.load();
         assertTrue(s2.contains(sig), "signature persistée et relue");
         assertTrue(s2.size() == 1, "une seule entrée");
+        // Carte FuFsys : le temporaire doit rester au format 8.3 (SYNC.STA -> SYNC.TMP), pas SYNC.STA.tmp.
+        File sta = new File(dir, "SYNC.STA");
+        UploadState s3 = new UploadState(sta);
+        s3.add(sig);
+        s3.save();
+        assertTrue(sta.isFile() && !new File(dir, "SYNC.TMP").exists() && !new File(dir, "SYNC.STA.tmp").exists(),
+                "état écrit, temporaire supprimé");
+        String[] left = dir.list();
+        for (String n : left) {
+            int dot = n.indexOf('.');
+            String base = dot < 0 ? n : n.substring(0, dot), ext = dot < 0 ? "" : n.substring(dot + 1);
+            if (n.startsWith("SYNC")) assertTrue(base.length() <= 8 && ext.length() <= 3 && n.indexOf('.', dot + 1) < 0, "8.3 : " + n);
+        }
     }
 
     // ------------------------------------------------------------------ SNTP
@@ -371,7 +386,7 @@ public final class Tests {
         fixture(card, d + "DSC00002.ARW", arw2);
         fixture(card, d + "DSC00003.ARW", arwWithPreview());
         fixture(card, d + "DSC00003.JPG", jpg3);
-        fixture(card, "REVA/sync.conf", "ftp.pass = secret".getBytes("UTF-8"));
+        fixture(card, "REVA/SYNC.CFG", "ftp.pass = secret".getBytes("UTF-8"));
         com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
                 com.reva6000mp.web.AccessControl.withPin("424242", null));
         int port = srv.start(0);
@@ -397,7 +412,7 @@ public final class Tests {
             assertTrue(!p.containsKey(d + "DSC00003-apercu.JPG") && !p.containsKey(d + "DSC00003.ARW"),
                     "RAW+JPEG : pas de doublon d'aperçu");
 
-            assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("REVA/sync.conf")).status == 403, "sync.conf -> 403");
+            assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("REVA/SYNC.CFG")).status == 403, "SYNC.CFG -> 403");
             assertTrue(http(port, "POST", "/zip", cookie, "f=" + enc("../../etc/passwd")).status == 400, "traversée -> 400");
             assertTrue(http(port, "POST", "/zip", cookie, "mode=originals").status == 400, "sélection vide -> 400");
             assertTrue(http(port, "GET", "/zip", cookie, null).status == 405, "GET /zip -> 405");
@@ -908,7 +923,7 @@ public final class Tests {
     private static void testWebServable() throws Exception {
         assertTrue(MediaIndex.servable("DCIM/100MSDCF/DSC00001.JPG"), "JPEG servable");
         assertTrue(MediaIndex.servable("DCIM/100MSDCF/DSC00002.ARW"), "ARW servable");
-        assertTrue(!MediaIndex.servable("REVA/sync.conf"), "sync.conf refusé");
+        assertTrue(!MediaIndex.servable("REVA/SYNC.CFG"), "SYNC.CFG refusé");
         assertTrue(!MediaIndex.servable("reva/x.JPG"), "dossier REVA (toute casse) refusé");
         assertTrue(!MediaIndex.servable("PRIVATE/M4ROOT/x.JPG"), "PRIVATE refusé");
         assertTrue(!MediaIndex.servable(".hidden/x.JPG"), "dot-dir refusé");
@@ -917,7 +932,7 @@ public final class Tests {
         // Bout-en-bout : vrai serveur HTTP sur un port libre.
         File card = tmpDir("webcard");
         writeFile(new File(card, "DCIM/100MSDCF/DSC00001.JPG"), "jpeg");
-        writeFile(new File(card, "REVA/sync.conf"), "ftp.pass = secret");
+        writeFile(new File(card, "REVA/SYNC.CFG"), "ftp.pass = secret");
         writeFile(new File(card, "PRIVATE/x.JPG"), "prive");
         com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
                 com.reva6000mp.web.AccessControl.withPin("246810", null));
@@ -926,9 +941,9 @@ public final class Tests {
             String cookie = loginCookie(port, "246810");
             assertTrue(cookie != null, "connexion avec le bon PIN");
             assertTrue(http(port, "GET", "/files/DCIM/100MSDCF/DSC00001.JPG", cookie, null).status == 200, "photo -> 200");
-            assertTrue(http(port, "GET", "/files/REVA/sync.conf", cookie, null).status == 403, "sync.conf -> 403");
+            assertTrue(http(port, "GET", "/files/REVA/SYNC.CFG", cookie, null).status == 403, "SYNC.CFG -> 403");
             assertTrue(http(port, "GET", "/files/PRIVATE/x.JPG", cookie, null).status == 403, "PRIVATE -> 403");
-            assertTrue(http(port, "GET", "/thumb?path=REVA%2Fsync.conf", cookie, null).status == 403, "thumb sync.conf -> 403");
+            assertTrue(http(port, "GET", "/thumb?path=REVA%2FSYNC.CFG", cookie, null).status == 403, "thumb SYNC.CFG -> 403");
             assertTrue(http(port, "GET", "/files/%2e%2e/etc/passwd", cookie, null).status == 400, "traversée -> 400");
         } finally {
             srv.stop();
@@ -1154,6 +1169,94 @@ public final class Tests {
             assertTrue(nobody.startsWith("HTTP/1.1 200"), "POST sans Content-Length -> 200, eu " + nobody.split("\r\n")[0]);
         } finally {
             gate.release(100);
+            srv.stop();
+        }
+    }
+
+    /** Fausse classe de paramètres : lectures de toutes sortes, et des méthodes qu'on ne doit JAMAIS appeler. */
+    public static final class FakeParams {
+        public static int writes = 0;
+        public static final class Range { public final int first, second; Range(int a, int b) { first = a; second = b; } }
+        public java.util.List<String> getSupportedDriveModes() { return java.util.Arrays.asList("single", "burst"); }
+        public boolean isSupportedSilentShutterMode() { return false; }
+        public boolean isRGBMatrixSupported() { return true; }
+        public int getMaxSharpness() { return 3; }
+        public int getMinSharpness() { return -3; }
+        public Range getShutterSpeed() { return new Range(1, 250); }
+        public int[] getRGBMatrix() { return new int[] {1, 2, 3}; }
+        public String getDriveMode() { return "single \"un\""; }
+        public Object getNothing() { return null; }
+        public int getBoom() { throw new IllegalStateException("refusé"); }
+        public boolean isFlip() { return false; }
+        public void setDriveMode(String m) { writes++; }
+        public String setLike() { writes++; return "x"; }
+        public String startThing() { writes++; return "x"; }
+        public String tryIgnoreInhibit() { writes++; return "x"; }
+        public String getWith(int a) { writes++; return "x"; }
+        public static String getStaticThing() { writes++; return "x"; }
+    }
+
+    private static void testSupportProbe() throws Exception {
+        FakeParams.writes = 0;
+        java.util.List<com.reva6000mp.diag.SupportProbe.Entry> es = com.reva6000mp.diag.SupportProbe.probe(new FakeParams());
+        assertTrue(FakeParams.writes == 0, "aucune méthode d'écriture / à argument / statique appelée : " + FakeParams.writes);
+        java.util.Map<String, com.reva6000mp.diag.SupportProbe.Entry> m = new java.util.HashMap<String, com.reva6000mp.diag.SupportProbe.Entry>();
+        for (com.reva6000mp.diag.SupportProbe.Entry e : es) m.put(e.name, e);
+        assertTrue(!m.containsKey("getClass") && !m.containsKey("hashCode"), "méthodes d'Object exclues");
+        assertTrue("[\"single\",\"burst\"]".equals(m.get("getSupportedDriveModes").json), "liste : " + m.get("getSupportedDriveModes").json);
+        assertTrue("supported".equals(m.get("isSupportedSilentShutterMode").kind) && "supported".equals(m.get("isRGBMatrixSupported").kind), "catégorie supported");
+        assertTrue("limits".equals(m.get("getMaxSharpness").kind) && "3".equals(m.get("getMaxSharpness").json), "bornes");
+        assertTrue("{\"first\":1,\"second\":250}".equals(m.get("getShutterSpeed").json), "objet à champs : " + m.get("getShutterSpeed").json);
+        assertTrue("[1,2,3]".equals(m.get("getRGBMatrix").json), "tableau primitif");
+        assertTrue("\"single \\\"un\\\"\"".equals(m.get("getDriveMode").json), "échappement : " + m.get("getDriveMode").json);
+        assertTrue("null".equals(m.get("getNothing").json), "null");
+        assertTrue(m.get("getBoom").json == null && m.get("getBoom").error.contains("refusé"), "erreur capturée");
+        String j = com.reva6000mp.diag.SupportProbe.report("ILCE-6000", "3.21", 42L,
+                java.util.Collections.singletonList(new String[] {"mode", "lecture seule"}),
+                java.util.Arrays.asList(new Object[] {"Fake", new FakeParams()}, new Object[] {"Absent", null}),
+                java.util.Collections.singletonList(new String[] {"flatten", "a=1;b=2"}));
+        assertTrue(FakeParams.writes == 0, "rapport : toujours aucune écriture");
+        assertTrue(j.startsWith("{\"format\":\"reva-supported-1\",\"model\":\"ILCE-6000\",\"firmware\":\"3.21\""), "tête : " + j);
+        assertTrue(j.contains("\"Absent\":null") && j.contains("\"raw\":{\"flatten\":\"a=1;b=2\"}"), "sections et brut");
+        assertTrue(j.contains("\"errors\":1") && j.contains("\"getBoom\":{\"error\":"), "compte des erreurs");
+        int depth = 0;
+        boolean inStr = false;
+        for (int i = 0; i < j.length(); i++) {
+            char c = j.charAt(i);
+            if (inStr) { if (c == '\\') i++; else if (c == '"') inStr = false; continue; }
+            if (c == '"') inStr = true; else if (c == '{' || c == '[') depth++; else if (c == '}' || c == ']') depth--;
+            assertTrue(depth >= 0, "JSON équilibré");
+        }
+        assertTrue(depth == 0 && !inStr, "JSON fermé");
+        // Noms de copie 8.3 (FuFsys) : numéro suivant, casse quelconque, intrus ignorés, rebouclage.
+        assertTrue("SUP00001.JSN".equals(com.reva6000mp.diag.SupportProbe.copyName(null)), "premier nom");
+        assertTrue("SUP00008.JSN".equals(com.reva6000mp.diag.SupportProbe.copyName(new String[] {
+                "REVA-LOG.TXT", "sup00007.jsn", "SUP00003.JSN", "SUPXXXXX.JSN", "SUP000010.JSN", "DIAG"})), "suivant");
+        assertTrue("SUP00001.JSN".equals(com.reva6000mp.diag.SupportProbe.copyName(new String[] {"SUP99999.JSN"})), "rebouclage");
+        String n = com.reva6000mp.diag.SupportProbe.copyName(new String[] {"SUP00041.JSN"});
+        assertTrue(n.length() == 12 && n.indexOf('.') == 8 && n.equals(n.toUpperCase()), "format 8.3 : " + n);
+    }
+
+    private static void testWebSupported() throws Exception {
+        File card = tmpDir("supportedcard");
+        com.reva6000mp.web.WebServer srv = new com.reva6000mp.web.WebServer(new StorageRoot(card), "test", null,
+                com.reva6000mp.web.AccessControl.withPin("864209", null));
+        int port = srv.start(0);
+        try {
+            assertTrue(http(port, "GET", "/api/diag/supported", null, null).status == 401, "sans PIN -> 401");
+            String cookie = loginCookie(port, "864209");
+            assertTrue(http(port, "GET", "/api/diag/supported", cookie, null).status == 404, "sans source -> 404");
+            srv.setSupportSource(new com.reva6000mp.web.WebServer.SupportSource() {
+                public String supportedJson() { return "{\"format\":\"reva-supported-1\"}"; }
+            });
+            Resp r = http(port, "GET", "/api/diag/supported", cookie, null);
+            assertTrue(r.status == 200 && r.body.contains("reva-supported-1"), "inventaire servi, eu " + r.status);
+            assertTrue(http(port, "POST", "/api/diag/supported", cookie, "x").status == 405, "lecture seulement (GET)");
+            srv.setSupportSource(new com.reva6000mp.web.WebServer.SupportSource() {
+                public String supportedJson() throws Exception { throw new IllegalStateException("caméra occupée"); }
+            });
+            assertTrue(http(port, "GET", "/api/diag/supported", cookie, null).status == 503, "échec de la caméra -> 503");
+        } finally {
             srv.stop();
         }
     }

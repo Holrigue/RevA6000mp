@@ -38,6 +38,7 @@ import com.reva6000mp.sync.UploadState;
 import com.reva6000mp.web.NetUtil;
 import com.reva6000mp.web.StorageRoot;
 import com.reva6000mp.web.DiagLog;
+import com.reva6000mp.diag.SupportProbe;
 import com.reva6000mp.web.WebServer;
 
 public class MainActivity extends Activity {
@@ -268,6 +269,27 @@ public class MainActivity extends Activity {
             cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
+            // Inventaire des réglages acceptés (lecture seule), copie sur la carte : REVA/SUPnnnnn.JSN, à côté du
+            // journal. La carte passe par le FUSE Sony « FuFsys », qui n'accepte que des noms 8.3 (mesuré dans
+            // l'émulateur le 2026-12-07) : voir SupportProbe.copyName.
+            final File reva = d.file().getParentFile();
+            server.setSupportSource(new WebServer.SupportSource() {
+                public String supportedJson() throws Exception {
+                    String j = cameraGlue.supportedJson();
+                    File f = new File(reva, SupportProbe.copyName(reva == null ? null : reva.list()));
+                    try {
+                        byte[] b = j.getBytes("UTF-8");
+                        java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+                        try { o.write(b); } finally { o.close(); }
+                        d.info("inventaire : copie sur la carte " + f.getName() + " (" + b.length + " o écrits, "
+                                + f.length() + " o relus)");
+                    } catch (Throwable t) {
+                        d.error("inventaire : copie sur la carte impossible (" + f + ", dossier existant : "
+                                + (reva != null && reva.isDirectory()) + ")", t);
+                    }
+                    return j;
+                }
+            });
             int port = server.start(PORT);
             servedPort = port;
             servedDir = dir;
@@ -286,22 +308,22 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Sync opt-in : ne fait rien sans REVA/sync.conf. 'auto=true' lance le transfert au démarrage. */
+    /** Sync opt-in : ne fait rien sans REVA/SYNC.CFG (nom 8.3 : la carte FuFsys refuse les noms longs). 'auto=true' lance le transfert au démarrage. */
     private void maybeStartSync(final StorageRoot root, File dir) {
-        File conf = new File(dir, "REVA/sync.conf");
+        File conf = new File(dir, "REVA/SYNC.CFG");
         if (!conf.isFile()) return;
         final SyncConfig cfg;
         try {
             cfg = SyncConfig.fromFile(conf);
         } catch (Throwable t) {
-            Log.e(TAG, "sync.conf illisible", t);
+            Log.e(TAG, "SYNC.CFG illisible", t);
             return;
         }
         if (!cfg.auto) {
             appendLine("\nSync configurée (auto=false) : transfert manuel non encore câblé.");
             return;
         }
-        final File stateFile = new File(dir, "REVA/sync.state");
+        final File stateFile = new File(dir, "REVA/SYNC.STA");
         Thread worker = new Thread(new Runnable() {
             public void run() { runSync(root, cfg, stateFile); }
         }, "reva-sync");

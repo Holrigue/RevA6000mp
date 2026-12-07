@@ -34,7 +34,7 @@ Statuts : ⬜ à faire · 🟡 en cours · ✅ fait · ⛔ bloqué/infaisable.
   **vignettes RAW** (JPEG embarqué extrait par `ArwPreview`, route `/thumb`). `com.reva6000mp.web`,
   cœur Java pur testé hors boîtier.
 - 🟡 **Sync auto** : client **FTP** léger + sync horloge **NTP** faits et testés
-  (`com.reva6000mp.sync`, opt-in via `REVA/sync.conf`). **SMB différé** (interface `Uploader`
+  (`com.reva6000mp.sync`, opt-in via `REVA/SYNC.CFG`). **SMB différé** (interface `Uploader`
   prête). Réglage effectif de l'heure boîtier (root/Scalar) : à câbler.
 
 ---

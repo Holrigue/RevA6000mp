@@ -65,7 +65,7 @@ public final class MediaIndex {
         return n.equals("PRIVATE") || n.equals("AVF_INFO") || n.equals(APP_DIR) || name.startsWith(".");
     }
 
-    /** Dossier de l'app sur la carte (sync.conf avec mot de passe FTP, état) : jamais servi. */
+    /** Dossier de l'app sur la carte (SYNC.CFG avec mot de passe FTP, état) : jamais servi. */
     public static final String APP_DIR = "REVA";
 
     /**

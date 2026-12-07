@@ -1,7 +1,7 @@
 /*
  * RevA6000mp — sync NAS (Phase 1.3). GPLv3. Voir LICENSE.
  *
- * Configuration pilotée par un fichier texte sur la carte (REVA/sync.conf),
+ * Configuration pilotée par un fichier texte sur la carte (REVA/SYNC.CFG),
  * format « clé = valeur », '#' en commentaire. Opt-in : pas de fichier => pas
  * de sync (le serveur web reste actif). 'auto = true' autorise le transfert
  * automatique au lancement.
