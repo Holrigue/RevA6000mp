@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Chaîne complète de fwbuild.py (tar → .dat → relecture → politique) sur un firmware SYNTHÉTIQUE.
+"""Full fwbuild.py chain (tar → .dat → read back → policy) on a SYNTHETIC firmware.
 
-Aucun octet Sony : faux firmware.tar, faux updater.img, config au format de l'updater 3.21.
-Nécessite a6000-fw-decomp (scripts/fetch-references.sh) et pycryptodomex + pyyaml (fwtool) ;
-sinon le test est sauté (code 0, message SKIP), comme dans la CI JDK-only.
+No Sony bytes: fake firmware.tar, fake updater.img, config in the 3.21 updater format.
+Needs a6000-fw-decomp (scripts/fetch-references.sh) and pycryptodomex + pyyaml (fwtool);
+otherwise the test is skipped (exit 0, SKIP message), as in the JDK-only CI.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def write_tar(m: dict[str, bytes]) -> bytes:
 
 
 def synthetic_usr(tmp: Path, text: str) -> bytes:
-    """Petit /usr ext2 compressé TPZL au format Sony (fwlab.build_tpzl), sans aucun fichier Sony."""
+    """Small TPZL-compressed ext2 /usr in Sony's format (fwlab.build_tpzl), with no Sony file."""
     import shutil
     import subprocess
     sys.path.insert(0, str(F.REPO / "scripts" / "fw-lab"))
@@ -81,13 +81,13 @@ def main() -> int:
         img = tmp / "usr.img"
         img.write_bytes(synthetic_usr(tmp, "<title>REVA</title>"))
         junk = tmp / "junk.img"
-        junk.write_bytes(b"pas un TPZL")
+        junk.write_bytes(b"not a TPZL")
         try:
             F.main(["--fw", str(fw), "pair", "--change", "nflasha15", "--image", str(junk),
                     "--exp-version", "3.30", "--ret-version", "3.31", "--out", str(tmp / "junk-out")])
-            raise AssertionError("image /usr invalide acceptée")
+            raise AssertionError("invalid /usr image accepted")
         except SystemExit as e:
-            assert "refusé" in str(e), e
+            assert "refused" in str(e), e
         out = tmp / "out"
         rc = F.main(["--fw", str(fw), "pair", "--change", "nflasha15", "--image", str(img),
                      "--exp-version", "3.30", "--ret-version", "3.31", "--out", str(out)])
@@ -102,11 +102,11 @@ def main() -> int:
         ret_tar = Path(man["retour"]["dat"]).parents[1] / "firmware.tar"
         assert ret_tar.read_bytes() == (fw / "firmware.tar").read_bytes(), "retour = tar officiel intact"
         assert man["experimental"]["version"] == "3.30" and man["retour"]["version"] == "3.31"
-        # Refus : Darwin modifié → rien n'est empaqueté.
+        # Refusal: modified Darwin → nothing is packaged.
         bad = T.variant(extra={"0640_darwin/darwin_core.bin": b"patch", T.DEV + "nflasha15": base[T.DEV + "nflasha15"]})
         (tmp / "bad.tar").write_bytes(write_tar(bad))
         assert F.main(["--fw", str(fw), "lint", "--tar", str(tmp / "bad.tar")]) == 1
-        # Refus : version déjà dépassée.
+        # Refusal: version already passed.
         assert F.main(["--fw", str(fw), "retour", "--version", "3.21", "--out", str(out)]) == 1
     print("test_build_e2e OK")
     return 0
