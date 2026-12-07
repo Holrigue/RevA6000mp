@@ -1,11 +1,11 @@
-"""ext2 (little-endian) : lecture et modification d'un fichier SUR PLACE, à taille constante.
+"""ext2 (little-endian): read a file and modify it IN PLACE, at constant size.
 
-RevA6000mp — banc d'essai firmware, ÉMULATEUR UNIQUEMENT. GPLv3.
+RevA6000mp — firmware test bench, EMULATOR ONLY. GPLv3.
 
-Le /usr de l'A6000 (nflasha15, décompressé du TPZL) est un ext2 de 155 516 928 o en blocs de 1 Kio
-(a6000-fw-decomp, docs/gui/g09 et g04). On ne touche qu'aux BLOCS DE DONNÉES du fichier visé, avec
-le même nombre d'octets : inodes, bitmaps, répertoires et disposition restent identiques à ceux de
-Sony. e2fsck n'a donc rien à redire (ext2 n'a pas de somme de contrôle des données).
+The A6000 /usr (nflasha15, decompressed from TPZL) is a 155,516,928-byte ext2 with 1 KiB blocks
+(a6000-fw-decomp, docs/gui/g09 and g04). Only the DATA BLOCKS of the target file are touched, with
+the same number of bytes: inodes, bitmaps, directories and layout stay identical to Sony's.
+So e2fsck has nothing to complain about (ext2 has no data checksum).
 """
 from __future__ import annotations
 
@@ -42,10 +42,10 @@ class Entry:
 class Ext2:
     def __init__(self, data: bytes):
         if len(data) < SB_OFFSET + 1024:
-            raise Ext2Error("image trop courte")
+            raise Ext2Error("image too short")
         sb = data[SB_OFFSET:SB_OFFSET + 1024]
         if struct.unpack_from("<H", sb, 56)[0] != MAGIC:
-            raise Ext2Error("magic ext2 (0xEF53) absent à 1024+56")
+            raise Ext2Error("ext2 magic (0xEF53) missing at 1024+56")
         self.data = data
         (self.inodes_count, self.blocks_count) = struct.unpack_from("<II", sb, 0)
         self.first_data_block, log_bs = struct.unpack_from("<II", sb, 20)
@@ -56,9 +56,9 @@ class Ext2:
         self.inode_size = struct.unpack_from("<H", sb, 88)[0] if rev >= 1 else 128
         self.incompat = struct.unpack_from("<I", sb, 96)[0] if rev >= 1 else 0
         if self.incompat & INCOMPAT_EXTENTS:
-            raise Ext2Error("extents (ext4) non pris en charge")
+            raise Ext2Error("extents (ext4) not supported")
         if self.blocks_count * self.bs > len(data):
-            raise Ext2Error(f"image tronquée : {self.blocks_count} blocs de {self.bs} o > {len(data)} o")
+            raise Ext2Error(f"truncated image: {self.blocks_count} blocks of {self.bs} B > {len(data)} B")
         self.gdt = (self.first_data_block + 1) * self.bs
 
     @property
@@ -69,7 +69,7 @@ class Ext2:
 
     def _inode_pos(self, ino: int) -> int:
         if not 1 <= ino <= self.inodes_count:
-            raise Ext2Error(f"inode hors limite : {ino}")
+            raise Ext2Error(f"inode out of range: {ino}")
         group, index = divmod(ino - 1, self.inodes_per_group)
         table = struct.unpack_from("<I", self.data, self.gdt + 32 * group + 8)[0]
         return table * self.bs + index * self.inode_size
@@ -87,10 +87,10 @@ class Ext2:
         return struct.unpack_from(f"<{self.bs // 4}I", self.data, block * self.bs)
 
     def file_blocks(self, ino: int) -> list[int]:
-        """Numéros de blocs physiques du fichier, dans l'ordre logique (0 = trou)."""
+        """Physical block numbers of the file, in logical order (0 = hole)."""
         mode, size, b = self._inode(ino)
         if stat.S_ISLNK(mode) and size < 60:
-            return []                                    # lien symbolique « rapide »
+            return []                                    # "fast" symlink
         n = (size + self.bs - 1) // self.bs
         out: list[int] = list(b[:12])
 
@@ -113,12 +113,12 @@ class Ext2:
         walk(b[14], 3)
         return out[:n]
 
-    # ------------------------------------------------------------------ répertoires
+    # ------------------------------------------------------------------ directories
 
     def _dir(self, ino: int) -> list[tuple[str, int]]:
         mode, size, _b = self._inode(ino)
         if not stat.S_ISDIR(mode):
-            raise Ext2Error(f"inode {ino} n'est pas un répertoire")
+            raise Ext2Error(f"inode {ino} is not a directory")
         out = []
         for blk in self.file_blocks(ino):
             if blk == 0:
@@ -127,7 +127,7 @@ class Ext2:
             while pos < self.bs:
                 child, rec_len, name_len = struct.unpack_from("<IHB", self.data, base + pos)
                 if rec_len < 8:
-                    raise Ext2Error(f"entrée de répertoire invalide (inode {ino})")
+                    raise Ext2Error(f"invalid directory entry (inode {ino})")
                 if child:
                     name = self.data[base + pos + 8:base + pos + 8 + name_len].decode("utf-8", "replace")
                     if name not in (".", ".."):
@@ -140,7 +140,7 @@ class Ext2:
 
         def walk(prefix: str, ino: int, depth: int) -> None:
             if depth > 64:
-                raise Ext2Error("arborescence trop profonde")
+                raise Ext2Error("directory tree too deep")
             for name, child in self._dir(ino):
                 mode, size, _b = self._inode(child)
                 path = prefix + "/" + name
@@ -159,7 +159,7 @@ class Ext2:
         for i, part in enumerate(parts):
             hit = [c for n, c in self._dir(ino) if n == part]
             if not hit:
-                raise Ext2Error(f"introuvable : /{'/'.join(parts[:i + 1])}")
+                raise Ext2Error(f"not found: /{'/'.join(parts[:i + 1])}")
             ino = hit[0]
         mode, size, _b = self._inode(ino)
         return Entry("/" + "/".join(parts), ino, mode, size)
@@ -167,7 +167,7 @@ class Ext2:
     def read(self, path: str) -> bytes:
         e = self.find(path)
         if not e.is_file:
-            raise Ext2Error(f"pas un fichier ordinaire : {e.path}")
+            raise Ext2Error(f"not a regular file: {e.path}")
         out = bytearray()
         for blk in self.file_blocks(e.ino):
             out += b"\0" * self.bs if blk == 0 else self.data[blk * self.bs:(blk + 1) * self.bs]
@@ -176,12 +176,12 @@ class Ext2:
     # ------------------------------------------------------------------ patch
 
     def patch_file(self, path: str, new_content: bytes) -> tuple[bytes, list[int]]:
-        """(nouvelle image, octets modifiés [début, fin)) : même taille, seuls les blocs de données changent."""
+        """(new image, modified bytes [start, end)): same size, only data blocks change."""
         e = self.find(path)
         if not e.is_file:
-            raise Ext2Error(f"pas un fichier ordinaire : {e.path}")
+            raise Ext2Error(f"not a regular file: {e.path}")
         if len(new_content) != e.size:
-            raise Ext2Error("le nouveau contenu doit avoir exactement la même taille")
+            raise Ext2Error("the new content must have exactly the same size")
         img = bytearray(self.data)
         touched: list[int] = []
         for i, blk in enumerate(self.file_blocks(e.ino)):
@@ -190,9 +190,9 @@ class Ext2:
             if old == new_content[lo:hi]:
                 continue
             if blk == 0:
-                raise Ext2Error("bloc creux (trou) : non modifiable sans allouer de bloc")
+                raise Ext2Error("sparse block (hole): cannot be modified without allocating a block")
             img[blk * self.bs:blk * self.bs + (hi - lo)] = new_content[lo:hi]
             touched.append(blk)
         if not touched:
-            raise Ext2Error("aucun changement")
+            raise Ext2Error("no change")
         return bytes(img), touched
