@@ -16,7 +16,7 @@ purpose of the project; caution is about not losing the camera, not about avoidi
 |---|---|
 | G0 safety net | 2 dumps ✅ (2 byte-identical reads per version); copy off the PC: the user is handling it. **A single camera.** SWD kit: bought **only if needed** (user decision, 2026-12-06). Loader3 addresses not verified on their camera (postponed, choice "B"). Worst case (power cut at 50 %) recovered in the simulator. Guide: [`g0-swd-kit.md`](g0-swd-kit.md). |
 | G1 static + simulator | Pair canary 3.30 (`/usr` text, without WBI) + return 3.31 built and checked (`fwbuild.py pair`). **Simulator: G1 OK on 2026-12-06** (control, canary, return; 2 passes). **Static audit OK** (a single file changed). **G1 complete.** |
-| G2 real canary | Not started. Ready on the tooling side; awaits the **user's explicit go-ahead**, in the session. Succeeds only if the canary boots AND the 3.31 return installs on the real camera. |
+| G2 real canary | Not started; to be planned (user, 2026-12-07). Ready on the tooling side; the flash awaits the **user's explicit go-ahead**, in the session. Succeeds only if the canary boots AND the 3.31 return installs on the real camera. |
 | G3 one feature per package | After G2. Feature inventory done on 2026-12-07 (see "Plan for what comes next"). |
 
 ## G1 simulator: where we are
@@ -212,7 +212,7 @@ OpenMemories-Tweak: a separate decision, later.
   1. a modern menu in the PMCA app, without flashing, limited to the settings exposed by Scalar/CameraEx;
   2. redesigning the native menu in `/usr` (class c). A lot of reverse engineering; at best a reskin, the structure
      is hard to change.
-- G2: no go-ahead so far.
+- G2: to be planned (user, 2026-12-07); no flash go-ahead so far.
 
 - **Menus: choice made (2026-12-07).** Path 1, a menu in the PMCA app, is the main path. The mockup is validated:
   vertical rail, 7 categories, 6×2 quick Fn, graphite / brick orange / concrete / taupe palette.
@@ -263,8 +263,17 @@ OpenMemories-Tweak: a separate decision, later.
   `g1-<step>-relance<k>`), and the fix markers inserted into the machine's C source (copies already patched on the
   PC stay recognised).
 
-**Next action:** the user's choice for the first G3 package (A: native menu colors through `color_cmn.uxc`,
-suggested; B: video bitrate, RAM first), and planning G2 (canary) on their go-ahead.
+- **Repository public, `main` protected (2026-12-07, done by the user).** Ruleset `protect-main` (checked through
+  the API): no deletion, no force-push, PR with 1 approval (stale approvals dismissed), `core-tests` and `apk-build`
+  required on an up-to-date branch; repository admin may bypass, for pull requests only.
+- **Order decided (2026-12-07, user).** G3 package 1 = **A** (native menu colors through `color_cmn.uxc`), then
+  **B** (video bitrate, RAM first). **G2 is to be planned** — planning only: the flash itself still needs the
+  user's explicit go-ahead, in the session, at the time of the flash. Prerequisite set by the user: the repository
+  is up to date first (PR #8 merged: English, visuals).
+
+**Next action:** once PR #8 is merged, plan G2 (canary 3.30 then return 3.31, checklist in
+[`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with
+control → static audit.
 
 ## Method (lessons kept)
 1. **Control first.** The simulator is only judged faithful on a path if official Sony content passes through it
@@ -295,4 +304,4 @@ suggested; B: video bitrate, RAM first), and planning G2 (canary) on their go-ah
   fix 02. Control method and "cold / UI / cycle" criteria adopted; 90 % goal confirmed by the user.
 - 2026-12-06: fix 03 (timer without drift); G1 complete (control, canary, return, 2 passes); static audit OK.
 - 2026-12-07: feature inventory; menus through the PMCA app; diagnostic page; repository made English-first
-  (French kept as an option in the app).
+  (French kept as an option in the app); repository public, `main` protected; order G3 A then B, G2 to be planned.
