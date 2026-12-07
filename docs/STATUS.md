@@ -279,6 +279,15 @@ OpenMemories-Tweak: a separate decision, later.
   into a separate repository created by the user, and offer fixes 02/03 upstream to a6k-emulator. Reason for
   waiting: the simulator's fidelity to the real camera is **assumed** until the G2 canary measures it.
 
+- **App distributed on its own (2026-12-07, user).** GitHub Releases in this repository (no separate repository):
+  workflow `.github/workflows/release-app.yml` on a tag `app-vX.Y.Z[-beta.N]`, guide
+  [`install-app.md`](install-app.md), README section "Install the app" (stock firmware 3.21, no custom firmware;
+  table validated / to validate on the camera; *beta* until measured). **Signing: option (b) chosen by the user**:
+  stable release key in four repository secrets (`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), added by the user; the workflow refuses to publish without them.
+  Assumed, not measured: an update installs over the previous version only with the same key (Android rule).
+  First tag planned: `app-v0.1.0-beta.1`, created on the user's agreement.
+
 **Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
 [`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with
 control → static audit.

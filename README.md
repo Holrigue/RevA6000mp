@@ -23,6 +23,27 @@ The app and its web interface default to **English**, with **French** available 
 
 All visuals, screenshots and mockups: [`docs/assets/captures/`](docs/assets/captures/README.md).
 
+## Install the app
+
+**The app works on the stock Sony firmware 3.21. No custom firmware is needed**, and installing it writes
+nothing to `nflasha`. It installs over USB with Sony-PMCA-RE and is removed from the camera's Application
+Management, like any PlayMemories Camera App.
+
+1. Download `RevA6000mp-<version>.apk` from [Releases](https://github.com/Holrigue/RevA6000mp/releases).
+2. Camera in USB **Mass Storage** mode, then: `pmca-console install -f RevA6000mp-<version>.apk`.
+
+Full guide (download check, update, uninstall): [`docs/install-app.md`](docs/install-app.md).
+
+**What has been checked on a real A6000 so far** (releases stay *beta* until the second row is measured):
+
+| Status | Features |
+|---|---|
+| ✅ Validated on the camera | bracketing, remote control (web), intervalometer |
+| 🔬 Works in tests and the emulator, to validate on the camera | focus stacking, BULB > 30 s, shutter count, FTP sync + NTP, monitoring overlays, web gallery / ZIP download / RAW previews, diagnostic page |
+
+Custom firmware packages are a **separate, optional** research path, gated and not distributed with the app
+([`docs/firmware-policy.md`](docs/firmware-policy.md)).
+
 ## Layout
 
 | Folder | Role |

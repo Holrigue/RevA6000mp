@@ -1,0 +1,112 @@
+name: release-app
+
+# Builds the PMCA app signed with the project's stable release key and publishes it as a
+# GitHub Release when a tag `app-vX.Y.Z` (or `app-vX.Y.Z-beta.N`) is pushed.
+#
+# Why a stable key: Android only installs an update over an existing app when both are
+# signed with the same key. The `tests` workflow signs with a throwaway key, so its APK is
+# for testing only. The release key lives in four repository secrets (never in git):
+#   ANDROID_KEYSTORE_B64       the keystore file, base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD  keystore password
+#   ANDROID_KEY_ALIAS          key alias
+#   ANDROID_KEY_PASSWORD       key password
+# Without them the workflow fails: it never publishes an APK signed with a throwaway key.
+
+on:
+  push:
+    tags: [ "app-v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the app version
+        run: |
+          tag="${GITHUB_REF_NAME#app-v}"
+          ver="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' pmca-app/AndroidManifest.xml)"
+          # A pre-release tag (0.1.0-beta.1) must start with the manifest version (0.1.0).
+          case "$tag" in
+            "$ver"|"$ver"-*) echo "tag $GITHUB_REF_NAME matches versionName $ver" ;;
+            *) echo "::error::tag $GITHUB_REF_NAME does not match versionName $ver in AndroidManifest.xml"; exit 1 ;;
+          esac
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android build tools (Ubuntu packages)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aapt zipalign apksigner dalvik-exchange android-sdk-platform-23
+
+      - name: Run core test suite
+        run: bash pmca-app/tests/run-tests.sh
+
+      - name: Restore the release key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::release key secrets missing (see the header of this workflow); refusing to publish"
+            exit 1
+          fi
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - name: Build signed APK
+        env:
+          ANDROID_KEYSTORE: ${{ runner.temp }}/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash pmca-app/build.sh
+
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Verify APK and collect checksums
+        run: |
+          apk=pmca-app/out/apk/RevA6000mp.apk
+          apksigner verify --min-sdk-version 10 "$apk"
+          aapt dump badging "$apk" | grep -q "launchable-activity: name='com.reva6000mp.app.MainActivity'"
+          out="RevA6000mp-${GITHUB_REF_NAME#app-v}.apk"
+          cp "$apk" "$out"
+          sha256sum "$out" > "$out.sha256"
+          cert="$(apksigner verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
+          {
+            echo "## Install"
+            echo
+            echo "Works on the **stock Sony firmware 3.21**: no custom firmware needed, nothing is written to \`nflasha\`."
+            echo "Step-by-step guide: [docs/install-app.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/install-app.md)."
+            echo
+            echo '```bash'
+            echo "pmca-console install -f $out"
+            echo '```'
+            echo
+            echo "What is validated on a real A6000 and what is not yet: see the README, section \"Install the app\"."
+            echo
+            echo "## Verify the download"
+            echo
+            echo "- SHA-256: \`$(cut -d' ' -f1 "$out.sha256")\`"
+            echo "- Signing certificate SHA-256: \`$cert\` (the same for every release)"
+          } > notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="RevA6000mp-${GITHUB_REF_NAME#app-v}.apk"
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" "$out" "$out.sha256" \
+            --title "RevA6000mp app ${GITHUB_REF_NAME#app-v}" --notes-file notes.md $pre
