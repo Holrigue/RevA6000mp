@@ -232,11 +232,18 @@ OpenMemories-Tweak : décision séparée, plus tard.
     - icônes (`image_cmn_169.uxc`) à proscrire : toutes les builds ont échoué sur caméra dans a6000-fw-decomp ;
     - refonte structurelle native : pas réaliste à court terme.
 
-- **Page de diagnostic construite (2026-12-07)** : `GET /api/diag/supported`, en lecture seule
-  ([`menu-app-reglages.md`](menu-app-reglages.md) §5). Tests hors boîtier OK ; l'APK se construit. **Pas encore
-  essayée** dans l'émulateur ni sur la caméra.
+- **Page de diagnostic (2026-12-07)** : `GET /api/diag/supported`, en lecture seule
+  ([`menu-app-reglages.md`](menu-app-reglages.md) §5). **Essayée dans l'émulateur** (f9bbbb5) : HTTP 200,
+  19 015 o en 11 s.
+  - `Camera.Parameters` : 36 lectures, 3 erreurs.
+  - `ParametersModifier` : 191 lectures, 1 erreur.
+  - Exemples : modes AF a/s/c, rafale low/middle/high, 13 styles, ISO 100 à 25600, EV ±5 au tiers.
+  - L'app répond ensuite ; aucun plantage.
+  - Bug : la copie sur la carte a échoué (sous-dossier `REVA/diag` introuvable). Corrigé : écriture dans `REVA/`,
+    à revérifier.
+  - Valeurs de l'émulateur : **à confirmer sur la caméra**.
 
-**Prochaine action :** essayer la page de diagnostic dans l'émulateur (session locale), puis sur la caméra avec
+**Prochaine action :** revérifier la copie sur la carte dans l'émulateur, puis lancer la page sur la caméra avec
 l'accord de l'utilisateur ; ensuite la piste RAM du débit vidéo.
 
 ## Méthode (leçons retenues)

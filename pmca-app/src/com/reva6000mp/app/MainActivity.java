@@ -268,19 +268,21 @@ public class MainActivity extends Activity {
             cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
-            // Inventaire des réglages acceptés (lecture seule), copie sur la carte : REVA/diag/supported-*.json.
-            final File diagDir = new File(dir, "REVA/diag");
+            // Inventaire des réglages acceptés (lecture seule), copie sur la carte : REVA/supported-*.json, à côté du
+            // journal. Un sous-dossier REVA/diag créé par mkdirs() restait introuvable à l'écriture dans l'émulateur
+            // (2026-12-07, FileNotFoundException) : on écrit dans REVA/, dont le journal prouve qu'il est inscriptible.
+            final File reva = d.file().getParentFile();
             server.setSupportSource(new WebServer.SupportSource() {
                 public String supportedJson() throws Exception {
                     String j = cameraGlue.supportedJson();
+                    File f = new File(reva, "supported-" + System.currentTimeMillis() + ".json");
                     try {
-                        if (diagDir.isDirectory() || diagDir.mkdirs()) {
-                            java.io.FileOutputStream o = new java.io.FileOutputStream(
-                                    new File(diagDir, "supported-" + System.currentTimeMillis() + ".json"));
-                            try { o.write(j.getBytes("UTF-8")); } finally { o.close(); }
-                        }
+                        java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+                        try { o.write(j.getBytes("UTF-8")); } finally { o.close(); }
+                        d.info("inventaire : copie sur la carte " + f.getName() + " (" + f.length() + " o)");
                     } catch (Throwable t) {
-                        d.error("inventaire : copie sur la carte impossible", t);
+                        d.error("inventaire : copie sur la carte impossible (" + f + ", dossier existant : "
+                                + (reva != null && reva.isDirectory()) + ")", t);
                     }
                     return j;
                 }

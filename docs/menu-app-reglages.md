@@ -59,7 +59,7 @@ d'abord sa propre différence de menu.
 ## 5. Page de diagnostic : `GET /api/diag/supported`
 - **Où la trouver.** Dans l'app, après connexion par PIN : lien « Réglages acceptés (lecture) » de la page
   Télécommande, ou l'adresse `/api/diag/supported`. Une copie est écrite sur la carte, dans
-  `REVA/diag/supported-<horodatage>.json`.
+  `REVA/supported-<horodatage>.json` (à côté du journal).
 - **Ce qui est lu.** `Camera.Parameters` et `CameraEx.ParametersModifier`, par réflexion. Le code appelle seulement
   les méthodes publiques sans argument dont le nom est une lecture : `getSupported…`, `isSupported…`,
   `is…Supported`, `getMax…`, `getMin…`, `get…`, `is…`. Il ajoute la chaîne brute `Camera.Parameters.flatten()`.
