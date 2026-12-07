@@ -50,8 +50,24 @@ d'abord sa propre différence de menu.
 ## 4. Proposition d'ordre
 1. **Mesure sur la caméra (lecture seule)** : une page de diagnostic de l'app appelle tous les `getSupported…()` et
    `is…Supported()` du §2, puis les enregistre sur la carte SD. On obtient ainsi la liste réelle de ce que l'A6000
-   accepte.
+   accepte. **Construite le 2026-12-07** (voir §5) : à essayer dans l'émulateur, puis sur la caméra.
 2. Menu de l'app sur la **couche A** pour les catégories Prise de vue, Exposition, Couleur et MAP (photo prise
    depuis l'app). À valider dans l'émulateur, puis sur la caméra.
 3. Couche B, un réglage à la fois, en commençant par ceux du §3. Chaque nouvel identifiant passe par une différence
    de menu sur la caméra, avec l'accord de l'utilisateur.
+
+## 5. Page de diagnostic : `GET /api/diag/supported`
+- **Où la trouver.** Dans l'app, après connexion par PIN : lien « Réglages acceptés (lecture) » de la page
+  Télécommande, ou l'adresse `/api/diag/supported`. Une copie est écrite sur la carte, dans
+  `REVA/diag/supported-<horodatage>.json`.
+- **Ce qui est lu.** `Camera.Parameters` et `CameraEx.ParametersModifier`, par réflexion. Le code appelle seulement
+  les méthodes publiques sans argument dont le nom est une lecture : `getSupported…`, `isSupported…`,
+  `is…Supported`, `getMax…`, `getMin…`, `get…`, `is…`. Il ajoute la chaîne brute `Camera.Parameters.flatten()`.
+- **Ce qui n'est jamais fait.** Aucun `set…`, aucun `setParameters`, aucun `start…`, `stop…` ou `try…`, aucune
+  méthode à argument. Les tests vérifient ces exclusions avec une fausse classe. L'ouverture de la caméra est
+  ponctuelle, comme pour la lecture de la vitesse.
+- **Non couvert.** `MediaRecorder.Parameters` et `AudioManager.Parameters`, qui exigent un enregistreur ouvert.
+- **Format.** JSON `reva-supported-1` : modèle, firmware, notes, puis par section `supported`, `limits` et
+  `current`, chaque lecture donnant sa valeur ou son erreur, puis `raw`.
+- **Code.** `pmca-app/src/com/reva6000mp/diag/SupportProbe.java` (Java pur, testé),
+  `CameraExCapture.supportedJson()`, route dans `WebServer`.

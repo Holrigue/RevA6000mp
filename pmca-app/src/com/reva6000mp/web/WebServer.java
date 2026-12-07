@@ -65,6 +65,13 @@ public final class WebServer {
     private volatile RemoteJobs remote;
     /** Journal de diagnostic lisible via /api/log (null = route absente). */
     private volatile DiagLog diagLog;
+    /** Inventaire des réglages acceptés par le boîtier (null = route absente). */
+    private volatile SupportSource supportSource;
+
+    /** Produit l'inventaire JSON en LECTURE SEULE de ce que le boîtier accepte (menu de l'app). */
+    public interface SupportSource {
+        String supportedJson() throws Exception;
+    }
 
     /** Sécurisé par défaut : PIN aléatoire à 6 chiffres (voir {@link #accessControl()}). */
     public WebServer(StorageRoot root, String cameraName, Logger log) {
@@ -81,6 +88,11 @@ public final class WebServer {
     /** Rend le journal de diagnostic lisible via GET /api/log (après connexion par PIN). */
     public void setDiagLog(DiagLog log) {
         this.diagLog = log;
+    }
+
+    /** Rend l'inventaire des réglages lisible via GET /api/diag/supported (après connexion par PIN). */
+    public void setSupportSource(SupportSource source) {
+        this.supportSource = source;
     }
 
     /** Active la télécommande (déclenchement, intervallomètre, focus stacking, bracketing). */
@@ -272,6 +284,21 @@ public final class WebServer {
             if (d == null) throw new HttpException(404, "pas de journal");
             byte[] b = d.tail(64 * 1024);
             writeHead(out, 200, "text/plain; charset=utf-8", b.length, "Cache-Control", "no-store");
+            if (!head) out.write(b);
+            return 200;
+        }
+        if (p.equals("/api/diag/supported")) {
+            SupportSource src = supportSource;
+            if (src == null) throw new HttpException(404, "inventaire indisponible");
+            String j;
+            try {
+                j = src.supportedJson();
+            } catch (Exception e) {
+                log.error("inventaire des réglages", e);
+                throw new HttpException(503, "inventaire impossible : " + e);
+            }
+            byte[] b = Utf8.bytes(j);
+            writeHead(out, 200, "application/json; charset=utf-8", b.length, "Cache-Control", "no-store");
             if (!head) out.write(b);
             return 200;
         }

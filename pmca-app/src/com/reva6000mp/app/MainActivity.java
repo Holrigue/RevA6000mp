@@ -268,6 +268,23 @@ public class MainActivity extends Activity {
             cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
+            // Inventaire des réglages acceptés (lecture seule), copie sur la carte : REVA/diag/supported-*.json.
+            final File diagDir = new File(dir, "REVA/diag");
+            server.setSupportSource(new WebServer.SupportSource() {
+                public String supportedJson() throws Exception {
+                    String j = cameraGlue.supportedJson();
+                    try {
+                        if (diagDir.isDirectory() || diagDir.mkdirs()) {
+                            java.io.FileOutputStream o = new java.io.FileOutputStream(
+                                    new File(diagDir, "supported-" + System.currentTimeMillis() + ".json"));
+                            try { o.write(j.getBytes("UTF-8")); } finally { o.close(); }
+                        }
+                    } catch (Throwable t) {
+                        d.error("inventaire : copie sur la carte impossible", t);
+                    }
+                    return j;
+                }
+            });
             int port = server.start(PORT);
             servedPort = port;
             servedDir = dir;

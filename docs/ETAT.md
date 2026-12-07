@@ -232,8 +232,12 @@ OpenMemories-Tweak : décision séparée, plus tard.
     - icônes (`image_cmn_169.uxc`) à proscrire : toutes les builds ont échoué sur caméra dans a6000-fw-decomp ;
     - refonte structurelle native : pas réaliste à court terme.
 
-**Prochaine action :** page de diagnostic des `getSupported…()` (lecture seule) pour l'inventaire mesuré, puis piste
-RAM du débit vidéo.
+- **Page de diagnostic construite (2026-12-07)** : `GET /api/diag/supported`, en lecture seule
+  ([`menu-app-reglages.md`](menu-app-reglages.md) §5). Tests hors boîtier OK ; l'APK se construit. **Pas encore
+  essayée** dans l'émulateur ni sur la caméra.
+
+**Prochaine action :** essayer la page de diagnostic dans l'émulateur (session locale), puis sur la caméra avec
+l'accord de l'utilisateur ; ensuite la piste RAM du débit vidéo.
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
