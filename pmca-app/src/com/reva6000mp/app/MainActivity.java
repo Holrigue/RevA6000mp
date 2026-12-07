@@ -1,13 +1,13 @@
 /*
  * RevA6000mp — PMCA application (Phase 1.3). GPLv3. See LICENSE.
  *
- * Glue Android : démarre le serveur web embarqué et affiche l'URL à ouvrir
- * depuis un navigateur sur le même réseau Wi-Fi que le boîtier.
+ * Android glue: starts the embedded web server and shows the URL to open from
+ * a browser on the same Wi-Fi network as the camera.
  *
- * NOTE : ce fichier dépend d'android.* et ne se compile donc PAS dans le
- * conteneur de dev (pas de SDK) ; il est bâti par pmca-app/build.sh sur une
- * machine équipée du SDK/NDK. Le cœur (package com.reva6000mp.web) est, lui,
- * du Java pur testé hors boîtier.
+ * NOTE: this file depends on android.* and so does NOT compile in the dev
+ * container (no SDK); it is built by pmca-app/build.sh on a machine with the
+ * SDK/NDK. The core (package com.reva6000mp.web) is pure Java, tested
+ * off-camera.
  */
 package com.reva6000mp.app;
 
@@ -46,41 +46,41 @@ public class MainActivity extends Activity {
     private static final String TAG = "RevA6000mp";
     /** Camera-screen language: follows the system (camera menu) language, English otherwise. */
     private final I18n.Lang lang = I18n.Lang.fromLocale(java.util.Locale.getDefault());
-    /** Montage FUSE de la carte sur ces boîtiers Sony (libInfraFuFsys). */
+    /** FUSE mount of the card on these Sony bodies (libInfraFuFsys). */
     private static final String SONY_CARD = "/mnt/sdcard";
     private static final int PORT = 8080;
 
     private WebServer server;
     private TextView text;
-    /** Sync en cours (annulée à la fermeture de l'app). */
+    /** Running sync (cancelled when the app closes). */
     private volatile NasSync activeSync;
-    /** Télécommande web : déclenchement, intervallomètre, focus stacking, bracketing. */
+    /** Web remote: shutter, intervalometer, focus stacking, bracketing. */
     private CameraExCapture cameraGlue;
     private RemoteJobs remote;
-    /** Le boîtier ne reste pas connecté à l'AP enregistré : l'app doit allumer le Wi-Fi elle-même. */
+    /** The camera does not stay connected to the saved AP: the app must turn Wi-Fi on itself. */
     private WifiManager wifi;
-    /** Vrai si c'est l'app qui a allumé le Wi-Fi (on l'éteint alors à la sortie). */
+    /** True if the app turned Wi-Fi on (it is then turned off on exit). */
     private boolean wifiTurnedOnByUs;
     private final Handler handler = new Handler();
     private File servedDir;
     private int servedPort;
     private String lastIps = "";
-    /** Rafraîchit l'écran quand le boîtier obtient (ou perd) une adresse IP. */
+    /** Refreshes the screen when the camera gets (or loses) an IP address. */
     private int noIpTicks;
     private volatile DiagLog diag;
 
     @Override
     protected void onPause() {
         super.onPause();
-        if (diag != null) diag.info("activité en pause" + (isFinishing() ? " (fin)" : " (le système reprend la main ?)"));
+        if (diag != null) diag.info("activity paused" + (isFinishing() ? " (finishing)" : " (system taking over?)"));
     }
 
-    /** Tout plantage non rattrapé est écrit dans le journal de la carte avant la fin du processus. */
+    /** Any uncaught crash is written to the card log before the process ends. */
     private void installCrashLog(final DiagLog d) {
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
             public void uncaughtException(Thread t, Throwable e) {
-                try { d.error("PLANTAGE dans le fil " + t.getName(), e); } catch (Throwable ignored) { }
+                try { d.error("CRASH in thread " + t.getName(), e); } catch (Throwable ignored) { }
                 if (previous != null) previous.uncaughtException(t, e);
                 else System.exit(1);
             }
@@ -96,9 +96,9 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Garde-fou : si le thread UI ne traite plus rien pendant 45 s (vu dans a6000-qemu après un
-     * déclenchement : la touche MENU ne passait plus), l'app se termine d'elle-même pour rendre le
-     * boîtier, comme une sortie par MENU. Le serveur web s'arrête avec elle.
+     * Watchdog: if the UI thread processes nothing for 45 s (seen in a6000-qemu after a shot: the
+     * MENU key no longer got through), the app ends by itself to hand the camera back, like an
+     * exit through MENU. The web server stops with it.
      */
     private static final long UI_STALL_MS = 45000;
     private volatile long uiAliveAt = android.os.SystemClock.elapsedRealtime();
@@ -117,15 +117,15 @@ public class MainActivity extends Activity {
                 Log.i(TAG, "garde-fou UI actif (" + (UI_STALL_MS / 1000) + " s)");
                 while (watchdogOn) {
                     try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
-                    // Horloge monotone : insensible aux changements d'heure du boîtier.
+                    // Monotonic clock: unaffected by changes to the camera's time.
                     long stalled = android.os.SystemClock.elapsedRealtime() - uiAliveAt;
                     if (watchdogOn && stalled > 10000) {
-                        Log.w(TAG, "thread UI sans réponse depuis " + (stalled / 1000) + " s");
+                        Log.w(TAG, "UI thread unresponsive for " + (stalled / 1000) + " s");
                     }
                     if (watchdogOn && stalled > UI_STALL_MS) {
-                        Log.e(TAG, "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
-                        if (diag != null) diag.line("E", "thread UI bloqué depuis " + (stalled / 1000) + " s : fin de l'app");
-                        setAutoPowerOff(true);                  // asynchrone, ne bloque pas
+                        Log.e(TAG, "UI thread stuck for " + (stalled / 1000) + " s: ending the app");
+                        if (diag != null) diag.line("E", "UI thread stuck for " + (stalled / 1000) + " s: ending the app");
+                        setAutoPowerOff(true);                  // asynchronous, does not block
                         try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
                         android.os.Process.killProcess(android.os.Process.myPid());
                     }
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
                 lastIps = ips;
                 showHeader(buildUrls(servedPort, servedDir));
             }
-            // Wi-Fi sans adresse depuis 30 s (ex. après une série) : on redemande la connexion.
+            // Wi-Fi without an address for 30 s (e.g. after a series): ask to connect again.
             if (list.isEmpty()) {
                 if (++noIpTicks % 15 == 0) reconnectWifi();
             } else {
@@ -153,8 +153,8 @@ public class MainActivity extends Activity {
         }
     };
 
-    // Annonces au framework Sony, comme recipe-lab (TransferMode) : l'activité au premier plan
-    // avant d'utiliser le Wi-Fi, et l'extinction automatique coupée pendant une série.
+    // Announcements to the Sony framework, like recipe-lab (TransferMode): the activity in the
+    // foreground before using Wi-Fi, and auto power-off disabled during a series.
     private static final String ACTION_APO = "com.android.server.DAConnectionManagerService.apo";
     private static final String ACTION_APP_INFO = "com.android.server.DAConnectionManagerService.AppInfoReceive";
 
@@ -169,7 +169,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Asynchrone : un appel système bloqué ne doit jamais bloquer une série ni le garde-fou. */
+    /** Asynchronous: a stuck system call must never block a series or the watchdog. */
     private void setAutoPowerOff(final boolean enable) {
         Thread t = new Thread(new Runnable() {
             public void run() {
@@ -186,13 +186,13 @@ public class MainActivity extends Activity {
         t.start();
     }
 
-    /** Hors du thread UI : un appel au service Wi-Fi peut bloquer (et figer l'écran et MENU). */
+    /** Off the UI thread: a call to the Wi-Fi service can block (and freeze the screen and MENU). */
     private void reconnectWifi() {
         Thread t = new Thread(new Runnable() {
             public void run() {
                 try {
                     if (wifi != null && wifi.getWifiState() == WifiManager.WIFI_STATE_ENABLED) {
-                        Log.i(TAG, "wifi sans adresse : reconnect " + wifi.reconnect());
+                        Log.i(TAG, "wifi without address: reconnect " + wifi.reconnect());
                     }
                 } catch (Throwable t) {
                     Log.e(TAG, "wifi reconnect", t);
@@ -210,8 +210,8 @@ public class MainActivity extends Activity {
         text.setGravity(Gravity.CENTER);
         text.setTextSize(18);
         text.setPadding(24, 24, 24, 24);
-        // Comme RemoteShutter (a6000-fw-decomp, testé sur A6000) : une SurfaceView de 1 px à côté
-        // du texte ; le déclenchement à distance se fait sans afficher de preview.
+        // Like RemoteShutter (a6000-fw-decomp, tested on A6000): a 1 px SurfaceView next to the
+        // text; remote shots are taken without showing a preview.
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.addView(text, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
@@ -222,10 +222,10 @@ public class MainActivity extends Activity {
         startUiWatchdog();
     }
 
-    /** Allume le Wi-Fi station : le boîtier se reconnecte alors à l'AP enregistré (MENU -> Sans fil). */
+    /** Turns Wi-Fi station on: the camera then reconnects to the saved AP (MENU -> Wireless). */
     private void enableWifi() {
-        // Plus d'AppInfoReceive : RemoteShutter, qui enregistre ses photos sur A6000, n'en envoie
-        // jamais, et le boîtier redémarre après nos prises (2026-12-03). Bissection en cours.
+        // No more AppInfoReceive: RemoteShutter, which saves its photos on A6000, never sends
+        // one, and the camera rebooted after our shots (2026-12-03). Bisection in progress.
         try {
             wifi = (WifiManager) getSystemService(Context.WIFI_SERVICE);
             if (wifi == null) return;
@@ -243,11 +243,11 @@ public class MainActivity extends Activity {
         try {
             File dir = resolveCardRoot();
             StorageRoot root = new StorageRoot(dir);
-            // Journal sur la carte (REVA/ n'est jamais servi par /files) ; lisible via /api/log.
+            // Log on the card (REVA/ is never served by /files); readable via /api/log.
             final DiagLog d = new DiagLog(new File(dir, "REVA/reva-log.txt"));
             diag = d;
             installCrashLog(d);
-            d.info("=== démarrage RevA6000mp " + appVersion() + " (Android " + android.os.Build.VERSION.RELEASE
+            d.info("=== starting RevA6000mp " + appVersion() + " (Android " + android.os.Build.VERSION.RELEASE
                     + ", " + android.os.Build.MODEL + ")");
             server = new WebServer(root, "Sony A6000", new WebServer.Logger() {
                 public void info(String m) { Log.i(TAG, m); d.info(m); }
@@ -255,26 +255,26 @@ public class MainActivity extends Activity {
             });
             server.setDiagLog(d);
             cameraGlue = new CameraExCapture(new CameraExCapture.SessionListener() {
-                // Extinction auto coupée pendant une série, rétablie à la fin (accord utilisateur,
-                // 2026-12-03) : sinon l'A6000 s'éteint ~1 min après le début d'une longue série.
-                // Le redémarrage vu le 2026-12-03 venait de la qualité RAW seul, pas de cette annonce.
-                // AppInfoReceive reste retiré (RemoteShutter n'en envoie pas). À valider sur boîtier.
+                // Auto power-off disabled during a series, restored at the end (user agreement,
+                // 2026-12-03): otherwise the A6000 turns off ~1 min into a long series.
+                // The reboot seen on 2026-12-03 came from RAW-only quality, not from this announcement.
+                // AppInfoReceive stays removed (RemoteShutter sends none). To validate on the camera.
                 public void onSessionStart() {
-                    if (d != null) d.info("extinction auto : coupée (série en cours)");
+                    if (d != null) d.info("auto power-off: disabled (series running)");
                     setAutoPowerOff(false);
                 }
                 public void onSessionEnd() {
-                    if (d != null) d.info("extinction auto : rétablie");
+                    if (d != null) d.info("auto power-off: restored");
                     setAutoPowerOff(true);
-                    handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // vérif Wi-Fi rapide
+                    handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // quick Wi-Fi check
                 }
             }, d);
-            cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
+            cameraGlue.probe();                  // CameraEx loaded off the UI thread, with a timeout
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
-            // Inventaire des réglages acceptés (lecture seule), copie sur la carte : REVA/SUPnnnnn.JSN, à côté du
-            // journal. La carte passe par le FUSE Sony « FuFsys », qui n'accepte que des noms 8.3 (mesuré dans
-            // l'émulateur le 2026-12-07) : voir SupportProbe.copyName.
+            // Inventory of the accepted settings (read-only), copied to the card: REVA/SUPnnnnn.JSN, next to the
+            // log. The card goes through Sony's "FuFsys" FUSE, which only accepts 8.3 names (measured in the
+            // emulator on 2026-12-07): see SupportProbe.copyName.
             final File reva = d.file().getParentFile();
             server.setSupportSource(new WebServer.SupportSource() {
                 public String supportedJson() throws Exception {
@@ -284,10 +284,10 @@ public class MainActivity extends Activity {
                         byte[] b = j.getBytes("UTF-8");
                         java.io.FileOutputStream o = new java.io.FileOutputStream(f);
                         try { o.write(b); } finally { o.close(); }
-                        d.info("inventaire : copie sur la carte " + f.getName() + " (" + b.length + " o écrits, "
-                                + f.length() + " o relus)");
+                        d.info("inventory: copied to the card " + f.getName() + " (" + b.length + " B written, "
+                                + f.length() + " B read back)");
                     } catch (Throwable t) {
-                        d.error("inventaire : copie sur la carte impossible (" + f + ", dossier existant : "
+                        d.error("inventory: cannot copy to the card (" + f + ", folder exists: "
                                 + (reva != null && reva.isDirectory()) + ")", t);
                     }
                     return j;
@@ -309,7 +309,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Sync opt-in : ne fait rien sans REVA/SYNC.CFG (nom 8.3 : la carte FuFsys refuse les noms longs). 'auto=true' lance le transfert au démarrage. */
+    /** Opt-in sync: does nothing without REVA/SYNC.CFG (8.3 name: the FuFsys card refuses long names). 'auto=true' starts the transfer at launch. */
     private void maybeStartSync(final StorageRoot root, File dir) {
         File conf = new File(dir, "REVA/SYNC.CFG");
         if (!conf.isFile()) return;
@@ -333,7 +333,7 @@ public class MainActivity extends Activity {
     }
 
     private void runSync(StorageRoot root, SyncConfig cfg, File stateFile) {
-        // Le Wi-Fi vient d'être allumé : attendre une adresse IP (60 s max) avant NTP/FTP.
+        // Wi-Fi was just turned on: wait for an IP address (60 s max) before NTP/FTP.
         for (int i = 0; i < 60 && NetUtil.ipv4Addresses().isEmpty() && !isFinishing(); i++) {
             try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
         }
@@ -342,9 +342,9 @@ public class MainActivity extends Activity {
                 Sntp.TimeResult tr = Sntp.request(cfg.ntpServer, 5000);
                 Log.i(TAG, "NTP " + cfg.ntpServer + " offset=" + tr.offsetMillis + "ms stratum=" + tr.stratum);
                 appendLine("\n" + I18n.t(lang, "cam.ntp.offset", tr.offsetMillis));
-                // TODO: régler l'horloge du boîtier (root 'date' ou API Scalar). Non destructif tant que non câblé.
+                // TODO: set the camera clock (root 'date' or Scalar API). Non-destructive until wired.
             } catch (Throwable t) {
-                Log.e(TAG, "NTP échec", t);
+                Log.e(TAG, "NTP failed", t);
                 appendLine("\n" + I18n.t(lang, "cam.ntp.fail", cfg.ntpServer));
             }
         }
@@ -361,13 +361,13 @@ public class MainActivity extends Activity {
                 });
                 appendLine("\n" + I18n.t(lang, "cam.ftp.done", r));
             } catch (Throwable t) {
-                Log.e(TAG, "sync FTP échec", t);
+                Log.e(TAG, "FTP sync failed", t);
                 appendLine("\n" + I18n.t(lang, "cam.ftp.fail", t));
             }
         }
     }
 
-    /** Carte Sony si présente, sinon le stockage externe Android. */
+    /** Sony card if present, otherwise Android external storage. */
     private File resolveCardRoot() {
         File sony = new File(SONY_CARD);
         if (sony.isDirectory()) return sony;
@@ -389,7 +389,7 @@ public class MainActivity extends Activity {
             sb.append(I18n.t(lang, "cam.remote")).append(I18n.colon(lang)).append("http://").append(ips.get(0)).append(':').append(port).append("/remote\n");
         }
         if (server != null && server.accessControl().enabled()) {
-            // Seul quelqu'un qui voit cet écran peut ouvrir la galerie.
+            // Only someone who sees this screen can open the gallery.
             sb.append('\n').append(I18n.t(lang, "cam.pin")).append(I18n.colon(lang)).append(server.accessControl().pin()).append('\n');
         }
         sb.append('\n').append(I18n.t(lang, "cam.dir")).append(I18n.colon(lang)).append(dir.getPath());
@@ -397,7 +397,7 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    /** Écran = en-tête (URL, PIN ; remplacé quand l'IP change) + journal (sync, ajouté). */
+    /** Screen = header (URL, PIN; replaced when the IP changes) + log (sync, appended). */
     private final StringBuilder screen = new StringBuilder();
     private String header = "";
 
@@ -421,23 +421,23 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Le bouton MENU quitte l'app, comme annoncé à l'écran. */
+    /** The MENU button quits the app, as announced on screen. */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             finish();
             return true;
         }
-        // Touche OK / centre : une photo, sans navigateur (test de bissection du redémarrage :
-        // déclencher sans aucune requête web pendant la prise, comme le bouton SHUTTER de RemoteShutter).
+        // OK / centre key: one photo, without a browser (reboot bisection test: fire without any
+        // web request during the shot, like RemoteShutter's SHUTTER button).
         if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
                 && event.getRepeatCount() == 0 && remote != null) {
             try {
-                if (diag != null) diag.info("photo demandée par la touche OK");
+                if (diag != null) diag.info("photo requested by the OK key");
                 remote.startShot();
-                appendLine("\n[OK] photo demandée…");
+                appendLine("\n" + I18n.t(lang, "cam.ok.requested"));
             } catch (Throwable t) {
-                appendLine("\n[OK] refusé : " + t.getMessage());
+                appendLine("\n" + I18n.t(lang, "cam.ok.refused", t.getMessage()));
             }
             return true;
         }
@@ -446,15 +446,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (diag != null) diag.info("sortie de l'app (onDestroy" + (isFinishing() ? ", finish" : ", par le système") + ")");
+        if (diag != null) diag.info("app exit (onDestroy" + (isFinishing() ? ", finish" : ", by the system") + ")");
         watchdogOn = false;
         handler.removeCallbacks(uiHeartbeat);
         handler.removeCallbacks(ipWatcher);
-        if (remote != null) remote.stop();   // série interrompue entre deux images
+        if (remote != null) remote.stop();   // series interrupted between two frames
         if (cameraGlue != null) cameraGlue.shutdown();
         setAutoPowerOff(true);
         NasSync sync = activeSync;
-        if (sync != null) sync.cancel();   // la sync ne continue pas en fond sans UI
+        if (sync != null) sync.cancel();   // sync does not continue in the background without UI
         if (server != null) {
             server.stop();
             server = null;
@@ -463,8 +463,8 @@ public class MainActivity extends Activity {
             try { wifi.setWifiEnabled(false); } catch (Throwable t) { Log.e(TAG, "wifi off", t); }
         }
         super.onDestroy();
-        // Comme RemoteShutter (testé sur A6000) : terminer le processus libère pour de bon le port
-        // 8080 et la caméra, sinon un thread restant peut bloquer la prochaine ouverture de l'app.
+        // Like RemoteShutter (tested on A6000): ending the process frees port 8080 and the camera
+        // for good, otherwise a leftover thread can block the next app launch.
         android.os.Process.killProcess(android.os.Process.myPid());
     }
 }

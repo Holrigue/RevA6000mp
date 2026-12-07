@@ -1,16 +1,16 @@
 /*
  * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
- * Conception (boucle d'acceptation, streaming par morceaux, anti-traversée,
- * Range) adaptée de LinkServer.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
+ * Design (accept loop, chunked streaming, anti-traversal, Range) adapted from
+ * LinkServer.java in recipe-lab-sony-pmca (voxivoid, GPLv3).
  *
- * Cœur Java pur, sans dépendance android.* : il tourne tel quel sous une JVM de
- * bureau (tests) comme sous le Dalvik Android 2.3 du boîtier A6000.
+ * Pure Java core, no android.* dependency: it runs as is on a desktop JVM (tests)
+ * and on the A6000's Android 2.3 Dalvik.
  *
- * Routes :
- *   GET/HEAD /                      la page navigateur (galerie HTML)
- *   GET/HEAD /api/files             toutes les photos (JSON), plus récentes d'abord
- *   GET/HEAD /files/REL  (+ Range)  le fichier lui-même (RAW ou JPEG), reprise possible
- *   GET      /remote                 télécommande (page) ; /api/remote/* : état + commandes
+ * Routes:
+ *   GET/HEAD /                      the browser page (HTML gallery)
+ *   GET/HEAD /api/files             all photos (JSON), newest first
+ *   GET/HEAD /files/REL  (+ Range)  the file itself (RAW or JPEG), resumable
+ *   GET      /remote                 remote (page); /api/remote/*: state + commands
  */
 package com.reva6000mp.web;
 
@@ -40,13 +40,13 @@ public final class WebServer {
     public static final int BUFFER_SIZE = 32 * 1024;
     private static final int READ_TIMEOUT_MS = 20000;
 
-    /** Journal minimal, pour découpler le cœur d'Android (android.util.Log). */
+    /** Minimal log, to decouple the core from Android (android.util.Log). */
     public interface Logger {
         void info(String msg);
         void error(String msg, Throwable t);
     }
 
-    /** Logger silencieux par défaut. */
+    /** Silent logger by default. */
     public static final Logger SILENT = new Logger() {
         public void info(String msg) {}
         public void error(String msg, Throwable t) {}
@@ -61,19 +61,19 @@ public final class WebServer {
     private ServerSocket serverSocket;
     private Thread acceptThread;
     private volatile boolean running;
-    /** Télécommande (null = boîtier non piloté : les routes /api/remote/* répondent 503). */
+    /** Remote (null = camera not controlled: the /api/remote/* routes answer 503). */
     private volatile RemoteJobs remote;
-    /** Journal de diagnostic lisible via /api/log (null = route absente). */
+    /** Diagnostic log readable via /api/log (null = no route). */
     private volatile DiagLog diagLog;
-    /** Inventaire des réglages acceptés par le boîtier (null = route absente). */
+    /** Inventory of the settings the camera accepts (null = no route). */
     private volatile SupportSource supportSource;
 
-    /** Produit l'inventaire JSON en LECTURE SEULE de ce que le boîtier accepte (menu de l'app). */
+    /** Produces the READ-ONLY JSON inventory of what the camera accepts (app menu). */
     public interface SupportSource {
         String supportedJson() throws Exception;
     }
 
-    /** Sécurisé par défaut : PIN aléatoire à 6 chiffres (voir {@link #accessControl()}). */
+    /** Secure by default: random 6-digit PIN (see {@link #accessControl()}). */
     public WebServer(StorageRoot root, String cameraName, Logger log) {
         this(root, cameraName, log, AccessControl.withRandomPin());
     }
@@ -85,27 +85,27 @@ public final class WebServer {
         this.access = access == null ? AccessControl.withRandomPin() : access;
     }
 
-    /** Rend le journal de diagnostic lisible via GET /api/log (après connexion par PIN). */
+    /** Makes the diagnostic log readable via GET /api/log (after PIN sign-in). */
     public void setDiagLog(DiagLog log) {
         this.diagLog = log;
     }
 
-    /** Rend l'inventaire des réglages lisible via GET /api/diag/supported (après connexion par PIN). */
+    /** Makes the settings inventory readable via GET /api/diag/supported (after PIN sign-in). */
     public void setSupportSource(SupportSource source) {
         this.supportSource = source;
     }
 
-    /** Active la télécommande (déclenchement, intervallomètre, focus stacking, bracketing). */
+    /** Enables the remote (shutter, intervalometer, focus stacking, bracketing). */
     public void setRemote(RemoteJobs remote) {
         this.remote = remote;
     }
 
-    /** Le contrôle d'accès (le PIN est à afficher sur l'écran du boîtier). */
+    /** Access control (the PIN is to be shown on the camera screen). */
     public AccessControl accessControl() {
         return access;
     }
 
-    /** Écoute sur toutes les interfaces, port donné (0 = port libre). Retourne le port lié. */
+    /** Listens on all interfaces, given port (0 = any free port). Returns the bound port. */
     public synchronized int start(int port) throws IOException {
         if (running) return serverSocket.getLocalPort();
         final ServerSocket ss = new ServerSocket();
@@ -114,7 +114,7 @@ public final class WebServer {
             ss.bind(new InetSocketAddress(port), 16);
         } catch (IOException e) {
             try { ss.close(); } catch (IOException ignored) { }
-            throw e;                      // ex. BindException : port déjà pris
+            throw e;                      // e.g. BindException: port already taken
         }
         serverSocket = ss;
         running = true;
@@ -194,7 +194,7 @@ public final class WebServer {
             if (req == null) return;
             handleOrError(req, in, out);
         } catch (SocketException e) {
-            // client parti, ou stop() a fermé la socket
+            // client gone, or stop() closed the socket
         } catch (IOException e) {
             log.info("connection dropped: " + e);
         } finally {
@@ -225,7 +225,7 @@ public final class WebServer {
         String p = req.path;
         I18n.Lang lang = I18n.fromRequest(req.header("Cookie"), req.header("Accept-Language"));
         if (p.equals("/lang")) return switchLang(req, out);
-        // --- Routes publiques : connexion / déconnexion -----------------------------
+        // --- Public routes: sign in / sign out ----------------------------------------
         if (p.equals("/login")) {
             if ("POST".equals(req.method)) return login(req, in, out, lang);
             if (!head && !"GET".equals(req.method))
@@ -233,12 +233,12 @@ public final class WebServer {
             return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null, lang)), head);
         }
         if (p.equals("/zip")) {
-            if (!access.isAuthorized(req)) throw new HttpException(401, "authentification requise (PIN affiché sur le boîtier)");
+            if (!access.isAuthorized(req)) throw new HttpException(401, "authentication required (PIN shown on the camera)");
             if (!"POST".equals(req.method)) throw new HttpException(405, "method not allowed", "Allow", "POST");
             return zip(req, in, out);
         }
         if (p.startsWith("/api/remote/") && "POST".equals(req.method)) {
-            if (!access.isAuthorized(req)) throw new HttpException(401, "authentification requise (PIN affiché sur le boîtier)");
+            if (!access.isAuthorized(req)) throw new HttpException(401, "authentication required (PIN shown on the camera)");
             return remoteCommand(req, p.substring("/api/remote/".length()), in, out);
         }
         if (!head && !"GET".equals(req.method))
@@ -249,12 +249,12 @@ public final class WebServer {
                     "Set-Cookie", AccessControl.COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
             return 303;
         }
-        // --- Tout le reste exige une session --------------------------------------
+        // --- Everything else requires a session ----------------------------------
         if (!access.isAuthorized(req)) {
-            if (p.equals("/")) {        // navigateur : on montre le formulaire plutôt qu'une erreur
+            if (p.equals("/")) {        // browser: show the form rather than an error
                 return send(out, 200, "text/html; charset=utf-8", Utf8.bytes(HtmlUi.loginPage(cameraName, null, lang)), head);
             }
-            throw new HttpException(401, "authentification requise (PIN affiché sur le boîtier)");
+            throw new HttpException(401, "authentication required (PIN shown on the camera)");
         }
         if (p.equals("/")) {
             List<MediaIndex.Entry> entries = MediaIndex.scan(root);
@@ -283,7 +283,7 @@ public final class WebServer {
         }
         if (p.equals("/api/log")) {
             DiagLog d = diagLog;
-            if (d == null) throw new HttpException(404, "pas de journal");
+            if (d == null) throw new HttpException(404, "no log");
             byte[] b = d.tail(64 * 1024);
             writeHead(out, 200, "text/plain; charset=utf-8", b.length, "Cache-Control", "no-store");
             if (!head) out.write(b);
@@ -291,13 +291,13 @@ public final class WebServer {
         }
         if (p.equals("/api/diag/supported")) {
             SupportSource src = supportSource;
-            if (src == null) throw new HttpException(404, "inventaire indisponible");
+            if (src == null) throw new HttpException(404, "inventory unavailable");
             String j;
             try {
                 j = src.supportedJson();
             } catch (Exception e) {
-                log.error("inventaire des réglages", e);
-                throw new HttpException(503, "inventaire impossible : " + e);
+                log.error("settings inventory", e);
+                throw new HttpException(503, "inventory failed: " + e);
             }
             byte[] b = Utf8.bytes(j);
             writeHead(out, 200, "application/json; charset=utf-8", b.length, "Cache-Control", "no-store");
@@ -320,7 +320,7 @@ public final class WebServer {
         throw new HttpException(404, "not found");
     }
 
-    /** Vignette : pour un JPEG, le fichier ; pour un ARW, son JPEG embarqué (large|small). */
+    /** Thumbnail: for a JPEG, the file; for an ARW, its embedded JPEG (large|small). */
     private int thumb(HttpRequest req, OutputStream out, boolean head) throws IOException, HttpException {
         String rel = req.queryParam("path");
         if (rel == null || rel.length() == 0) throw new HttpException(400, "missing path");
@@ -338,7 +338,7 @@ public final class WebServer {
         ArwPreview.Jpeg j = pv.pick(small);
         if (j == null) throw new HttpException(404, "no embedded preview");
         if ("1".equals(req.queryParam("dl"))) {
-            // Téléchargement de l'aperçu JPEG d'un RAW, nommé « <base>-preview.JPG ».
+            // Download of a RAW's JPEG preview, named "<base>-preview.JPG".
             String fname = ZipExport.safeFileName(ZipExport.leaf(ZipExport.base(rel)) + "-preview.JPG");
             writeHead(out, 200, "image/jpeg", j.length, "X-Orientation", String.valueOf(pv.orientation),
                     "Content-Disposition", "attachment; filename=\"" + fname + "\"");
@@ -350,21 +350,21 @@ public final class WebServer {
         return 200;
     }
 
-    /** Corps max d'un POST /zip (liste des chemins cochés). */
+    /** Max body of a POST /zip (list of selected paths). */
     private static final int MAX_ZIP_FORM = 512 * 1024;
     private volatile long zipMaxBytes = ZipExport.DEFAULT_MAX_BYTES;
     private volatile int zipMaxFiles = ZipExport.DEFAULT_MAX_FILES;
 
-    /** Ajuste les limites du ZIP (tests, ou réglage utilisateur). */
+    /** Adjusts the ZIP limits (tests, or user setting). */
     public void setZipLimits(long maxBytes, int maxFiles) {
         this.zipMaxBytes = maxBytes;
         this.zipMaxFiles = maxFiles;
     }
 
     /**
-     * POST /zip : champs « f » (chemins cochés, répétés) et « mode » (originals|previews).
-     * Toute la sélection est validée avant le premier octet envoyé ; l'archive part ensuite en
-     * flux, sans Content-Length (fin = fermeture de la connexion).
+     * POST /zip: fields "f" (selected paths, repeated) and "mode" (originals|previews).
+     * The whole selection is validated before the first byte is sent; the archive is then
+     * streamed, without Content-Length (end = connection close).
      */
     private int zip(HttpRequest req, InputStream in, OutputStream out) throws IOException, HttpException {
         String form = Utf8.string(req.body(in, MAX_ZIP_FORM));
@@ -372,7 +372,7 @@ public final class WebServer {
         ZipExport.Mode mode = "previews".equals(HttpRequest.formParam(form, "mode"))
                 ? ZipExport.Mode.PREVIEWS : ZipExport.Mode.ORIGINALS;
         List<ZipExport.Item> items = ZipExport.plan(root, paths, mode, zipMaxBytes, zipMaxFiles);
-        String name = "RevA6000mp-" + items.size() + (mode == ZipExport.Mode.PREVIEWS ? "-apercus" : "-photos") + ".zip";
+        String name = "RevA6000mp-" + items.size() + (mode == ZipExport.Mode.PREVIEWS ? "-previews" : "-photos") + ".zip";
         StringBuilder sb = new StringBuilder(256);
         sb.append("HTTP/1.1 200 OK\r\n");
         sb.append("Content-Type: application/zip\r\n");
@@ -384,26 +384,26 @@ public final class WebServer {
         return 200;
     }
 
-    // ------------------------------------------------------------------ télécommande
+    // ------------------------------------------------------------------ remote
 
     private static final int MAX_REMOTE_FORM = 2048;
 
     /**
-     * POST /api/remote/{shoot|interval|focus|bracket|stop}. Réponse : l'état (JSON).
-     * 400 = paramètres refusés (rien n'est déclenché), 409 = série déjà en cours ou boîtier pas
-     * dans le bon mode, 503 = télécommande indisponible. Une requête venant d'une autre origine
-     * (page tierce ouverte dans le même navigateur) est refusée en 403.
+     * POST /api/remote/{shoot|interval|focus|bracket|stop}. Response: the state (JSON).
+     * 400 = parameters refused (nothing is fired), 409 = series already running or camera not
+     * in the right mode, 503 = remote unavailable. A request from another origin (third-party
+     * page open in the same browser) is refused with 403.
      */
     private int remoteCommand(HttpRequest req, String cmd, InputStream in, OutputStream out)
             throws IOException, HttpException {
         String origin = req.header("Origin");
         String host = req.header("Host");
         if (origin != null && (host == null || !origin.equals("http://" + host))) {
-            throw new HttpException(403, "origine refusée");
+            throw new HttpException(403, "origin refused");
         }
         RemoteJobs r = remote;
-        if (r == null) throw new HttpException(503, "télécommande indisponible sur ce boîtier");
-        // Corps facultatif pour ces commandes (curl -X POST n'envoie pas de Content-Length).
+        if (r == null) throw new HttpException(503, "remote unavailable on this camera");
+        // Optional body for these commands (curl -X POST sends no Content-Length).
         String form = req.header("Content-Length") == null && req.header("Transfer-Encoding") == null
                 ? "" : Utf8.string(req.body(in, MAX_REMOTE_FORM));
         try {
@@ -424,7 +424,7 @@ public final class WebServer {
             } else if (cmd.equals("stop")) {
                 r.stop();
             } else {
-                throw new HttpException(404, "commande inconnue");
+                throw new HttpException(404, "unknown command");
             }
         } catch (IllegalArgumentException e) {
             throw new HttpException(400, e.getMessage());
@@ -436,7 +436,7 @@ public final class WebServer {
             throw e;
         } catch (Exception e) {
             log.error("remote " + cmd, e);
-            throw new HttpException(500, "échec : " + e.getMessage());
+            throw new HttpException(500, "failed: " + e.getMessage());
         }
         return send(out, 200, "application/json; charset=utf-8", Utf8.bytes(remoteStatusJson()), false);
     }
@@ -446,11 +446,11 @@ public final class WebServer {
         try {
             return Integer.parseInt(v == null ? "" : v.trim());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("paramètre « " + name + " » invalide");
+            throw new IllegalArgumentException("invalid parameter \"" + name + "\"");
         }
     }
 
-    /** Secondes (décimales acceptées, virgule ou point) -> millisecondes. Vide = 0. */
+    /** Seconds (decimals accepted, comma or dot) -> milliseconds. Empty = 0. */
     private static long secondsParam(String form, String name) throws HttpException {
         String v = HttpRequest.formParam(form, name);
         if (v == null || v.trim().length() == 0) return 0;
@@ -459,7 +459,7 @@ public final class WebServer {
             if (Double.isNaN(d) || Double.isInfinite(d) || d < 0 || d > 1e7) throw new NumberFormatException();
             return Math.round(d * 1000.0);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("paramètre « " + name + " » invalide");
+            throw new IllegalArgumentException("invalid parameter \"" + name + "\"");
         }
     }
 
@@ -489,7 +489,7 @@ public final class WebServer {
         return j.append('}').toString();
     }
 
-    /** Nombre max de photos récentes examinées pour trouver un compteur (lecture bornée). */
+    /** Max number of recent photos examined to find a counter (bounded reading). */
     private static final int SHUTTER_PROBE = 20;
 
     static final class Shutter {
@@ -498,7 +498,7 @@ public final class WebServer {
         Shutter(String path, ShutterCount.Result result) { this.path = path; this.result = result; }
     }
 
-    /** Compteur lu dans la photo la plus récente qui en porte un (null si aucune). */
+    /** Counter read from the newest photo that carries one (null if none). */
     Shutter latestShutter(List<MediaIndex.Entry> entries) {
         int n = Math.min(entries.size(), SHUTTER_PROBE);
         for (int i = 0; i < n; i++) {
@@ -507,7 +507,7 @@ public final class WebServer {
                 ShutterCount.Result r = ShutterCount.read(root.resolve(e.path));
                 if (r.found()) return new Shutter(e.path, r);
             } catch (Exception ignored) {
-                // fichier illisible : on passe au suivant
+                // unreadable file: move on to the next
             }
         }
         return null;
@@ -531,10 +531,10 @@ public final class WebServer {
         return 303;
     }
 
-    /** Longueur maximale du corps d'un POST /login (formulaire « pin=123456 »). */
+    /** Max body length of a POST /login (form "pin=123456"). */
     private static final int MAX_LOGIN_BODY = 256;
 
-    /** POST /login : vérifie le PIN, pose le cookie de session et redirige vers la galerie. */
+    /** POST /login: checks the PIN, sets the session cookie and redirects to the gallery. */
     private int login(HttpRequest req, InputStream in, OutputStream out, I18n.Lang lang) throws IOException, HttpException {
         byte[] body = req.body(in, MAX_LOGIN_BODY);
         String pin = HttpRequest.formParam(Utf8.string(body), "pin");
@@ -566,12 +566,12 @@ public final class WebServer {
     }
 
     /**
-     * Résout une photo servable : chemin validé par StorageRoot (anti-traversée) ET restreint
-     * aux ARW/JPEG hors dossiers exclus. Tout autre fichier de la carte (REVA/SYNC.CFG avec le
-     * mot de passe FTP, PRIVATE/, vidéos…) est refusé en 403, même s'il existe.
+     * Resolves a servable photo: path validated by StorageRoot (anti-traversal) AND restricted
+     * to ARW/JPEG outside excluded folders. Any other file on the card (REVA/SYNC.CFG with the
+     * FTP password, PRIVATE/, videos…) is refused with 403, even if it exists.
      */
     private File photoFile(String rel) throws HttpException {
-        File f = root.resolve(rel);                       // 400 si chemin invalide/évasion
+        File f = root.resolve(rel);                       // 400 if invalid path/escape
         if (!MediaIndex.servable(rel)) throw new HttpException(403, "forbidden");
         if (!f.isFile()) throw new HttpException(404, "not found");
         return f;
@@ -599,7 +599,7 @@ public final class WebServer {
         }
     }
 
-    /** Diffuse {@code length} octets de {@code f} depuis {@code offset} par petits morceaux. */
+    /** Streams {@code length} bytes of {@code f} from {@code offset} in small chunks. */
     static void copy(File f, long offset, long length, OutputStream out) throws IOException {
         RandomAccessFile raf = new RandomAccessFile(f, "r");
         try {
@@ -671,7 +671,7 @@ public final class WebServer {
         try { if (s != null) s.close(); } catch (IOException ignored) {}
     }
 
-    /** Compte les octets envoyés : sert à savoir si une réponse a déjà commencé. */
+    /** Counts the bytes sent: tells whether a response has already started. */
     static final class CountingOutputStream extends FilterOutputStream {
         private long count;
 
@@ -694,21 +694,21 @@ public final class WebServer {
         }
     }
 
-    /** Point d'entrée hors-boîtier pour tester : {@code java … WebServer <dossier> [port]}. */
+    /** Off-camera entry point for testing: {@code java … WebServer <folder> [port]}. */
     public static void main(String[] args) throws Exception {
         if (args.length < 1) {
-            System.err.println("usage: WebServer <dossier> [port]");
+            System.err.println("usage: WebServer <folder> [port]");
             System.exit(2);
         }
         int port = args.length >= 2 ? Integer.parseInt(args[1]) : 8080;
         StorageRoot root = new StorageRoot(new File(args[0]));
-        WebServer srv = new WebServer(root, "A6000 (test local)", new Logger() {
+        WebServer srv = new WebServer(root, "A6000 (local test)", new Logger() {
             public void info(String m) { System.out.println("[web] " + m); }
             public void error(String m, Throwable t) { System.out.println("[web!] " + m + ": " + t); }
         });
         int bound = srv.start(port);
-        System.out.println("PIN d'accès : " + srv.accessControl().pin());
-        System.out.println("RevA6000mp web test sur http://localhost:" + bound + "/  (Ctrl-C pour quitter)");
+        System.out.println("Access PIN: " + srv.accessControl().pin());
+        System.out.println("RevA6000mp web test at http://localhost:" + bound + "/  (Ctrl-C to quit)");
         Thread.sleep(Long.MAX_VALUE);
     }
 }

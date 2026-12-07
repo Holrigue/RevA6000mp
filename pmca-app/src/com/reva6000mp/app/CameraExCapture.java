@@ -1,20 +1,20 @@
 /*
  * RevA6000mp — photo tools + remote, Android glue. GPLv3. See LICENSE.
  *
- * Adaptateur du cœur (Capture, ExposureControl) vers com.sony.scalar.hardware.CameraEx, PAR
- * RÉFLEXION, exactement comme les deux apps qui fonctionnent sur un vrai A6000 :
- *   - recipe-lab (MainActivity.openCamera) : Class.forName + getMethod("open", int, OpenOptions) ;
- *   - RemoteShutter d'a6000-fw-decomp (journal T002–T025) : open/getNormalCamera/takePicture/release.
- * Ne JAMAIS référencer la classe CameraEx directement : la charger via la résolution de nos propres
- * classes a provoqué dans a6000-qemu « Could not load classes associated with CameraEx » et des
- * « recursive native library load attempt (libcameraex_jni.so) ».
+ * Adapter from the core (Capture, ExposureControl) to com.sony.scalar.hardware.CameraEx, BY
+ * REFLECTION, exactly like the two apps that work on a real A6000:
+ *   - recipe-lab (MainActivity.openCamera): Class.forName + getMethod("open", int, OpenOptions);
+ *   - RemoteShutter from a6000-fw-decomp (log T002–T025): open/getNormalCamera/takePicture/release.
+ * NEVER reference the CameraEx class directly: loading it through the resolution of our own
+ * classes caused "Could not load classes associated with CameraEx" and "recursive native library
+ * load attempt (libcameraex_jni.so)" in a6000-qemu.
  *
- * Fil d'exécution : chaque appel caméra est posté sur le thread UI (les callbacks y arrivent) ; le
- * thread de la série attend. Les réessais d'ouverture attendent sur le thread de la série, jamais
- * sur le thread UI. La caméra est libérée à la fin de chaque série (close()).
+ * Threading: each camera call is posted to the UI thread (callbacks arrive there); the series
+ * thread waits. Open retries wait on the series thread, never on the UI thread. The camera is
+ * released at the end of each series (close()).
  *
- * À VALIDER (a6000-qemu puis boîtier) : enregistrement de la photo dans DCIM, shiftFocusPosition,
- * startDirectShutter, et le Wi-Fi station pendant que la caméra est ouverte.
+ * TO VALIDATE (a6000-qemu then camera): photo saved to DCIM, shiftFocusPosition,
+ * startDirectShutter, and Wi-Fi station mode while the camera is open.
  */
 package com.reva6000mp.app;
 
@@ -42,16 +42,15 @@ import com.reva6000mp.web.DiagLog;
 public final class CameraExCapture implements Capture, ExposureControl, RemoteJobs.Camera {
     private static final String TAG = "RevA6000mp";
     private static final String CAMERA_EX = "com.sony.scalar.hardware.CameraEx";
-    /** Délai max entre takePicture et son callback (pose ≤ 30 s + traitement). */
-    /** Délai max entre takePicture et son callback (pose ≤ 30 s, traitement compris). Au-delà, la
-     *  caméra est déclarée indisponible (vu dans a6000-qemu : le callback ne revient jamais). */
+    /** Max delay between takePicture and its callback (exposure ≤ 30 s, processing included). Beyond
+     *  it, the camera is declared unavailable (seen in a6000-qemu: the callback never comes back). */
     private static final long PICTURE_TIMEOUT_MS = 45000;
     private static final long UI_TIMEOUT_MS = 30000;
     private static final long STOP_CALLBACK_SLACK_MS = 5000;
     private static final int OPEN_TRIES = 6;
     private static final long OPEN_RETRY_MS = 400;
 
-    /** Appelé autour d'une série (extinction auto coupée, etc.). */
+    /** Called around a series (auto power-off disabled, etc.). */
     public interface SessionListener {
         void onSessionStart();
         void onSessionEnd();
@@ -59,21 +58,21 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SessionListener sessionListener;
-    private Object cameraEx;        // accédés uniquement sur le thread UI
+    private Object cameraEx;        // accessed only on the UI thread
     private Camera camera;
-    /** Vrai entre open() et close() (une série) : sinon les lectures de vitesse sont ponctuelles. */
+    /** True between open() and close() (a series): otherwise shutter speed reads are one-off. */
     private volatile boolean session;
-    /** null = utilisable ; sinon la raison (sondage au démarrage, ou thread UI bloqué). */
-    private volatile String unavailable = "vérification de l'appareil photo en cours, réessaie dans quelques secondes";
+    /** null = usable; otherwise the reason (probe at startup, or UI thread stuck). */
+    private volatile String unavailable = "checking the camera, try again in a few seconds";
     private volatile String step = "aucune";
     /**
-     * Vrai entre takePicture et son callback. Tant qu'une photo est en attente, on ne libère JAMAIS la
-     * caméra : dans a6000-qemu, release() pendant une prise jamais revenue fige le thread UI, puis tout
-     * le système invité. Mieux vaut garder la caméra ouverte et laisser l'app quitter normalement.
+     * True between takePicture and its callback. While a photo is pending, the camera is NEVER
+     * released: in a6000-qemu, release() during a shot that never came back freezes the UI thread,
+     * then the whole guest system. Better keep the camera open and let the app quit normally.
      */
     private volatile boolean picturePending;
 
-    /** Journal sur la carte (null = aucun) : le vrai boîtier n'a pas de logcat accessible. */
+    /** Log on the card (null = none): the real camera has no accessible logcat. */
     private final DiagLog diag;
 
     public CameraExCapture(SessionListener listener, DiagLog diag) {
@@ -82,16 +81,16 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     }
 
     /**
-     * Libération différée après une lecture ponctuelle (validation d'un bracketing) : enchaîner
-     * ouverture / libération / ouverture fait claquer l'obturateur à chaque fois sur le vrai boîtier
-     * (rafale de déclics observée le 2026-12-03). On garde donc la caméra ouverte quelques secondes,
-     * le temps que la série démarre ; sinon on la rend.
+     * Deferred release after a one-off read (bracketing validation): chaining open / release /
+     * open snaps the shutter each time on the real camera (burst of clicks observed on 2026-12-03).
+     * So the camera is kept open for a few seconds, while the series starts; otherwise it is
+     * handed back.
      */
     private static final long IDLE_RELEASE_MS = 15000;
     private final Runnable idleRelease = new Runnable() {
         public void run() {
             if (!session && !picturePending && cameraEx != null) {
-                step("libération (inactivité)");
+                step("release (idle)");
                 releaseCamera();
             }
         }
@@ -109,31 +108,31 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     private void step(String s) {
         step = s;
-        Log.i(TAG, "caméra : " + s);
-        if (diag != null) diag.info("caméra : " + s);
+        Log.i(TAG, "camera: " + s);
+        if (diag != null) diag.info("camera: " + s);
     }
 
     /**
-     * Charge la classe CameraEx HORS du thread UI, une fois, avec un délai. Dans a6000-qemu, son
-     * chargement échoue (« Could not load classes associated with CameraEx », la caméra des apps PMCA
-     * n'y est pas encore émulée) : la télécommande le dit au lieu de se bloquer.
+     * Loads the CameraEx class OFF the UI thread, once, with a timeout. In a6000-qemu, loading it
+     * fails ("Could not load classes associated with CameraEx", the PMCA app camera is not emulated
+     * there yet): the remote says so instead of hanging.
      */
     public void probe() {
         final Thread t = new Thread(new Runnable() {
             public void run() {
                 try {
-                    step("sondage : chargement de CameraEx");
+                    step("probe: loading CameraEx");
                     Class<?> cx = Class.forName(CAMERA_EX);
                     cx.getMethod("open", int.class, Class.forName(CAMERA_EX + "$OpenOptions"));
                     cx.getMethod("getNormalCamera");
                     unavailable = null;
-                    // Ne prouve pas que la caméra marche : dans a6000-qemu la classe se charge malgré
-                    // « Could not load classes associated with CameraEx ». Le délai sur le retour de la
-                    // photo (et sur le thread UI) couvre ce cas au premier déclenchement.
-                    step("classe CameraEx chargée");
+                    // Does not prove the camera works: in a6000-qemu the class loads despite
+                    // "Could not load classes associated with CameraEx". The timeout on the photo
+                    // coming back (and on the UI thread) covers this case on the first shot.
+                    step("CameraEx class loaded");
                 } catch (Throwable e) {
-                    unavailable = "CameraEx ne se charge pas (" + cause(e) + ")";
-                    step("sondage en échec : " + cause(e));
+                    unavailable = "CameraEx does not load (" + cause(e) + ")";
+                    step("probe failed: " + cause(e));
                 }
             }
         }, "reva-camera-probe");
@@ -147,8 +146,8 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                     return;
                 }
                 if (t.isAlive()) {
-                    unavailable = "CameraEx ne se charge pas (délai de 20 s dépassé)";
-                    step("sondage bloqué");
+                    unavailable = "CameraEx does not load (20 s timeout exceeded)";
+                    step("probe stuck");
                 }
             }
         }, "reva-camera-probe-wd").start();
@@ -168,18 +167,18 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     }
 
     /**
-     * Déclenchement calqué À LA LETTRE sur RemoteShutter (a6000-fw-decomp, Main.shoot, qui enregistre
-     * JPEG + ARW sur un vrai A6000) : dans un seul passage sur le thread UI, on LIBÈRE la caméra, on la
-     * ROUVRE (réessais 400 ms) et on appelle takePicture sur cette instance neuve, sans aucun appel de
-     * paramètres entre les deux ; la caméra est libérée dans le callback.
-     * Vrai A6000, 2026-12-03 : takePicture appelé juste après createParametersModifier(getParameters())
-     * sur la même instance → le boîtier a redémarré (aucune exception Java, horloge repartie à zéro).
-     * Les réglages faits avant (vitesse du bracketing) sont conservés par le boîtier (T025).
+     * Shutter release copied TO THE LETTER from RemoteShutter (a6000-fw-decomp, Main.shoot, which
+     * saves JPEG + ARW on a real A6000): in a single pass on the UI thread, the camera is RELEASED,
+     * REOPENED (400 ms retries) and takePicture is called on this fresh instance, with no parameter
+     * call in between; the camera is released in the callback.
+     * Real A6000, 2026-12-03: takePicture called right after createParametersModifier(getParameters())
+     * on the same instance → the camera rebooted (no Java exception, clock reset to zero).
+     * Settings made before (bracketing shutter speed) are kept by the camera (T025).
      */
     public void takePicture() throws Exception {
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<Integer> size = new AtomicReference<Integer>();
-        step("déclenchement : libération + réouverture + takePicture (comme RemoteShutter)");
+        step("shutter: release + reopen + takePicture (as RemoteShutter)");
         onUi(new Callable<Void>() {
             public Void call() throws Exception {
                 releaseCamera();
@@ -193,31 +192,31 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                     } catch (Exception e) {
                         last = e;
                         releaseCamera();
-                        Thread.sleep(OPEN_RETRY_MS);   // RemoteShutter attend aussi sur le thread UI
+                        Thread.sleep(OPEN_RETRY_MS);   // RemoteShutter also waits on the UI thread
                     }
                 }
-                if (cameraEx == null) throw new IllegalStateException("impossible de rouvrir l'appareil photo : " + cause(last), last);
+                if (cameraEx == null) throw new IllegalStateException("cannot reopen the camera: " + cause(last), last);
                 picturePending = true;
                 camera.takePicture(null, null, new Camera.PictureCallback() {
                     public void onPictureTaken(byte[] data, Camera c) {
                         size.set(data == null ? 0 : data.length);
                         picturePending = false;
-                        releaseCamera();                 // comme RemoteShutter : libérée dans le callback
+                        releaseCamera();                 // as RemoteShutter: released in the callback
                         done.countDown();
                     }
                 });
                 return null;
             }
         });
-        step("attente du retour de la photo");
+        step("waiting for the photo to come back");
         if (!done.await(PICTURE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            unavailable = "la caméra n'a pas renvoyé la photo (" + (PICTURE_TIMEOUT_MS / 1000)
-                    + " s) — quitter et relancer l'app";
-            if (!uiResponds()) unavailable += " (thread UI bloqué)";
-            step("photo jamais revenue");
+            unavailable = "the camera did not return the photo (" + (PICTURE_TIMEOUT_MS / 1000)
+                    + " s) — quit and restart the app";
+            if (!uiResponds()) unavailable += " (UI thread stuck)";
+            step("photo never came back");
             throw new IllegalStateException(unavailable);
         }
-        step("photo prise, jpeg " + size.get() + " o (caméra libérée)");
+        step("photo taken, jpeg " + size.get() + " B (camera released)");
     }
 
     public void bulb(final long millis) throws Exception {
@@ -226,7 +225,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         try {
             if (millis > 0) Thread.sleep(millis);
         } finally {
-            // stopDirectShutter(callback) : le callback est une interface Sony, créée par proxy.
+            // stopDirectShutter(callback): the callback is a Sony interface, created by proxy.
             final CountDownLatch done = new CountDownLatch(1);
             onUi(new Callable<Void>() {
                 public Void call() throws Exception {
@@ -259,17 +258,17 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     public void close() {
         session = false;
         if (picturePending) {
-            step("libération évitée : une photo est encore en attente (la libérer bloquerait le boîtier)");
+            step("release skipped: a photo is still pending (releasing it would hang the camera)");
             if (sessionListener != null) sessionListener.onSessionEnd();
             return;
         }
         if (unavailable != null && unavailable.contains("thread UI")) {
-            // Le thread UI ne répond plus : la libération ne pourrait pas s'y exécuter.
-            step("libération impossible (thread UI bloqué)");
+            // The UI thread no longer responds: the release could not run there.
+            step("release impossible (UI thread stuck)");
             if (sessionListener != null) sessionListener.onSessionEnd();
             return;
         }
-        step("libération");
+        step("release");
         try {
             onUi(new Callable<Void>() { public Void call() { releaseCamera(); return null; } });
         } catch (Exception e) {
@@ -294,11 +293,11 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                     return new int[] {((Integer) p.first).intValue(), ((Integer) p.second).intValue()};
                 }
             });
-            // Trace du bracketing : vitesse de départ, relecture après chaque cran, restauration.
-            if (diag != null) diag.info("vitesse lue : " + (f == null ? "?" : f[0] + "/" + f[1]));
+            // Bracketing trace: starting speed, re-read after each step, restore.
+            if (diag != null) diag.info("shutter speed read: " + (f == null ? "?" : f[0] + "/" + f[1]));
             return f;
         } finally {
-            // Lecture ponctuelle (validation d'un plan) : libération différée, pas immédiate.
+            // One-off read (plan validation): deferred release, not immediate.
             if (transientOpen) {
                 ui.removeCallbacks(idleRelease);
                 ui.postDelayed(idleRelease, IDLE_RELEASE_MS);
@@ -307,14 +306,14 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     }
 
     /**
-     * Inventaire en LECTURE SEULE de ce que le boîtier accepte (menu de l'app, docs/menu-app-reglages.md) :
-     * lectures {@code getSupported…}/{@code is…Supported}/{@code getMax…}/{@code getMin…}/{@code get…} sur
-     * {@code Camera.Parameters} et {@code CameraEx.ParametersModifier}, plus {@code flatten()}. Aucun {@code set…},
-     * aucun {@code setParameters} : la caméra n'est que lue. Ouverture ponctuelle comme {@link #getShutterSpeed()}.
+     * READ-ONLY inventory of what the camera accepts (app menu, docs/app-menu-settings.md):
+     * {@code getSupported…}/{@code is…Supported}/{@code getMax…}/{@code getMin…}/{@code get…} reads on
+     * {@code Camera.Parameters} and {@code CameraEx.ParametersModifier}, plus {@code flatten()}. No {@code set…},
+     * no {@code setParameters}: the camera is only read. One-off open like {@link #getShutterSpeed()}.
      */
     public String supportedJson() throws Exception {
         boolean transientOpen = !session && !isOpen();
-        if (diag != null) diag.info("inventaire des réglages : début (lecture seule)");
+        if (diag != null) diag.info("settings inventory: start (read-only)");
         ensureOpen();
         try {
             String j = onUi(new Callable<String>() {
@@ -332,9 +331,9 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                     sections.add(new Object[] {"Camera.Parameters", p});
                     sections.add(new Object[] {"CameraEx.ParametersModifier", pm});
                     List<String[]> notes = new ArrayList<String[]>();
-                    notes.add(new String[] {"mode", "lecture seule : aucun set…, aucun setParameters"});
-                    notes.add(new String[] {"non couvert", "MediaRecorder.Parameters et AudioManager.Parameters "
-                            + "(exigent un enregistreur ouvert) : à part"});
+                    notes.add(new String[] {"mode", "read-only: no set…, no setParameters"});
+                    notes.add(new String[] {"not covered", "MediaRecorder.Parameters and AudioManager.Parameters "
+                            + "(need an open recorder): separate"});
                     if (pmError != null) notes.add(new String[] {"ParametersModifier", pmError});
                     List<String[]> raw = new ArrayList<String[]>();
                     String flat;
@@ -344,7 +343,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                             System.currentTimeMillis(), notes, sections, raw);
                 }
             });
-            if (diag != null) diag.info("inventaire des réglages : fin, " + j.length() + " caractères");
+            if (diag != null) diag.info("settings inventory: end, " + j.length() + " characters");
             return j;
         } finally {
             if (transientOpen) {
@@ -354,7 +353,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         }
     }
 
-    /** Propriété ScalarProperties (ex. « model.name »), null si indisponible (même voie que recipe-lab KeyProbe). */
+    /** ScalarProperties property (e.g. "model.name"), null if unavailable (same path as recipe-lab KeyProbe). */
     private static String scalarProperty(String key) {
         try {
             Class<?> c = Class.forName("com.sony.scalar.sysutil.ScalarProperties");
@@ -377,7 +376,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     public void adjustShutterSpeed(final int direction) throws Exception {
         ensureOpen();
-        if (diag != null) diag.info("vitesse : cran " + (direction > 0 ? "+1" : "-1"));
+        if (diag != null) diag.info("shutter speed: step " + (direction > 0 ? "+1" : "-1"));
         onUi(new Callable<Void>() {
             public Void call() throws Exception {
                 cameraEx.getClass().getMethod("adjustShutterSpeed", int.class).invoke(cameraEx, direction);
@@ -386,11 +385,11 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         });
     }
 
-    /** Libère la caméra (sortie de l'app), sauf si une photo est encore en attente (voir picturePending). */
+    /** Releases the camera (app exit), unless a photo is still pending (see picturePending). */
     public void shutdown() {
         session = false;
         if (picturePending) {
-            Log.w(TAG, "sortie : libération de la caméra évitée (photo en attente)");
+            Log.w(TAG, "exit: camera release skipped (photo pending)");
             return;
         }
         release();
@@ -400,7 +399,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         return picturePending;
     }
 
-    // ---------------------------------------------------------------- interne
+    // ---------------------------------------------------------------- internal
 
     private boolean isOpen() throws Exception {
         return onUi(new Callable<Boolean>() { public Boolean call() { return cameraEx != null; } });
@@ -414,7 +413,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         }
     }
 
-    /** Ouvre la caméra si besoin. Les réessais attendent ICI (thread de la série), pas sur le thread UI. */
+    /** Opens the camera if needed. Retries wait HERE (series thread), not on the UI thread. */
     private void ensureOpen() throws Exception {
         Exception last = null;
         for (int i = 0; i < OPEN_TRIES; i++) {
@@ -432,19 +431,19 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                 return;
             } catch (Exception e) {
                 last = e;
-                Log.w(TAG, "ouverture caméra, essai " + (i + 1) + " : " + cause(e));
-                if (diag != null) diag.warn("ouverture caméra, essai " + (i + 1) + " : " + cause(e));
+                Log.w(TAG, "camera open, try " + (i + 1) + ": " + cause(e));
+                if (diag != null) diag.warn("camera open, try " + (i + 1) + ": " + cause(e));
                 if (e instanceof UiBlocked) {
-                    // Le thread UI ne répond plus (ex. CameraEx.open bloqué) : inutile d'insister.
-                    unavailable = "CameraEx.open ne répond pas (thread UI bloqué) — relancer l'app";
+                    // The UI thread no longer responds (e.g. CameraEx.open stuck): no point insisting.
+                    unavailable = "CameraEx.open does not respond (UI thread stuck) — restart the app";
                     throw e;
                 }
                 release();
-                // « Fail to connect to cameraex service » juste après une libération : on réessaie.
+                // "Fail to connect to cameraex service" right after a release: retry.
                 Thread.sleep(OPEN_RETRY_MS);
             }
         }
-        throw new IllegalStateException("impossible d'ouvrir l'appareil photo : " + cause(last), last);
+        throw new IllegalStateException("cannot open the camera: " + cause(last), last);
     }
 
     private void releaseCamera() {
@@ -470,10 +469,9 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     }
 
     /**
-     * Une série à distance suppose le mode d'entraînement « vue par vue » : en Continu, un seul
-     * takePicture déclenche une rafale (vu sur le vrai A6000 le 2026-12-03). On refuse avec un
-     * message clair plutôt que de changer le réglage de l'utilisateur. Si la lecture échoue
-     * (API absente), on continue en le journalisant.
+     * A remote series assumes the "single shooting" drive mode: in Continuous, a single
+     * takePicture fires a burst (seen on the real A6000 on 2026-12-03). Refuse with a clear message
+     * rather than change the user's setting. If the read fails (API missing), carry on and log it.
      */
     private void checkDriveMode() throws Exception {
         String mode = null;
@@ -487,21 +485,21 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                 }
             });
         } catch (Exception e) {
-            step("mode d'entraînement illisible (" + cause(e) + "), on continue");
+            step("drive mode unreadable (" + cause(e) + "), carrying on");
             return;
         }
-        step("mode d'entraînement : " + mode);
+        step("drive mode: " + mode);
         if (mode != null && !"single".equals(mode)) {
-            throw new IllegalStateException("le boîtier est en mode d'entraînement « " + mode
-                    + " » : passer en « Vue par vue » (Single) pour la télécommande");
+            throw new IllegalStateException("the camera is in drive mode \"" + mode
+                    + "\": switch to \"Single Shooting\" for the remote");
         }
     }
 
     /**
-     * Qualité « RAW seul » interdite : un takePicture d'app avec storage-fmt=raw FAIT REDÉMARRER
-     * l'A6000 (recipe-lab, issue #100 ; reproduit le 2026-12-03 sur le boîtier de l'utilisateur :
-     * en RAW+JPEG la même prise fonctionne). On refuse avec un message clair, sans changer le
-     * réglage. Lecture par les paramètres Android ordinaires, comme recipe-lab (Params.java).
+     * "RAW only" quality is forbidden: an app takePicture with storage-fmt=raw MAKES THE A6000
+     * REBOOT (recipe-lab, issue #100; reproduced on 2026-12-03 on the user's camera: in RAW+JPEG
+     * the same shot works). Refuse with a clear message, without changing the setting. Read
+     * through the ordinary Android parameters, like recipe-lab (Params.java).
      */
     private void checkQuality() throws Exception {
         String fmt;
@@ -512,17 +510,17 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                 }
             });
         } catch (Exception e) {
-            step("qualité illisible (" + cause(e) + ") : série refusée par prudence");
-            throw new IllegalStateException("qualité d'image illisible : impossible de vérifier qu'elle n'est pas en RAW seul");
+            step("quality unreadable (" + cause(e) + "): series refused to be safe");
+            throw new IllegalStateException("image quality unreadable: cannot check that it is not RAW only");
         }
-        step("qualité : " + fmt);
+        step("quality: " + fmt);
         if ("raw".equals(fmt)) {
-            throw new IllegalStateException("qualité « RAW » seul : passer en « RAW+JPEG » ou « JPEG » "
-                    + "(MENU → Qualité). En RAW seul, un déclenchement par une app fait redémarrer l'A6000.");
+            throw new IllegalStateException("quality is \"RAW\" only: switch to \"RAW & JPEG\" or \"JPEG\" "
+                    + "(MENU → Quality). In RAW only, a shot fired by an app makes the A6000 reboot.");
         }
     }
 
-    /** Le thread UI exécute-t-il encore un appel posté (2 s max) ? */
+    /** Does the UI thread still run a posted call (2 s max)? */
     private boolean uiResponds() {
         final CountDownLatch ok = new CountDownLatch(1);
         ui.post(new Runnable() { public void run() { ok.countDown(); } });
@@ -533,12 +531,12 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         }
     }
 
-    /** Le thread UI n'a pas exécuté l'appel dans le délai. */
+    /** The UI thread did not run the call in time. */
     static final class UiBlocked extends IllegalStateException {
-        UiBlocked() { super("le boîtier ne répond pas (thread UI occupé)"); }
+        UiBlocked() { super("the camera does not respond (UI thread busy)"); }
     }
 
-    /** Exécute sur le thread UI et attend le résultat (direct si on y est déjà). */
+    /** Runs on the UI thread and waits for the result (directly if already there). */
     private <T> T onUi(final Callable<T> c) throws Exception {
         if (Looper.myLooper() == Looper.getMainLooper()) return c.call();
         final CountDownLatch done = new CountDownLatch(1);
@@ -556,7 +554,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             }
         });
         if (!done.await(UI_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            unavailable = "le boîtier ne répond plus (thread UI bloqué) — quitter et relancer l'app";
+            unavailable = "the camera no longer responds (UI thread stuck) — quit and restart the app";
             throw new UiBlocked();
         }
         Exception e = error.get();
