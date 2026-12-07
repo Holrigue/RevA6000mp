@@ -288,6 +288,10 @@ OpenMemories-Tweak: a separate decision, later.
   Assumed, not measured: an update installs over the previous version only with the same key (Android rule).
   First tag planned: `app-v0.1.0-beta.1`, created on the user's agreement.
 
+- **Other cameras (2026-12-07, user agreed).** App only: A6000 tested; A5000/A5100/A6300/A6500 (same CXD90014
+  platform, PMCA) "should work, not tested", reports through the issue form `compatibility-report.yml`;
+  A6100/A6400/A6600/A6700 incompatible (no PMCA). RAM tools and firmware packages: A6000 3.21 only.
+
 **Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
 [`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with
 control → static audit.

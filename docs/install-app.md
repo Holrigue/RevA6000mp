@@ -4,8 +4,28 @@ The app runs on the **stock Sony firmware 3.21** of the A6000 (ILCE-6000). You d
 and installing it writes nothing to the camera's system partition (`nflasha`). It is installed like any
 PlayMemories Camera App and can be removed the same way.
 
+## Compatible cameras
+
+The app is developed and tested on the **A6000**. Other bodies built on the same platform (Sony CXD90014,
+"BIONZ X", with PlayMemories Camera Apps) use the same install channel and the same app APIs, so the app
+**should** run on them, but nobody has checked yet.
+
+| Camera | Status | Notes |
+|---|---|---|
+| **A6000** (ILCE-6000), firmware 3.21 | ✅ Tested | Reference camera. |
+| A5000 (ILCE-5000), A5100 (ILCE-5100) | 🔬 Should work, not tested | Shutter count supported (same metadata format as the A6000). |
+| A6300 (ILCE-6300), A6500 (ILCE-6500) | 🔬 Should work, not tested | Shutter count shows "not supported" (Sony changed the metadata format). |
+| A6100, A6400, A6600, A6700 | ❌ Not compatible | These bodies do not support PlayMemories Camera Apps, so no app can be installed. |
+
+Own one of the "not tested" cameras? A short report helps everyone: open a
+[compatibility report](https://github.com/Holrigue/RevA6000mp/issues/new?template=compatibility-report.yml)
+saying what works and what does not.
+
+Only the app is concerned. The RAM tools and the firmware packages are specific to the A6000 and its firmware
+3.21: never use them on another model.
+
 ## What you need
-- A Sony A6000 on firmware **3.21** (Menu → Setup → Version), battery charged.
+- A Sony A6000 on firmware **3.21** (Menu → Setup → Version), battery charged, or a camera from the table above.
 - A USB cable and a computer (Windows, macOS or Linux).
 - **Sony-PMCA-RE**, the open-source tool that installs apps on Sony cameras over USB:
   - Windows / macOS: download `pmca-console` from its
