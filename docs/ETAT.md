@@ -160,7 +160,22 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
     touche pas (à confirmer sur completo-reva).
   - Règle : on relance sur une sortie neuve ; si deux provisionnements tombent de suite, on compare avec et sans 03.
   - Limite : le choix updater/normal du chargeur de l'émulateur n'est pas celui du Loader3 réel
-    (`\updater\mode` sur nflasha2, e26-r38).
+    (`\updater\mode` sur nflasha2, e26-r38). Correction : `provision/loader.sh` de l'émulateur applique la même règle
+    (`/mnt/setting/updater/mode` présent ⇒ updater d'usine nflasha1).
+  - Essais 1 et 3 : pas de coupure. Essai 1 : boucle de watchdog à la reprise WBI (défaut intermittent connu,
+    environ toutes les 50 s). Essai 3 : une étape hors g1sim avait été ajoutée, puis retirée. Les écarts KEY_L/DATE
+    signalés venaient du QEMU de provisionnement : fausse piste.
+  - **`coupure2-50` (2026-12-06, mesuré)**, uniquement avec les fonctions de g1sim plus un SIGKILL, 0 relance :
+    - SIGKILL de QEMU à 50 % de l'écriture de la 3.30. **Darwin (IC5700) était déjà écrit** (« image complete »).
+    - Au rallumage, sur la même NAND, la caméra est **revenue seule dans l'updater d'usine** (stage 2 de 977836 B).
+      La présence de `mode` est déduite de la règle du chargeur, pas lue ; `comp` n'est pas vérifié.
+    - La 3.31 s'est installée à 100 % du premier coup, avec Darwin réécrit.
+    - 1er démarrage : chemin « image », interface, capture **identique à l'octet** au G1 (md5 7733867…).
+    - 2e démarrage : non concluant (extinction tiède bloquée, défaut connu). Un essai de cycle seul sur une copie de
+      la NAND récupérée est en cours.
+    - 0 watchdog ; loadavg ≤ 2.
+    - Cohérent avec e26-r49 §8 (vraie A6000 coupée à 45 %).
+    - Pas encore couvert : une coupure PENDANT l'écriture de Darwin (le cas le plus dangereux selon e24-04).
 
 **Prochaine action :** résultat de l'essai de coupure, puis décision G0 de l'utilisateur et son feu vert pour G2.
 
