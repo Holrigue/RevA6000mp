@@ -179,7 +179,14 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
     - Cohérent avec e26-r49 §8 (vraie A6000 coupée à 45 %).
     - Pas encore couvert : une coupure PENDANT l'écriture de Darwin (le cas le plus dangereux selon e24-04).
 
-**Prochaine action :** résultat de l'essai de coupure, puis décision G0 de l'utilisateur et son feu vert pour G2.
+- **Adresses du Loader3 (2026-12-07)** : introuvables dans les dumps, qui sont des images de `/dev/nflasha` (espace
+  logique MUMIN, sans zone de démarrage). Les 2 lectures de chaque version sont identiques à l'octet. La lecture par
+  `updatershell bootloader` est reportée par l'utilisateur (« B pour l'instant ») : les adresses restent prouvées
+  sur une autre A6000 en 3.21 (r47/r49), mais non vérifiées sur la sienne. Copie des dumps hors du PC : l'utilisateur
+  s'en occupe.
+
+**Prochaine action :** décision G0 restante de l'utilisateur (kit SWD si besoin), puis son feu vert explicite pour
+le flash du canari G2.
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe

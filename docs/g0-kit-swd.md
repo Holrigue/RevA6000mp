@@ -74,7 +74,11 @@ Chaque étape a son critère d'arrêt : s'il n'est pas rempli, **on s'arrête et
    - entrée de l'updater `0xc01f1378`.
    r47 a montré que ce Loader3 est identique à l'octet au `bootloader.bin` d'un dump d'updater. **À confirmer** pour
    le dump de l'utilisateur : comparer son chargeur à celui de r47 avant de faire confiance à ces adresses.
-   *Non vérifié à ce jour.*
+   *Non vérifié à ce jour.* Les dumps de l'utilisateur (images de `/dev/nflasha`, espace logique MUMIN) ne
+   contiennent pas le Loader3 (vérifié le 2026-12-07). Voie possible, en lecture seule : `pmca-console updatershell`,
+   puis la commande `bootloader` (BLDR) ; comparer au sha256 de référence
+   `eb420385120f2cd7c9b071f67ce5808721b7de44fb78e2884a856e3c438a327f` (`analysis/camera-dumps/updater-20261020-175427`).
+   Reportée par l'utilisateur le 2026-12-07 (choix « B pour l'instant »).
 3. **Ouvrir et photographier**, batterie retirée depuis 5 min. Repérer R4911, R4912 et une masse (schéma : pages 50
    et 51 du manuel de service).
 4. **Mesures, caméra éteinte** : pas de court-circuit entre les pastilles et la masse ; continuité de la masse.
@@ -100,11 +104,11 @@ Pièges notés dans r49 §3 et §11 :
 - un point d'arrêt se réarme seulement après un `step`.
 
 ## 6. Liste de contrôle avant le flash du canari (G2)
-- [ ] 2 dumps vérifiés, conservés **hors du PC** (disque externe) ✅ dumps faits ; copie externe à confirmer
+- [ ] 2 dumps vérifiés, conservés **hors du PC** (disque externe) ✅ dumps faits (2 lectures identiques par version) ; copie externe : l'utilisateur s'en occupe
 - [ ] G1 terminé : simulateur (témoin, canari, retour) et audit statique ✅ 2026-12-06 (`ETAT.md`)
 - [ ] Paquet de retour 3.31 prêt, audité, à portée de main **avant** le flash ✅ construit et audité
 - [ ] Kit SWD acheté, sonde testée avec OpenOCD (sans la caméra), **ou** atelier de soudure repéré
-- [ ] Adresses du Loader3 confirmées sur le dump de l'utilisateur (§5, étape 2)
+- [ ] Adresses du Loader3 confirmées sur la caméra de l'utilisateur (§5, étape 2) — reporté par l'utilisateur ; les dumps ne contiennent pas le Loader3
 - [ ] Batterie chargée ; caméra sans carte SD ; câble USB fiable branché directement (sans concentrateur)
 - [ ] **Feu vert explicite de l'utilisateur, dans la session**, pour CE flash
 
