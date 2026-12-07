@@ -53,7 +53,7 @@ menu diff.
    `is…Supported()` from §2, then saves them on the SD card. This gives the actual list of what the A6000
    accepts. **Built on 2026-12-07** (see §5): to try in the emulator, then on the camera.
 2. App menu on **layer A** for the Shooting, Exposure, Color and Focus categories (stills taken from the app).
-   To validate in the emulator, then on the camera.
+   **Built on 2026-12-07** (see §6): tried in the emulator, to try on the camera.
 3. Layer B, one setting at a time, starting with those in §3. Each new identifier goes through a menu diff on
    the camera, with the user's agreement.
 
@@ -84,3 +84,28 @@ To revisit elsewhere in the app, **not fixed so far**:
 - ~~`REVA/sync.conf`, `REVA/sync.state` and its `.tmp`~~: **renamed** to `REVA/SYNC.CFG`, `REVA/SYNC.STA` and
   `SYNC.TMP` (user agreement, 2026-12-07). To check on the camera when sync is tried there.
 - `IspInjector` (`reva_gamma_orig.bin`…) is not wired anywhere for now.
+
+## 6. App menu and quick Fn (built on 2026-12-07)
+- **Where.** In the app, from the info screen: ◀▶▲ open the menu, ▼ opens the quick Fn screen (until the real
+  Fn key code is measured on the camera: unknown keys are written to the log as `menu: key not used, code N`).
+  OK still takes one photo, MENU still quits.
+- **Menu.** Vertical rail with 7 categories, list of settings, value panel (pills, or a carousel for long
+  lists), ★ to add a setting to "My menu" (saved in `REVA/FAVS.CFG`, 8.3 name).
+- **Quick Fn.** 6 × 2 tiles over the live-view area, sharing the menu values. Zebras, peaking and bitrate are
+  shown as coming next; the live view is a placeholder (the app does not show the sensor image yet).
+- **Reads and writes.** Layer A only, by reflection (`menu/SettingIO`): a read only calls the setting's getters;
+  a write calls its setter, then `setParameters`, then reads the value back. The panel says "Applied" only if
+  the value read back matches. Writes are refused during a remote series. Values are lost when the app quits
+  (seen in the emulator).
+- **Read-only on purpose.** File format (RAW only + a shot from an app reboots the A6000), image size, shutter
+  speed.
+- **Screen.** The app surface is 640 × 480 and the A6000 stretches it to its 16:9 screen (inferred from the
+  emulator captures, where Sony's own menu looks squeezed the same way). The menu is drawn in a logical
+  854 × 480 space squeezed in x. **To check on the camera first.**
+- **Code.** `pmca-app/src/com/reva6000mp/menu/` (pure Java, tested by `MenuTests`), `app/MenuView`,
+  `CameraExCapture.menuRead/menuWrite`. Previews: `pmca-app/tools/render-menu.sh [folder] [fr|en]`.
+- **Emulator (2026-12-07).** 23 then 24 settings read in about 1 s (6 s when the camera opens first); self-timer,
+  ISO and WB written and read back; My menu saved; MENU quits. A few keys sent in quick bursts through QMP were
+  lost, cause unknown; one at a time, every key went through.
+- **To measure on the camera.** Screen stretch; open = one shutter click (seen on 2026-12-03 for one-off opens);
+  values accepted; key codes of Fn, the wheel and the other buttons.

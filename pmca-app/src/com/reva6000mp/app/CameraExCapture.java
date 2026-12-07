@@ -22,6 +22,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +35,8 @@ import android.util.Log;
 import android.util.Pair;
 
 import com.reva6000mp.diag.SupportProbe;
+import com.reva6000mp.menu.Setting;
+import com.reva6000mp.menu.SettingIO;
 import com.reva6000mp.photo.Capture;
 import com.reva6000mp.photo.ExposureControl;
 import com.reva6000mp.photo.RemoteJobs;
@@ -352,6 +355,70 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             }
         }
     }
+
+    // ---------------------------------------------------------------- app menu (docs/app-menu-settings.md §4 step 2)
+
+    /**
+     * Reads the menu settings (getters and their lists only, see menu/SettingIO). The camera stays open while
+     * the menu is shown; {@link #menuClosed()} hands it back after the usual idle delay.
+     */
+    public Map<String, SettingIO.Value> menuRead(final List<Setting> settings) throws Exception {
+        ensureOpen();
+        ui.removeCallbacks(idleRelease);
+        return onUi(new Callable<Map<String, SettingIO.Value>>() {
+            public Map<String, SettingIO.Value> call() throws Exception {
+                Camera.Parameters p = camera.getParameters();
+                return SettingIO.readAll(settings, p, modifier(p));
+            }
+        });
+    }
+
+    /**
+     * Writes one menu setting (runtime parameter, layer A: lost when the app quits), applies it with
+     * {@code setParameters}, then reads it back from fresh parameters. Refused during a remote series or
+     * while a photo is pending: the menu must not change a setting under a running shot.
+     */
+    public SettingIO.Value menuWrite(final Setting s, final Object value) throws Exception {
+        if (session || picturePending) throw new IllegalStateException("a remote series is running");
+        ensureOpen();
+        ui.removeCallbacks(idleRelease);
+        if (diag != null) diag.info("menu: " + s.id + " <- " + value);
+        return onUi(new Callable<SettingIO.Value>() {
+            public SettingIO.Value call() throws Exception {
+                Camera.Parameters p = camera.getParameters();
+                SettingIO.write(s, p, modifier(p), value);
+                camera.setParameters(p);
+                Camera.Parameters back = camera.getParameters();
+                SettingIO.Value v = SettingIO.read(s, back, modifier(back));
+                if (diag != null) diag.info("menu: " + s.id + " read back " + v.current
+                        + (v.error == null ? "" : " (" + v.error + ")"));
+                return v;
+            }
+        });
+    }
+
+    /** The menu is closed: release the camera after the idle delay (unless a series holds it). */
+    public void menuClosed() {
+        ui.removeCallbacks(idleRelease);
+        ui.postDelayed(idleRelease, IDLE_RELEASE_MS);
+    }
+
+    /** ParametersModifier for these parameters, null if CameraEx refuses (then only PARAMS lines work). */
+    private Object modifier(Camera.Parameters p) {
+        try {
+            Method create = cameraEx.getClass().getMethod("createParametersModifier", Camera.Parameters.class);
+            return create.invoke(cameraEx, p);
+        } catch (Throwable t) {
+            if (diag != null) diag.warn("menu: no ParametersModifier (" + cause(t) + ")");
+            return null;
+        }
+    }
+
+    /** Camera model, e.g. "ILCE-6000" (null if unknown). */
+    public static String modelName() { return scalarProperty("model.name"); }
+
+    /** Camera firmware version, e.g. "3.21" (null if unknown). */
+    public static String firmware() { return firmwareVersion(); }
 
     /** ScalarProperties property (e.g. "model.name"), null if unavailable (same path as recipe-lab KeyProbe). */
     private static String scalarProperty(String key) {
