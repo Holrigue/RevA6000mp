@@ -59,7 +59,7 @@ d'abord sa propre différence de menu.
 ## 5. Page de diagnostic : `GET /api/diag/supported`
 - **Où la trouver.** Dans l'app, après connexion par PIN : lien « Réglages acceptés (lecture) » de la page
   Télécommande, ou l'adresse `/api/diag/supported`. Une copie est écrite sur la carte, dans
-  `REVA/supported-<horodatage>.json` (à côté du journal).
+  `REVA/SUPnnnnn.JSN` (à côté du journal ; noms 8.3 obligatoires, voir ci-dessous).
 - **Ce qui est lu.** `Camera.Parameters` et `CameraEx.ParametersModifier`, par réflexion. Le code appelle seulement
   les méthodes publiques sans argument dont le nom est une lecture : `getSupported…`, `isSupported…`,
   `is…Supported`, `getMax…`, `getMin…`, `get…`, `is…`. Il ajoute la chaîne brute `Camera.Parameters.flatten()`.
@@ -71,3 +71,15 @@ d'abord sa propre différence de menu.
   `current`, chaque lecture donnant sa valeur ou son erreur, puis `raw`.
 - **Code.** `pmca-app/src/com/reva6000mp/diag/SupportProbe.java` (Java pur, testé),
   `CameraExCapture.supportedJson()`, route dans `WebServer`.
+
+### Règle de la carte : noms 8.3 seulement (mesuré dans l'émulateur, 2026-12-07)
+La carte est montée par le FUSE Sony « FuFsys » (`fuse.FuFsys`), pas en vfat direct.
+- Il n'accepte que des noms **8.3** : 8 caractères au plus, une extension de 3. La casse est convertie en majuscules.
+- Un nom long échoue en ENOENT (« No such file or directory ») : `supported-1.json` et `sup1.json` échouent,
+  `SUP00001.JSN` réussit.
+- FuFsys est du code du firmware Sony : on attend la même règle sur la caméra (**inférence, non mesurée**).
+
+À reprendre ailleurs dans l'app, **non corrigé à ce jour** :
+- `REVA/sync.conf`, `REVA/sync.state` et son `.tmp` (sync FTP) ne sont pas 8.3. La sync ne pourrait ni lire sa
+  configuration ni écrire son état sur la caméra.
+- `IspInjector` (`reva_gamma_orig.bin`…) n'est branché nulle part pour l'instant.

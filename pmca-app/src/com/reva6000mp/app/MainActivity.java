@@ -38,6 +38,7 @@ import com.reva6000mp.sync.UploadState;
 import com.reva6000mp.web.NetUtil;
 import com.reva6000mp.web.StorageRoot;
 import com.reva6000mp.web.DiagLog;
+import com.reva6000mp.diag.SupportProbe;
 import com.reva6000mp.web.WebServer;
 
 public class MainActivity extends Activity {
@@ -268,18 +269,20 @@ public class MainActivity extends Activity {
             cameraGlue.probe();                  // CameraEx chargé hors du thread UI, avec délai
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
-            // Inventaire des réglages acceptés (lecture seule), copie sur la carte : REVA/supported-*.json, à côté du
-            // journal. Un sous-dossier REVA/diag créé par mkdirs() restait introuvable à l'écriture dans l'émulateur
-            // (2026-12-07, FileNotFoundException) : on écrit dans REVA/, dont le journal prouve qu'il est inscriptible.
+            // Inventaire des réglages acceptés (lecture seule), copie sur la carte : REVA/SUPnnnnn.JSN, à côté du
+            // journal. La carte passe par le FUSE Sony « FuFsys », qui n'accepte que des noms 8.3 (mesuré dans
+            // l'émulateur le 2026-12-07) : voir SupportProbe.copyName.
             final File reva = d.file().getParentFile();
             server.setSupportSource(new WebServer.SupportSource() {
                 public String supportedJson() throws Exception {
                     String j = cameraGlue.supportedJson();
-                    File f = new File(reva, "supported-" + System.currentTimeMillis() + ".json");
+                    File f = new File(reva, SupportProbe.copyName(reva == null ? null : reva.list()));
                     try {
+                        byte[] b = j.getBytes("UTF-8");
                         java.io.FileOutputStream o = new java.io.FileOutputStream(f);
-                        try { o.write(j.getBytes("UTF-8")); } finally { o.close(); }
-                        d.info("inventaire : copie sur la carte " + f.getName() + " (" + f.length() + " o)");
+                        try { o.write(b); } finally { o.close(); }
+                        d.info("inventaire : copie sur la carte " + f.getName() + " (" + b.length + " o écrits, "
+                                + f.length() + " o relus)");
                     } catch (Throwable t) {
                         d.error("inventaire : copie sur la carte impossible (" + f + ", dossier existant : "
                                 + (reva != null && reva.isDirectory()) + ")", t);

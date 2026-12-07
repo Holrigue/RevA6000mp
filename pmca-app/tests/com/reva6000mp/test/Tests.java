@@ -1215,6 +1215,13 @@ public final class Tests {
             assertTrue(depth >= 0, "JSON équilibré");
         }
         assertTrue(depth == 0 && !inStr, "JSON fermé");
+        // Noms de copie 8.3 (FuFsys) : numéro suivant, casse quelconque, intrus ignorés, rebouclage.
+        assertTrue("SUP00001.JSN".equals(com.reva6000mp.diag.SupportProbe.copyName(null)), "premier nom");
+        assertTrue("SUP00008.JSN".equals(com.reva6000mp.diag.SupportProbe.copyName(new String[] {
+                "REVA-LOG.TXT", "sup00007.jsn", "SUP00003.JSN", "SUPXXXXX.JSN", "SUP000010.JSN", "DIAG"})), "suivant");
+        assertTrue("SUP00001.JSN".equals(com.reva6000mp.diag.SupportProbe.copyName(new String[] {"SUP99999.JSN"})), "rebouclage");
+        String n = com.reva6000mp.diag.SupportProbe.copyName(new String[] {"SUP00041.JSN"});
+        assertTrue(n.length() == 12 && n.indexOf('.') == 8 && n.equals(n.toUpperCase()), "format 8.3 : " + n);
     }
 
     private static void testWebSupported() throws Exception {

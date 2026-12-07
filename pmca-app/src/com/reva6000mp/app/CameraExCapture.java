@@ -344,7 +344,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                             System.currentTimeMillis(), notes, sections, raw);
                 }
             });
-            if (diag != null) diag.info("inventaire des réglages : fin, " + j.length() + " octets");
+            if (diag != null) diag.info("inventaire des réglages : fin, " + j.length() + " caractères");
             return j;
         } finally {
             if (transientOpen) {

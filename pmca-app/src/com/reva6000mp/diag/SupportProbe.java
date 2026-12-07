@@ -215,6 +215,31 @@ public final class SupportProbe {
         return sb.toString();
     }
 
+    /**
+     * Nom de la copie sur la carte : {@code SUPnnnnn.JSN}, au format 8.3. La carte de l'A6000 passe par le FUSE
+     * Sony « FuFsys », qui n'accepte que des noms 8.3 (mesuré dans l'émulateur le 2026-12-07 : « supported-1.json »
+     * et « sup1.json » échouent en ENOENT, « SUP00001.JSN » réussit ; casse convertie en majuscules). {@code existing}
+     * = noms déjà présents dans le dossier (casse quelconque) ; on prend le numéro suivant le plus grand, de 1 à
+     * 99999, puis on revient à 1.
+     */
+    public static String copyName(String[] existing) {
+        int max = 0;
+        if (existing != null) {
+            for (String n : existing) {
+                if (n == null || n.length() != 12) continue;
+                String u = n.toUpperCase(java.util.Locale.ROOT);
+                if (!u.startsWith("SUP") || !u.endsWith(".JSN")) continue;
+                try {
+                    max = Math.max(max, Integer.parseInt(u.substring(3, 8)));
+                } catch (NumberFormatException e) {
+                    // pas une copie de l'inventaire
+                }
+            }
+        }
+        int next = max >= 99999 ? 1 : max + 1;
+        return String.format(java.util.Locale.ROOT, "SUP%05d.JSN", next);
+    }
+
     static String cause(Throwable t) {
         while (t instanceof InvocationTargetException && t.getCause() != null) t = t.getCause();
         String m = t.getMessage();
