@@ -1,58 +1,58 @@
-# Encodeur vidéo (Phase 3.1) — notes RE & tension de sécurité
+# Video encoder (Phase 3.1) — RE notes & safety tension
 
-Statut : **[S]** RE statique (sony-a6000-re) · **[?]** hypothèse. Non vérifié par nous.
+Status: **[S]** static RE (sony-a6000-re) · **[?]** hypothesis. Not verified by us.
 
-## Où vit l'encodeur
-D'après `sony-a6000-re` (`docs/en/06-av-dsp-scenario.md`), les codecs AV de l'A6000
-sont des **fichiers dans `/usr` = partition `nflasha15`** :
-- `sabin/` : 44 programmes DSP « SA DSP » + 24 tables de données (PSF, coefficients…).
-- `scenario/` : 35 plug-ins `.so` qui pilotent les opérations AV.
-- La **famille AVC = 3 encodeurs + 2 décodeurs** (classe `0x010083`, noms `SA_ZM_AVCEP/AVCEQ…`).
-- Question ouverte (`docs/en/10-open-questions.md`) : **quelle variante AVC** l'A6000
-  utilise (`performance` / `quality`), les autres étant peut-être mortes. **[?]**
+## Where the encoder lives
+According to `sony-a6000-re` (`docs/en/06-av-dsp-scenario.md`), the A6000's AV codecs
+are **files in `/usr` = partition `nflasha15`**:
+- `sabin/`: 44 "SA DSP" programs + 24 data tables (PSF, coefficients…).
+- `scenario/`: 35 `.so` plug-ins that drive the AV operations.
+- The **AVC family = 3 encoders + 2 decoders** (class `0x010083`, names `SA_ZM_AVCEP/AVCEQ…`).
+- Open question (`docs/en/10-open-questions.md`): **which AVC variant** the A6000 uses
+  (`performance` / `quality`), the others possibly being dead. **[?]**
 
-## ⚠️ Tension avec les règles de sécurité du projet
-Ces encodeurs/tables sont **en flash** (`nflasha15`), remplaçables uniquement par
-**reflash de partition**. Or `CLAUDE.md` impose **zéro écriture risquée sur `nflasha`**
-et **tout hook bas niveau volatile en RAM**. Donc :
+## ⚠️ Tension with the project's safety rules
+These encoders/tables are **in flash** (`nflasha15`), replaceable only by **reflashing the
+partition**. Yet `CLAUDE.md` requires **zero risky writes to `nflasha`** and **every
+low-level hook volatile in RAM**. Therefore:
 
-> **Augmenter le bitrate en remplaçant les programmes/tables DSP = écriture flash
-> `nflasha15`, hors du périmètre sûr du projet (risque de brick).**
+> **Raising the bitrate by replacing the DSP programs/tables = a flash write to
+> `nflasha15`, outside the project's safe scope (brick risk).**
 
-## Ce qu'il faut investiguer (quand le dump sera là, dans `a6000-qemu`)
-1. Existe-t-il une **table d'allocation de débit / paramètres rate-control en RAM**
-   (DDR) que l'encodeur lit à chaud, modifiable sans toucher la flash ? Si oui →
-   candidat RAM-only conforme. Si non → la Phase 3.1 (80-100 Mbps) **sort du périmètre
-   RAM-only** et doit être soit abandonnée, soit explicitement re-cadrée avec l'accord
-   de l'utilisateur (et jamais sur `nflasha` sans sauvegarde + CRC).
-2. **Rappel factuel** (à confirmer) : le maximum natif A6000 est **AVCHD ~28 Mbps**,
-   pas XAVC S 50 Mbps (qui arrive avec l'A6300). La cible « 50→80-100 » du brief
-   correspond à un A6300.
-3. Structure GOP / All-Intra : probablement des paramètres du scénario `.so` AVC —
-   même tension flash.
+## What to investigate (once the dump is available, in `a6000-qemu`)
+1. Is there a **bitrate allocation table / rate-control parameters in RAM** (DDR) that the
+   encoder reads live, modifiable without touching flash? If yes → a compliant RAM-only
+   candidate. If no → Phase 3.1 (80-100 Mbps) **falls outside the RAM-only scope** and must
+   either be dropped or explicitly re-scoped with the user's agreement (and never on
+   `nflasha` without a backup + CRC).
+2. **Factual reminder** (to be confirmed): the A6000's native maximum is **AVCHD ~28 Mbps**,
+   not XAVC S 50 Mbps (which arrived with the A6300). The brief's "50→80-100" target
+   matches an A6300.
+3. GOP structure / All-Intra: probably parameters of the AVC `.so` scenario — same flash
+   tension.
 
-## Source & crédit
-`RafalB82/sony-a6000-re` (`docs/en/06`, `09`, `10`). Non vérifié sur boîtier par nous.
+## Source & credit
+`RafalB82/sony-a6000-re` (`docs/en/06`, `09`, `10`). Not verified on a camera by us.
 
-## Mise à jour 2026-12-03 — piste « débit par patch RAM » (lecture seule, session locale)
-Statut : **[S]** constat statique sur l'`av-cam.bin` 3.21 local de l'utilisateur (jamais versionné) ·
-**[?]** interprétation. Rien de vérifié sur le boîtier ni dans l'émulateur.
+## Update 2026-12-03 — "bitrate through a RAM patch" lead (read-only, local session)
+Status: **[S]** static observation on the user's local 3.21 `av-cam.bin` (never committed) ·
+**[?]** interpretation. Nothing verified on the camera or in the emulator.
 
-- Les **constantes de débit présentes dans `/usr` sont seulement de l'affichage (UI)**. Les modifier ne
-  change pas l'encodeur.
-- Le paramétrage H.264 est dans **`av-cam.bin`** (`nflasha3`, chargé en RAM à PA `0x83541000`) :
+- The **bitrate constants found in `/usr` are display (UI) only**. Changing them does not
+  change the encoder.
+- H.264 configuration lives in **`av-cam.bin`** (`nflasha3`, loaded into RAM at PA `0x83541000`):
   `ExCodecEncMp4::SetSeqPrmMp4Core`, `BeginEncPrmMp4Core`, `SetParamActEncMp4Core`, `GetFixQpVal`.
-  Les fonctions de l'encodeur sont vers **VA `0x43612000–0x43614700`**, d'après les chaînes.
-- Un littéral **`28000000` est à `0x43614654`**, près de `SetSeqPrmMp4Core` / `BeginEncPrmMp4Core`.
-  **[?]** Il pourrait s'agir du plafond AVCHD de 28 Mb/s (le maximum natif de l'A6000, voir plus haut),
-  donc d'un candidat de patch RAM. Ni ses lecteurs ni son usage n'ont été analysés.
-- Prochaines étapes, quand la piste reprendra :
-  1. Trouver les références au littéral (`ldr rX, =0x01AB3F00`), voir s'il sert de borne ou de
-     valeur, et chercher la table des débits par mode (MP4 12M/6M, AVCHD 17/24/28M).
-  2. Confirmer la correspondance VA → PA de la copie RAM d'`av-cam`.
-  3. Patch RAM volatile avec garde-fou de signature, sur le modèle de recipe-lab. Le résultat ne se
-     vérifie **que sur le boîtier** : l'émulateur n'a pas d'encodeur.
-  4. Attention : le débit réel est aussi limité par le matériel (MCAVC) et la carte SD. Un plafond
-     relevé ne garantit pas un flux valide.
-- Cette piste est **en pause**. La session locale a arrêté le désassemblage et ne le reprendra pas de
-  son côté.
+  The encoder functions are around **VA `0x43612000–0x43614700`**, judging by the strings.
+- A **`28000000` literal is at `0x43614654`**, near `SetSeqPrmMp4Core` / `BeginEncPrmMp4Core`.
+  **[?]** It could be the 28 Mb/s AVCHD ceiling (the A6000's native maximum, see above), and
+  so a RAM patch candidate. Neither its readers nor its use have been analysed.
+- Next steps, when the lead resumes:
+  1. Find the references to the literal (`ldr rX, =0x01AB3F00`), see whether it is a bound or
+     a value, and look for the per-mode bitrate table (MP4 12M/6M, AVCHD 17/24/28M).
+  2. Confirm the VA → PA mapping of the RAM copy of `av-cam`.
+  3. Volatile RAM patch with a signature guard, modelled on recipe-lab. The result can **only
+     be verified on the camera**: the emulator has no encoder.
+  4. Caution: the actual bitrate is also limited by the hardware (MCAVC) and the SD card. A
+     raised ceiling does not guarantee a valid stream.
+- This lead is **paused**. The local session stopped the disassembly and will not resume it
+  on its side.

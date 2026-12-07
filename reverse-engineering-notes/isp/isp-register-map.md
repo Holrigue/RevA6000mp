@@ -1,59 +1,58 @@
-# ISP (CamCore « CC ») — carte des registres utiles aux looks (A6000 FW 3.21)
+# ISP (CamCore "CC") — map of the registers useful for looks (A6000 FW 3.21)
 
-Notes **distillées** des références (voir *Sources & crédits* en bas). Statut :
-**[V]** vérifié sur boîtier réel · **[S]** RE statique d'av-cam 3.21 · **[?]** hypothèse.
+Notes **distilled** from the references (see *Sources & credits* at the bottom). Status:
+**[V]** verified on a real camera · **[S]** static RE of av-cam 3.21 · **[?]** hypothesis.
 
-> Tout est **RAM/registre uniquement** : retrait batterie = stock, rien en flash.
-> À manipuler via `a6000-qemu/mods/look/gammamod` (`-F hwrd|hwdump|hwwr`) sur
-> `/dev/mem`, et à **valider dans `a6000-qemu` puis boîtier** (protocole de sécurité).
+> Everything is **RAM/register only**: battery out = stock, nothing in flash.
+> To be handled with `a6000-qemu/mods/look/gammamod` (`-F hwrd|hwdump|hwwr`) on
+> `/dev/mem`, and **validated in `a6000-qemu`, then on the camera** (safety protocol).
 
-## Accès
-- Bloc CamCore CC = PA **`0xF3200000`** (BIONZ X, CXD90014). **[V]**
-- Depuis Linux : `/dev/mem` + `mmap`, accès 32 bits, une page 4 KiB par appel.
-  Sans `-F`, seule la table gamma est accessible (verrou `0xF3215300..0xF321547F`). **[V]**
-- Les écritures prennent effet **immédiatement** sur le pipeline live. Le boîtier
-  **reprogramme** ses registres à certains **événements** (démarrage vidéo, changement
-  de mode/style, déclenchement) : pour qu'une écriture « tienne », geler le *writer*
-  (patch RAM `bx lr`, voir plus bas). **[V]**
+## Access
+- CamCore CC block = PA **`0xF3200000`** (BIONZ X, CXD90014). **[V]**
+- From Linux: `/dev/mem` + `mmap`, 32-bit accesses, one 4 KiB page per call.
+  Without `-F`, only the gamma table is accessible (lock `0xF3215300..0xF321547F`). **[V]**
+- Writes take effect **immediately** on the live pipeline. The camera **reprograms** its
+  registers on certain **events** (video start, mode/style change, shutter release): for a
+  write to "stick", freeze the *writer* (RAM patch `bx lr`, see below). **[V]**
 
-## Offsets clés (depuis `0xF3200000`)
-| Offset | PA | Taille | Contenu | Statut |
+## Key offsets (from `0xF3200000`)
+| Offset | PA | Size | Contents | Status |
 |---|---|---|---|---|
-| `0x15300` | `0xF3215300` | 96×u32 | **Gamma (courbe de tons)** : sortie 0..1023 à 96 knots d'entrée fixes (linéaire 11 bits). Live view + photo + vidéo, globale. | **[V]** |
-| `0x15480..0x154b8` | `0xF3215480` | | mots de contrôle gamma + métadonnées | [?] |
-| `0x1550c..0x1552c` | `0xF321550C` | 3×3 | **Matrice couleur** s16 **Q10**, lignes somme 1024 (saturation, teinte, mixage, primaires). Linéaire 3×3 seulement (pas de contrôle par teinte). | **[V]** |
-| `0x156a4..0x156c0` | `0xF32156A4` | | **Gains de saturation** (setter `43b69312`). | **[V]** |
-| `0x15c14`, `0x15c18` | `0xF3215C14` | u16 (4 bits) | **Netteté (edge enhancement)** : Standard=12, +3=14 ; écrire 0 = visiblement plus doux. | **[V]** |
-| `0x15700` | `0xF3215700` | 0xa0 | courbe décroissante | [?] (réduction de bruit / shading ?) |
-| `0x15d40` | `0xF3215D40` | | bracket write-enable du **stage 3D-LUT** | [S] |
-| `0x17000..0x17800` | | 8 banques | **3D-LUT** (grille 5×9×9 deltas YCbCr, identité = 256/entrée) | [S] |
-| `0x16200..0x16dff` | | 12×0x100 | triplets 27 bits — candidat **LUT 2D/teinte** (strings `Copy2DLUT`) | [?] |
+| `0x15300` | `0xF3215300` | 96×u32 | **Gamma (tone curve)**: output 0..1023 at 96 fixed input knots (11-bit linear). Live view + stills + video, global. | **[V]** |
+| `0x15480..0x154b8` | `0xF3215480` | | gamma control words + metadata | [?] |
+| `0x1550c..0x1552c` | `0xF321550C` | 3×3 | **Color matrix** s16 **Q10**, rows sum to 1024 (saturation, hue, mixing, primaries). 3×3 linear only (no per-hue control). | **[V]** |
+| `0x156a4..0x156c0` | `0xF32156A4` | | **Saturation gains** (setter `43b69312`). | **[V]** |
+| `0x15c14`, `0x15c18` | `0xF3215C14` | u16 (4 bits) | **Sharpness (edge enhancement)**: Standard=12, +3=14; writing 0 = visibly softer. | **[V]** |
+| `0x15700` | `0xF3215700` | 0xa0 | decreasing curve | [?] (noise reduction / shading?) |
+| `0x15d40` | `0xF3215D40` | | write-enable bracket of the **3D-LUT stage** | [S] |
+| `0x17000..0x17800` | | 8 banks | **3D-LUT** (5×9×9 grid of YCbCr deltas, identity = 256/entry) | [S] |
+| `0x16200..0x16dff` | | 12×0x100 | 27-bit triplets — **2D/hue LUT** candidate (`Copy2DLUT` strings) | [?] |
 
-## Writers à geler (patch RAM réversible, FW 3.21)
-VA = PA − 0x40000000. Vérifier les octets d'origine avant, patcher le 1er halfword en `70 47` (`bx lr`).
-| Quoi | PA | octets d'origine | patch |
+## Writers to freeze (reversible RAM patch, FW 3.21)
+VA = PA − 0x40000000. Check the original bytes first, patch the first halfword to `70 47` (`bx lr`).
+| What | PA | original bytes | patch |
 |---|---|---|---|
-| writer gamma | `0x83b67414` | `00 f5 a8 30` | `70 47 a8 30` | **[V]**
-| setter matrice | `0x83b675e0` | `70 b5 0c 46` | `70 47 0c 46` | **[V]**
+| gamma writer | `0x83b67414` | `00 f5 a8 30` | `70 47 a8 30` | **[V]**
+| matrix setter | `0x83b675e0` | `70 b5 0c 46` | `70 47 0c 46` | **[V]**
 
-## Lien avec RevA6000mp (Phase 2.1)
-- La **fabrique de table** côté app est implémentée et testée :
-  `com.reva6000mp.isp.GammaTable` (portage octet-identique de `make_hwgamma.py`,
-  courbes `SLOG2/SLOG3/LOGC3/REC709/CINE1..4/…`). Elle produit les 96×u32 à écrire
-  en `0xF3215300`.
-- **Injection = étape hardware** (gammamod + gel du writer) : à valider dans
-  `a6000-qemu` avec le dump NAND, puis sur boîtier, avec sauvegarde préalable
-  (`gammamod hwdump 0xF3215300 96 orig.bin`). Voir [`../../ram-hooks/isp-gamma-inject.md`](../../ram-hooks/isp-gamma-inject.md).
+## Link with RevA6000mp (Phase 2.1)
+- The app-side **table factory** is implemented and tested:
+  `com.reva6000mp.isp.GammaTable` (byte-identical port of `make_hwgamma.py`,
+  curves `SLOG2/SLOG3/LOGC3/REC709/CINE1..4/…`). It produces the 96×u32 to write
+  at `0xF3215300`.
+- **Injection = hardware step** (gammamod + writer freeze): to be validated in
+  `a6000-qemu` with the NAND dump, then on the camera, with a prior backup
+  (`gammamod hwdump 0xF3215300 96 orig.bin`). See [`../../ram-hooks/isp-gamma-inject.md`](../../ram-hooks/isp-gamma-inject.md).
 
-## ⚠️ Réalité (Picture Profiles)
-L'A6000 n'a **pas** de firmware S-Log/Picture-Profile caché à « activer ». On
-**bake** une courbe/look dans le chemin develop de base (gamma + matrice + LUT),
-injecté en RAM. Les courbes PP Sony réelles ne sont pas publiées : nos `CINE*`/`SLOG*`
-sont des cibles standard/approchées, à affiner à la scope.
+## ⚠️ Reality (Picture Profiles)
+The A6000 has **no** hidden S-Log/Picture-Profile firmware to "enable". We **bake** a
+curve/look into the base develop path (gamma + matrix + LUT), injected in RAM. Sony's real
+PP curves are not published: our `CINE*`/`SLOG*` are standard/approximate targets, to be
+refined on a scope.
 
-## Sources & crédits
+## Sources & credits
 - **`voxivoid/a6000-qemu`** (GPLv3) — `docs/A6000_ISP_REGISTER_MAP.md`, `A6000_LOOK_MOD_ISP.md`,
-  `mods/look/` : offsets **[V]** vérifiés sur A6000 3.21, outil `gammamod`, `make_hwgamma.py`.
-- **`ivica00/bionz-x-research`** (MIT, © 2026 ivica00) — layout CC d'origine (gamma `+0x15300`,
-  matrice `+0x1550c`, 3D-LUT) documenté pour l'A6400, puis vérifié sur A6000 par a6000-qemu.
-- Données brutes : `a6000-qemu/docs/data/isp_regs_static_live.tsv`.
+  `mods/look/`: offsets **[V]** verified on A6000 3.21, `gammamod` tool, `make_hwgamma.py`.
+- **`ivica00/bionz-x-research`** (MIT, © 2026 ivica00) — original CC layout (gamma `+0x15300`,
+  matrix `+0x1550c`, 3D-LUT) documented for the A6400, then verified on A6000 by a6000-qemu.
+- Raw data: `a6000-qemu/docs/data/isp_regs_static_live.tsv`.

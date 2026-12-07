@@ -1,26 +1,26 @@
 # reverse-engineering-notes/
 
-Notes de rétro-ingénierie : analyse statique du firmware v3.21, partitionnement,
-vérification CRC32, registres du DSP vidéo, offsets mémoire, API propriétaires
-Sony, et cartographie des adresses utiles pour l'injection RAM.
+Reverse-engineering notes: static analysis of firmware v3.21, partitioning,
+CRC32 checks, video DSP registers, memory offsets, proprietary Sony APIs,
+and a map of the addresses useful for RAM injection.
 
-## Règles
-- **Documentation et offsets uniquement** — aucun binaire Sony propriétaire ni
-  dump NAND versionné (voir `.gitignore`).
-- Chaque offset / adresse doit indiquer sa **source** (dépôt de référence, version
-  de firmware) et son **statut de validation** (théorique / vérifié dans `a6000-qemu`).
-- Classement par sous-système : `isp/`, `encoder/`, `shutter/`, `thermal/`, `partitions/`.
+## Rules
+- **Documentation and offsets only** — no proprietary Sony binary and no
+  NAND dump under version control (see `.gitignore`).
+- Every offset / address must state its **source** (reference repository, firmware
+  version) and its **validation status** (theoretical / verified in `a6000-qemu`).
+- Organised by subsystem: `isp/`, `encoder/`, `shutter/`, `thermal/`, `partitions/`.
 
-## Contenu actuel
-- `isp/isp-register-map.md` — carte des registres ISP (gamma `0xF3215300`, matrice
-  `0xF321550C`, netteté, 3D-LUT, writers à geler), distillée et créditée depuis
-  `a6000-qemu` et `ivica00/bionz-x-research`. Base de la Phase 2.1.
-- `encoder/encoder-notes.md` — Phase 3.1. **Finding** : encodeurs AVC en flash (`nflasha15`),
-  tension avec « RAM-only / zéro `nflasha` ». Max natif A6000 = AVCHD ~28 Mbps (pas XAVC S).
-- `shutter/silent-shutter-notes.md` — Phase 3.2. **Finding** : obturateur silencieux = patch
-  firmware MCU Darwin (pas RAM), démontré sur FW 3.30 → **infaisable en périmètre sûr 3.21**.
-- *(à venir, nécessite dump + `a6000-qemu`)* : `thermal/` (seuils — Phase 3.3), validation ISP/encodeur.
+## Current contents
+- `isp/isp-register-map.md` — ISP register map (gamma `0xF3215300`, matrix
+  `0xF321550C`, sharpness, 3D-LUT, writers to freeze), distilled and credited from
+  `a6000-qemu` and `ivica00/bionz-x-research`. Basis of Phase 2.1.
+- `encoder/encoder-notes.md` — Phase 3.1. **Finding**: the AVC encoders live in flash (`nflasha15`),
+  in tension with "RAM-only / zero `nflasha`". A6000 native max = AVCHD ~28 Mbps (not XAVC S).
+- `shutter/silent-shutter-notes.md` — Phase 3.2. **Finding**: silent shutter = a patch of the
+  Darwin MCU firmware (not RAM), shown on FW 3.30 → **not feasible within the safe 3.21 scope**.
+- *(to come, needs a dump + `a6000-qemu`)*: `thermal/` (thresholds — Phase 3.3), ISP/encoder validation.
 
-## Sources principales
-- `CliffVale/sony-a6000-firmware-research` — déchiffrement FW 3.21, dump `nflasha`.
-- `RafalB82/sony-a6000-re` — partitionnement, CRC32, registres DSP, contrôle objectif.
+## Main sources
+- `CliffVale/sony-a6000-firmware-research` — FW 3.21 decryption, `nflasha` dump.
+- `RafalB82/sony-a6000-re` — partitioning, CRC32, DSP registers, lens control.

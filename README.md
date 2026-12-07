@@ -1,64 +1,70 @@
 # RevA6000mp
 
-Mod logiciel complet et **sécurisé** pour la **Sony A6000 (ILCE-6000, firmware v3.21)**.
+A complete and **safe** software mod for the **Sony A6000 (ILCE-6000, firmware v3.21)**.
 
-Approche **hybride** : application Android déployée via Sony-PMCA + injection mémoire
-**volatile en RAM** / hooks dynamiques. La priorité absolue est la **sécurité matérielle** :
-**zéro écriture risquée** sur la partition NAND critique `nflasha` afin d'éviter tout
-*brick* irréversible.
+**Hybrid** approach: an Android app deployed through Sony-PMCA + **volatile RAM** memory
+injection / dynamic hooks. Hardware safety comes first: **zero risky writes** to the
+critical NAND partition `nflasha`, to avoid any irreversible *brick*.
 
-> ⚠️ **Projet de rétro-ingénierie à but de recherche et d'usage personnel.** Toute
-> modification touchant au bas niveau est d'abord validée dans l'émulateur `a6000-qemu`
-> et reste **100 % réversible** (volatile en RAM, annulée au retrait de la batterie).
+> ⚠️ **Reverse-engineering project for research and personal use.** Any low-level change
+> is first validated in the `a6000-qemu` emulator and stays **100 % reversible**
+> (volatile in RAM, undone by removing the battery).
 
-## Aperçu
+The app and its web interface default to **English**, with **French** available as an option
+(EN · FR switch on the web pages; the camera screen follows the camera's language).
 
-| Interface web (ordinateur) | Interface web (téléphone) |
+## Preview
+
+| Web interface (desktop) | Web interface (phone) |
 |---|---|
-| ![Galerie](docs/assets/captures/app-web-desktop-3-selection.jpg) | ![Télécommande](docs/assets/captures/app-web-phone-4-remote.jpg) |
+| ![Gallery](docs/assets/captures/app-web-desktop-3-selection.jpg) | ![Remote](docs/assets/captures/app-web-phone-4-remote.jpg) |
 
-![Politique firmware par paliers](docs/assets/captures/mockup-fw-gates.jpg)
+![Gated firmware policy](docs/assets/captures/mockup-fw-gates.jpg)
 
-Tous les visuels, captures et maquettes : [`docs/assets/captures/`](docs/assets/captures/README.md).
+All visuals, screenshots and mockups: [`docs/assets/captures/`](docs/assets/captures/README.md).
 
-## Arborescence
+## Layout
 
-| Dossier | Rôle |
+| Folder | Role |
 |---|---|
-| `docs/` | Architecture, roadmap, protocole de validation, notes de sécurité. |
-| `pmca-app/` | Application Android PMCA (Phase 1 + overlays Phase 2). |
-| `ram-hooks/` | Hooks mémoire volatils (Phases 2 & 3), validés dans `a6000-qemu`. |
-| `scripts/` | Build, émulation, déploiement PMCA, récupération des références. |
-| `reverse-engineering-notes/` | Analyse statique FW v3.21, offsets, registres DSP. |
-| `references/` | *(ignoré par git)* dépôts source clonés localement. |
+| `docs/` | Architecture, roadmap, validation protocol, safety notes. Resume point: [`docs/STATUS.md`](docs/STATUS.md). |
+| `pmca-app/` | Android PMCA app (Phase 1 + Phase 2 overlays). |
+| `ram-hooks/` | Volatile memory hooks (Phases 2 & 3), validated in `a6000-qemu`. |
+| `scripts/` | Build, emulation, PMCA deployment, firmware lab/builder, fetching the references. |
+| `reverse-engineering-notes/` | Static analysis of FW v3.21, offsets, DSP registers. |
+| `references/` | *(ignored by git)* source repositories cloned locally. |
 
-## Roadmap (par priorité / faisabilité)
+## Roadmap (by priority / feasibility)
 
-- **Phase 1 — Faisabilité très élevée** : débridage logiciel natif (limite vidéo 29 min,
-  NTSC/PAL, langues, ADB/Telnet), outils photo (recettes pellicule, intervallomètre/astro,
-  focus stacking), serveur web embarqué (RAW/JPEG), FTP/SMB/NTP. *Sans modifier le firmware.*
-- **Phase 2 — Faisabilité élevée** : Picture Profiles cachés (S-Log2, Cine4), LUT de
-  prévisualisation Rec.709, monitoring (histogramme, zebras, false colors, waveform),
-  aides MAP, guides cinéma / horizon virtuel / desqueeze anamorphique.
-- **Phase 3 — Faisabilité moyenne** : bitrate 80–100 Mbps, GOP court, NR/netteté off,
-  obturateur électronique silencieux, seuils thermiques, gain audio manuel, HDMI propre.
-- **Phase 4 — Expérimentale** : refonte des menus / lanceur `Fn` remappable.
+- **Phase 1 — Very high feasibility**: native software unlocking (29 min video limit,
+  NTSC/PAL, languages, ADB/Telnet), photo tools (film recipes, intervalometer/astro,
+  focus stacking), embedded web server (RAW/JPEG), FTP/SMB/NTP. *Without modifying the firmware.*
+- **Phase 2 — High feasibility**: hidden Picture Profiles (S-Log2, Cine4), Rec.709
+  preview LUT, monitoring (histogram, zebras, false color, waveform), focus aids,
+  cinema guides / virtual horizon / anamorphic desqueeze.
+- **Phase 3 — Medium feasibility**: 80–100 Mbps bitrate, short GOP, NR/sharpening off,
+  silent electronic shutter, thermal thresholds, manual audio gain, clean HDMI.
+- **Phase 4 — Experimental**: menu redesign / remappable `Fn` launcher.
 
-Détail complet : [`docs/roadmap.md`](docs/roadmap.md).
+Full details: [`docs/roadmap.md`](docs/roadmap.md).
 
-## Contraintes matérielles strictes
-Ne **jamais** tenter : 4K, 10-bit, IBIS mécanique, support tactile (limites physiques
-capteur / bus BIONZ X).
+## Strict hardware constraints
+**Never** attempt: 4K, 10-bit, mechanical IBIS, touch support (physical limits of the
+sensor / BIONZ X bus).
 
-**Protocole de validation obligatoire** : toute modif bas niveau ou RAM → d'abord
-validée dans `a6000-qemu` (dump NAND local de l'utilisateur), puis volatile en RAM.
+**Mandatory validation protocol**: any low-level or RAM change → validated first in
+`a6000-qemu` (the user's local NAND dump), then volatile in RAM. Custom firmware follows the
+[gated policy](docs/firmware-policy.md); every real flash needs the owner's explicit go-ahead.
 
-## Dépôts de référence
-Clonés dans `references/` (ignoré par git) — voir [`docs/references.md`](docs/references.md).
-Notamment : `ma1co/Sony-PMCA-RE`, `ma1co/openmemories-ci`, `voxivoid/a6000-qemu`,
+## Reference repositories
+Cloned into `references/` (ignored by git) — see [`docs/references.md`](docs/references.md).
+Notably: `ma1co/Sony-PMCA-RE`, `ma1co/openmemories-ci`, `voxivoid/a6000-qemu`,
 `voxivoid/recipe-lab-sony-pmca`, `CliffVale/sony-a6000-firmware-research`,
 `RafalB82/sony-a6000-re`, `masterflai/pmca-re-reloaded`.
 
-## Sécurité des données
-Aucun binaire Sony propriétaire, dump NAND (`*.bin`, `nflasha*`) ou donnée personnelle
-ne doit être versionné — voir [`.gitignore`](.gitignore).
+## Contributing
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Data safety
+No proprietary Sony binary, NAND dump (`*.bin`, `nflasha*`) or personal data may ever be
+committed — see [`.gitignore`](.gitignore).

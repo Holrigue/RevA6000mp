@@ -1,20 +1,20 @@
 # ram-hooks/
 
-Hooks mémoire **volatils (RAM uniquement)** injectés au démarrage pour modifier le
-comportement du DSP vidéo et de la gestion matérielle. Cœur des **Phases 2 et 3**.
+**Volatile (RAM-only)** memory hooks injected at boot to change the behaviour of the
+video DSP and hardware management. Core of **Phases 2 and 3**.
 
-## Règle absolue de sécurité
-Toute modification ici doit être :
-1. **D'abord validée dans `a6000-qemu`** (avec le dump NAND local de l'utilisateur) ;
-2. **100 % volatile en RAM** — réversible par simple retrait de la batterie ;
-3. **Zéro écriture** sur `nflasha` ou toute partition critique.
+## Absolute safety rule
+Any change here must be:
+1. **Validated first in `a6000-qemu`** (with the user's local NAND dump);
+2. **100 % volatile in RAM** — reversible by simply removing the battery;
+3. **Zero writes** to `nflasha` or any critical partition.
 
-## Périmètre
-- Picture Profiles cachés (S-Log2, Cine4), espaces S-Gamut / Cinema.
-- Tables d'allocation encodeur (bitrate 80–100 Mbps 1080p), structure GOP.
-- Désactivation NR / netteté artificielle dans le pipeline ISP.
-- Obturateur électronique silencieux (test rolling shutter en RAM).
-- Seuils thermiques, gain audio manuel (AGC off), HDMI propre.
+## Scope
+- Hidden Picture Profiles (S-Log2, Cine4), S-Gamut / Cinema color spaces.
+- Encoder allocation tables (80–100 Mbps 1080p bitrate), GOP structure.
+- Disabling NR / artificial sharpening in the ISP pipeline.
+- Silent electronic shutter (rolling-shutter test in RAM).
+- Thermal thresholds, manual audio gain (AGC off), clean HDMI.
 
-> Les images firmware tierces ne doivent **jamais** être flashées : elles servent
-> uniquement de source d'adresses/offsets pour l'injection en RAM dans l'émulateur.
+> Third-party firmware images must **never** be flashed: they only serve as a source of
+> addresses/offsets for RAM injection in the emulator.

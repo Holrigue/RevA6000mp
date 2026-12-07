@@ -1,63 +1,61 @@
-# Protocole de sécurité & de validation (OBLIGATOIRE)
+# Safety & validation protocol (MANDATORY)
 
-Objectif : **zéro brick.** Aucune modification ne touche la NAND critique de façon
-irréversible, et tout le bas niveau est volatile en RAM.
+Goal: **zero bricks.** No change touches the critical NAND irreversibly, and everything
+low-level is volatile in RAM.
 
-## Les 4 règles
+## The 4 rules
 
-1. **Zéro écriture risquée sur `nflasha`** hors de la politique firmware par paliers (règle 4),
-   ni sur aucune partition critique
-   (boot, calibration, `Backup.bin` hors voies documentées). Le débridage système
-   passe uniquement par les mécanismes éprouvés d'`OpenMemories-Tweak`.
-2. **Tout hook bas niveau est 100 % volatile en RAM** — réversible par simple retrait
-   de la batterie. Rien n'est écrit en flash.
-3. **Validation dans `a6000-qemu` AVANT tout test matériel**, avec le dump NAND du
-   propre boîtier de l'utilisateur. Exception honnête : l'émulateur n'exécute pas l'ISP,
-   donc le *rendu* d'un look ne se vérifie que sur le boîtier (voir ci-dessous).
-4. **Firmware personnalisé : uniquement par paliers** (décision de l'utilisateur, 2026-12-03 ;
-   détail dans [`firmware-politique-proposee.md`](firmware-politique-proposee.md)) :
-   - **G0, filet de sécurité :**
-     - 2 dumps vérifiés ;
-     - un kit de récupération (sonde SWD + soudure) ou un boîtier donneur ;
-     - pour chaque paquet, un paquet « retour Sony » (version supérieure, contenu Sony, audité) préparé **avant** ;
-   - **G1 :** statique + démarrage à froid dans `a6000-qemu` (`scripts/fw-lab/`) + audit complet du paquet ;
-   - **G2 :** premier flash réel = canari inoffensif, **sans WBI** (`nflasha5`), avec un retour Sony vérifié ;
-   - **G3 :** un seul changement fonctionnel par paquet.
+1. **Zero risky writes to `nflasha`** outside the gated firmware policy (rule 4), nor to any
+   critical partition (boot, calibration, `Backup.bin` outside documented paths). System
+   unlocking goes exclusively through the proven mechanisms of `OpenMemories-Tweak`.
+2. **Every low-level hook is 100 % volatile in RAM** — reversible by simply removing the
+   battery. Nothing is written to flash.
+3. **Validation in `a6000-qemu` BEFORE any hardware test**, with the NAND dump of the
+   user's own camera. Honest exception: the emulator does not run the ISP, so the
+   *rendering* of a look can only be checked on the camera (see below).
+4. **Custom firmware: gated only** (user decision, 2026-12-03; details in
+   [`firmware-policy.md`](firmware-policy.md)):
+   - **G0, safety net:**
+     - 2 verified dumps;
+     - a recovery kit (SWD probe + soldering) or a donor camera;
+     - for each package, a "back to Sony" package (higher version, Sony content, audited) prepared **beforehand**;
+   - **G1:** static + cold boot in `a6000-qemu` (`scripts/fw-lab/`) + full package audit;
+   - **G2:** first real flash = harmless canary, **without WBI** (`nflasha5`), with a verified Sony return;
+   - **G3:** one single functional change per package.
 
-   **Chaque flash réel exige le feu vert explicite de l'utilisateur.** Jamais : chargeur de démarrage,
-   microcode Darwin, table des partitions. Une voie RAM réversible est toujours préférée quand elle existe.
-   Rappel : sans paquet de retour préparé, un échec de démarrage ne se répare qu'en ouvrant le
-   boîtier (SWD, a6000-fw-decomp R49).
+   **Every real flash requires the user's explicit go-ahead.** Never: bootloader, Darwin
+   microcode, partition table. A reversible RAM path is always preferred when one exists.
+   Reminder: without a prepared return package, a boot failure can only be repaired by opening
+   the camera (SWD, a6000-fw-decomp R49).
 
-## Interdits matériels (limites physiques capteur / bus BIONZ X)
-Ne **jamais** tenter d'implémenter : vidéo **4K**, échantillonnage **10-bit**,
-stabilisation mécanique **IBIS**, support **tactile**.
+## Hardware no-gos (physical limits of the sensor / BIONZ X bus)
+**Never** try to implement: **4K** video, **10-bit** sampling, mechanical **IBIS**
+stabilisation, **touch** support.
 
-## Workflow de validation par modification
+## Validation workflow per change
 
 ```
-  Idée  ─▶  Offset/API documenté (reverse-engineering-notes/ + references/)
-        ─▶  Implémentation
-        ─▶  Test dans a6000-qemu (dump NAND local)         ◀── obligatoire
-        ─▶  [si rendu ISP] test contrôlé sur boîtier, look d'abord sauvegardé
-        ─▶  Documentation du résultat (statut : théorique / qemu-ok / hw-ok)
+  Idea  ─▶  Documented offset/API (reverse-engineering-notes/ + references/)
+        ─▶  Implementation
+        ─▶  Test in a6000-qemu (local NAND dump)           ◀── mandatory
+        ─▶  [if ISP rendering] controlled test on the camera, look backed up first
+        ─▶  Document the result (status: theoretical / qemu-ok / hw-ok)
 ```
 
-- **Sauvegarder avant d'écrire.** Ex. ISP gamma : `gammamod hwdump 0xF3215300 96 orig.bin`
-  et tirer le fichier sur le PC *avant* toute écriture ; la restauration réécrit `orig.bin`.
-- **Accès mémoire verrouillé par défaut.** `gammamod` restreint l'écriture à
-  `0xF3215300..0xF321547F` sauf `-F` : ne lever le verrou qu'avec une adresse vérifiée.
-- **Pire cas = retrait batterie.** Un glitch RAM fige au pire la capture ; le boot suivant
-  est 100 % stock. Aucun état n'est persistant.
+- **Back up before writing.** E.g. ISP gamma: `gammamod hwdump 0xF3215300 96 orig.bin`
+  and pull the file to the PC *before* any write; restoring rewrites `orig.bin`.
+- **Memory access locked by default.** `gammamod` restricts writes to
+  `0xF3215300..0xF321547F` unless `-F`: only lift the lock with a verified address.
+- **Worst case = battery removal.** A RAM glitch at worst freezes capture; the next boot
+  is 100 % stock. No state is persistent.
 
-## Ce qui n'est PAS garanti par l'émulateur
-`a6000-qemu` valide le boot, l'UI, l'USB/PMCA, les boutons, le shell et la recherche
-mémoire — **pas le rendu de l'ISP ni de l'encodeur vidéo**. Les modifications de look,
-de LUT et de pipeline image doivent donc passer par un test final contrôlé sur un boîtier
-que l'utilisateur possède, avec sauvegarde préalable.
+## What the emulator does NOT guarantee
+`a6000-qemu` validates boot, UI, USB/PMCA, buttons, the shell and memory search —
+**not ISP rendering nor the video encoder**. Look, LUT and image-pipeline changes must
+therefore go through a final controlled test on a camera the user owns, with a prior backup.
 
-## Données sensibles — ne jamais committer
-Le dump NAND contient : numéro de série, nom d'appareil, réglages Wi-Fi, visages
-enregistrés. Avec les binaires firmware propriétaires, ils sont tous couverts par
-[`.gitignore`](../.gitignore) (`*.bin`, `nflasha*`, `Backup.bin`, `*.ARW`, clés, `.env`…).
-Les chemins de dump se passent en argument/variable d'environnement, jamais en dur.
+## Sensitive data — never commit
+The NAND dump contains: serial number, device name, Wi-Fi settings, registered faces.
+Together with proprietary firmware binaries, they are all covered by
+[`.gitignore`](../.gitignore) (`*.bin`, `nflasha*`, `Backup.bin`, `*.ARW`, keys, `.env`…).
+Dump paths are passed as arguments/environment variables, never hard-coded.
