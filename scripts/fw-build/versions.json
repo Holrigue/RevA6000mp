@@ -1,8 +1,8 @@
 {
-  "_doc": "Versions firmware du boîtier de l'utilisateur. L'updater n'accepte qu'une version strictement supérieure : chaque installation réelle CONSOMME sa version. À mettre à jour uniquement après un flash réel (feu vert explicite de l'utilisateur, règle 4).",
+  "_doc": "Firmware versions of the user's camera. The updater only accepts a strictly higher version: each real installation CONSUMES its version. Update only after a real flash (explicit go-ahead from the user, rule 4).",
   "installed": "3.21",
   "consumed": [],
   "history": [
-    {"version": "3.21", "content": "Sony officiel", "date": "avant le projet"}
+    {"version": "3.21", "content": "official Sony", "date": "before the project"}
   ]
 }

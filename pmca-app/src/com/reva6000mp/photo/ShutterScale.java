@@ -1,18 +1,18 @@
 /*
- * RevA6000mp — bracketing étendu (backlog #6). GPLv3. Voir LICENSE.
+ * RevA6000mp — extended bracketing (backlog #6). GPLv3. See LICENSE.
  *
- * Échelle des vitesses d'obturation de l'A6000 au tiers d'EV, de 1/4000 à 30 s, telle que
- * l'affiche le boîtier. Une position (index) = 1/3 EV ; +3 = un EV de lumière en plus.
- * Les valeurs suivent l'arrondi Sony (1/13, 0,4 s, 1,3 s, 3,2 s…), comme dans
- * CameraEx.ParametersModifier.getShutterSpeed() qui renvoie une fraction (num, den).
- * Pur Java, testé hors boîtier.
+ * The A6000 shutter speed scale in 1/3 EV steps, from 1/4000 to 30 s, as the camera
+ * shows it. One position (index) = 1/3 EV; +3 = one more EV of light. The values follow
+ * Sony's rounding (1/13, 0.4 s, 1.3 s, 3.2 s…), as in
+ * CameraEx.ParametersModifier.getShutterSpeed(), which returns a fraction (num, den).
+ * Pure Java, tested off-camera.
  */
 package com.reva6000mp.photo;
 
 public final class ShutterScale {
     private ShutterScale() {}
 
-    /** {numérateur, dénominateur} en secondes, de la plus rapide à la plus lente. */
+    /** {numerator, denominator} in seconds, from the fastest to the slowest. */
     private static final int[][] SPEEDS = {
         {1, 4000}, {1, 3200}, {1, 2500}, {1, 2000}, {1, 1600}, {1, 1250}, {1, 1000},
         {1, 800}, {1, 640}, {1, 500}, {1, 400}, {1, 320}, {1, 250}, {1, 200}, {1, 160},
@@ -23,7 +23,7 @@ public final class ShutterScale {
         {25, 1}, {30, 1},
     };
 
-    /** Nombre de positions (1/4000 … 30 s). */
+    /** Number of positions (1/4000 … 30 s). */
     public static int size() {
         return SPEEDS.length;
     }
@@ -41,12 +41,12 @@ public final class ShutterScale {
         return (double) SPEEDS[index][0] / SPEEDS[index][1];
     }
 
-    /** Durée en millisecondes, arrondie (au moins 1). */
+    /** Duration in milliseconds, rounded (at least 1). */
     public static long millis(int index) {
         return Math.max(1L, Math.round(seconds(index) * 1000.0));
     }
 
-    /** Libellé façon boîtier : « 1/250 », « 0.4" », « 30" ». */
+    /** Camera-style label: "1/250", "0.4\"", "30\"". */
     public static String label(int index) {
         check(index);
         int n = SPEEDS[index][0], d = SPEEDS[index][1];
@@ -57,8 +57,8 @@ public final class ShutterScale {
     }
 
     /**
-     * Position la plus proche d'une fraction lue sur le boîtier (comparaison en log, donc en EV).
-     * Renvoie -1 si la valeur sort de l'échelle de plus d'1/6 EV (BULB, valeur invalide…).
+     * Closest position to a fraction read on the camera (log comparison, i.e. in EV).
+     * Returns -1 if the value is off the scale by more than 1/6 EV (BULB, invalid value…).
      */
     public static int indexOf(int num, int den) {
         if (num <= 0 || den <= 0) return -1;
@@ -77,7 +77,7 @@ public final class ShutterScale {
 
     private static void check(int index) {
         if (index < 0 || index >= SPEEDS.length) {
-            throw new IndexOutOfBoundsException("vitesse hors échelle : " + index);
+            throw new IndexOutOfBoundsException("shutter speed off the scale: " + index);
         }
     }
 }

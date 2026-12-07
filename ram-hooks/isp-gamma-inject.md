@@ -1,48 +1,48 @@
-# Injection de la table gamma ISP (Phase 2.1) — procédure RAM
+# ISP gamma table injection (Phase 2.1) — RAM procedure
 
-Relie la **fabrique de table** (`com.reva6000mp.isp.GammaTable`, testée) à
-l'**injection matérielle**. Tout est RAM : **retrait batterie = stock**.
+Connects the **table factory** (`com.reva6000mp.isp.GammaTable`, tested) to the
+**hardware injection**. Everything is in RAM: **battery out = stock**.
 
-> ℹ️ **Pour les Picture Profiles « clés en main », la solution du projet est recipe-lab**
-> (helper `rlisp` : gamma + matrice + gel des setters + persistance au boot, testé A6000 —
-> voir [`../docs/picture-profiles-phase2.md`](../docs/picture-profiles-phase2.md)). Ce qui
-> suit est une procédure **bas niveau d'expérimentation** (gammamod), utile pour tester une
-> courbe seule dans `a6000-qemu`, pas la voie productisée.
+> ℹ️ **For turnkey Picture Profiles, the project's solution is recipe-lab**
+> (`rlisp` helper: gamma + matrix + setter freezing + persistence at boot, tested on A6000 —
+> see [`../docs/picture-profiles-phase2.md`](../docs/picture-profiles-phase2.md)). What
+> follows is a **low-level experimentation** procedure (gammamod), useful to test a single
+> curve in `a6000-qemu`, not the productised path.
 
-> ⚠️ À **valider d'abord dans `a6000-qemu`** (dump NAND requis), puis sur un boîtier
-> que tu possèdes, **avec sauvegarde préalable**. L'émulateur n'exécute pas l'ISP :
-> le *rendu* ne se vérifie que sur le boîtier.
+> ⚠️ To be **validated first in `a6000-qemu`** (NAND dump required), then on a camera
+> you own, **with a prior backup**. The emulator does not run the ISP: the *rendering*
+> can only be checked on the camera.
 
-## 1. Fabriquer la table (PC ou boîtier)
+## 1. Build the table (PC or camera)
 ```java
 int[] t = GammaTable.build(GammaTable.Look.SLOG2, 76.0, GammaTable.Range.LEGAL);
-byte[] bin = GammaTable.toBytes(t);   // 96 u32 little-endian = 384 octets
-// -> écrire bin dans un fichier slog2.bin
+byte[] bin = GammaTable.toBytes(t);   // 96 little-endian u32 = 384 bytes
+// -> write bin to a slog2.bin file
 ```
-(Équivalent PC de référence : `mods/look/make_hwgamma.py slog2`.)
+(Reference PC equivalent: `mods/look/make_hwgamma.py slog2`.)
 
-## 2. Sauvegarder l'original (obligatoire)
+## 2. Back up the original (mandatory)
 ```sh
-gammamod hwdump 0xF3215300 96 /android/hw_orig.bin   # À CONSERVER (tirer aussi sur PC)
+gammamod hwdump 0xF3215300 96 /android/hw_orig.bin   # KEEP THIS (also pull it to the PC)
 ```
 
-## 3. Écrire + geler le writer (sinon le boîtier réécrit la courbe à l'événement)
+## 3. Write + freeze the writer (otherwise the camera rewrites the curve on the next event)
 ```sh
-# écrit une fois puis réécrit pendant 60 s à chaque restauration stock (~50x/s)
+# writes once, then rewrites for 60 s on every stock restore (~50x/s)
 gammamod hwwr 0xF3215300 /android/slog2.bin 60000
 ```
-Pour une tenue permanente : geler le writer gamma (patch RAM `bx lr` à PA `0x83b67414`,
-voir `reverse-engineering-notes/isp/isp-register-map.md`). Réversible.
+To make it stick: freeze the gamma writer (RAM patch `bx lr` at PA `0x83b67414`,
+see `reverse-engineering-notes/isp/isp-register-map.md`). Reversible.
 
-## 4. Restaurer
+## 4. Restore
 ```sh
-gammamod hwwr 0xF3215300 /android/hw_orig.bin        # retour stock
-# ou simplement : retrait batterie
+gammamod hwwr 0xF3215300 /android/hw_orig.bin        # back to stock
+# or simply: remove the battery
 ```
 
-## LUT Rec.709 de prévisualisation (Gamma Display Assist)
-Objectif : afficher une image « normale » sur LCD/EVF pendant qu'on filme en S-Log2.
-Deux pistes à investiguer dans `a6000-qemu` : (a) appliquer la LUT uniquement sur
-l'**overlay d'affichage** (sans toucher le flux enregistré), (b) stage 3D-LUT
-`0x17000..0x17800`. Non encore implémenté — `GammaTable.Look.REC709` fournit déjà
-la courbe de base côté fabrication.
+## Rec.709 preview LUT (Gamma Display Assist)
+Goal: show a "normal" image on the LCD/EVF while shooting in S-Log2.
+Two leads to investigate in `a6000-qemu`: (a) apply the LUT only to the
+**display overlay** (without touching the recorded stream), (b) the 3D-LUT stage
+`0x17000..0x17800`. Not implemented yet — `GammaTable.Look.REC709` already provides
+the base curve on the factory side.

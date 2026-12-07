@@ -1,11 +1,11 @@
 /*
- * RevA6000mp — journal de diagnostic. GPLv3. Voir LICENSE.
+ * RevA6000mp — diagnostic log. GPLv3. See LICENSE.
  *
- * Le vrai A6000 n'offre pas de logcat sans outillage : l'app écrit donc son propre journal sur
- * la carte (REVA/reva-log.txt, jamais servi par /files) et le rend lisible via /api/log (PIN).
- * Une ligne par événement, écrite et vidée tout de suite (un plantage ne la perd pas). Taille
- * bornée : au-delà de MAX_BYTES, le fichier est réduit à sa seconde moitié.
- * Pur Java (testé hors boîtier) ; la glue Android l'alimente en plus de android.util.Log.
+ * The real A6000 has no logcat without tooling: so the app writes its own log on the card
+ * (REVA/reva-log.txt, never served by /files) and makes it readable through /api/log (PIN).
+ * One line per event, written and flushed at once (a crash does not lose it). Bounded size:
+ * beyond MAX_BYTES, the file is cut down to its second half.
+ * Pure Java (tested off-camera); the Android glue feeds it in addition to android.util.Log.
  */
 package com.reva6000mp.web;
 
@@ -34,7 +34,7 @@ public final class DiagLog {
         return file;
     }
 
-    /** Ajoute une ligne horodatée (heure du boîtier + secondes depuis le lancement). */
+    /** Appends a timestamped line (camera time + seconds since start). */
     public synchronized void line(String level, String msg) {
         try {
             File dir = file.getParentFile();
@@ -52,7 +52,7 @@ public final class DiagLog {
                 out.close();
             }
         } catch (IOException ignored) {
-            // carte absente ou en lecture seule : le journal est facultatif
+            // card missing or read-only: the log is optional
         }
     }
 
@@ -70,7 +70,7 @@ public final class DiagLog {
         line("E", msg + "\n" + sw.toString().trim());
     }
 
-    /** Les derniers {@code max} octets du journal (vide si absent). */
+    /** The last {@code max} bytes of the log (empty if missing). */
     public synchronized byte[] tail(int max) throws IOException {
         if (!file.isFile()) return new byte[0];
         RandomAccessFile raf = new RandomAccessFile(file, "r");
@@ -90,7 +90,7 @@ public final class DiagLog {
         byte[] keep = tail((int) (MAX_BYTES / 2));
         OutputStream out = new FileOutputStream(file, false);
         try {
-            out.write(Utf8.bytes("… (journal raccourci)\n"));
+            out.write(Utf8.bytes("… (log truncated)\n"));
             out.write(keep);
         } finally {
             out.close();

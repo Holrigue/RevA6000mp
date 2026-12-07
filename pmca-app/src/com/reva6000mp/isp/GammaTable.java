@@ -1,43 +1,43 @@
 /*
- * RevA6000mp — fabrique de tables gamma ISP (Phase 2.1). GPLv3. Voir LICENSE.
+ * RevA6000mp — ISP gamma table builder (Phase 2.1). GPLv3. See LICENSE.
  *
- * Portage fidèle en Java de a6000-qemu/mods/look/make_hwgamma.py (voxivoid, GPLv3)
- * — lui-même fondé sur la RE de la gamma ISP A6000/A6400 par ivica00/bionz-x-research.
+ * Faithful Java port of a6000-qemu/mods/look/make_hwgamma.py (voxivoid, GPLv3)
+ * — itself based on the reverse engineering of the A6000/A6400 ISP gamma by ivica00/bionz-x-research.
  *
- * Construit la table matérielle de gamma ISP de l'A6000 : 96 x u32, OUTPUT 0..1023
- * à 96 knots d'entrée fixes (linéaire 11 bits, 0..2047), à écrire en SRAM
- * PA 0xF3215300 (via gammamod hwwr). CÔTÉ FABRICATION UNIQUEMENT : l'injection et
- * le rendu se valident dans a6000-qemu puis sur boîtier (protocole de sécurité).
+ * Builds the A6000 hardware ISP gamma table: 96 x u32, OUTPUT 0..1023 at 96 fixed input
+ * knots (11-bit linear, 0..2047), to be written to SRAM PA 0xF3215300 (through gammamod
+ * hwwr). BUILDING SIDE ONLY: injection and rendering are validated in a6000-qemu, then
+ * on the camera (safety protocol).
  *
- * NB (décision projet) : pour les Picture Profiles / S-Log « clés en main »
- * (courbes + gamuts + réglages PP, gel des setters, persistance au boot, testé sur
- * A6000), la solution du projet est recipe-lab (voir docs/picture-profiles-phase2.md).
- * Cette classe reste un UTILITAIRE de génération de courbe, pas cette solution.
+ * NB (project decision): for turnkey Picture Profiles / S-Log (curves + gamuts + PP
+ * settings, frozen setters, persistence at boot, tested on A6000), the project's solution
+ * is recipe-lab (see docs/picture-profiles-phase2.md). This class stays a curve generation
+ * UTILITY, not that solution.
  *
- * ÉCARTS CONNUS vs spec Sony (hérités tels quels de make_hwgamma.py, conservés pour rester
- * octet-identique à la référence) : SLOG2 utilise 219.9 au lieu de 219.0 ; SLOG3 est
- * ré-encodé en 64 + 876*y alors que la formule S-Log3 donne déjà un code 10 bits.
- * recipe-lab (IspProfiles) et LogDisplayAssist suivent la spec (219.0 ; S-Log3 en code direct).
+ * KNOWN DEVIATIONS from Sony's spec (inherited as-is from make_hwgamma.py, kept to stay
+ * byte-identical to the reference): SLOG2 uses 219.9 instead of 219.0; SLOG3 is re-encoded
+ * as 64 + 876*y although the S-Log3 formula already gives a 10-bit code.
+ * recipe-lab (IspProfiles) and LogDisplayAssist follow the spec (219.0; S-Log3 as a direct code).
  *
- * Java pur, aucune dépendance : testable hors boîtier et exécutable sur le Dalvik
- * du boîtier (pour générer la table sans PC).
+ * Plain Java, no dependency: testable off-camera and runnable on the camera's Dalvik
+ * (to build the table without a PC).
  */
 package com.reva6000mp.isp;
 
 public final class GammaTable {
-    /** Nombre d'entrées de la table matérielle. */
+    /** Number of entries of the hardware table. */
     public static final int SIZE = 96;
-    /** Valeur de sortie maximale (10 bits). */
+    /** Maximum output value (10 bits). */
     public static final int MAX_CODE = 1023;
 
-    /** Courbes de transfert disponibles. */
+    /** Available transfer curves. */
     public enum Look { SLOG2, SLOG3, LOGC3, ARRI709, REC709, HLG, SCINETONE,
         MOVIE, STILL, CINE1, CINE2, CINE3, CINE4, IDENTITY }
 
-    /** Plage de codage des courbes log (S-Log) : legal (64..940) ou full (0..1023). */
+    /** Coding range of the log curves (S-Log): legal (64..940) or full (0..1023). */
     public enum Range { LEGAL, FULL }
 
-    /** Les 96 knots d'entrée (linéaire 11 bits), même layout que la table matérielle. */
+    /** The 96 input knots (11-bit linear), same layout as the hardware table. */
     public static final int[] KNOTS = buildKnots();
 
     private GammaTable() {}
@@ -56,7 +56,7 @@ public final class GammaTable {
         return k;
     }
 
-    // ----------------------------------------------------- courbes de transfert
+    // ----------------------------------------------------- transfer curves
 
     static double slog2(double r) {
         double x = r / 0.9;
@@ -96,7 +96,7 @@ public final class GammaTable {
         return Math.pow(clamp01(L), 1.0 / 2.2);
     }
 
-    /** (gamma, headroom, début d'épaule, pente d'épaule) — approximations des PP Sony. */
+    /** (gamma, headroom, shoulder start, shoulder slope) — approximations of Sony's PPs. */
     private static double[] ppParams(Look look) {
         switch (look) {
             case MOVIE: return new double[] {0.45, 1.2, 0.80, 0.35};
@@ -120,7 +120,7 @@ public final class GammaTable {
 
     // ----------------------------------------------------------------- build
 
-    /** Construit la table (96 codes 0..1023), monotone non décroissante, comme le script de référence. */
+    /** Builds the table (96 codes 0..1023), monotonic non-decreasing, like the reference script. */
     public static int[] build(Look look, double greyX, Range range) {
         int[] out = new int[SIZE];
         for (int i = 0; i < SIZE; i++) {
@@ -151,7 +151,7 @@ public final class GammaTable {
         return out;
     }
 
-    /** Sérialise 96 codes en 96 u32 little-endian (384 octets), prêt pour `gammamod hwwr 0xF3215300`. */
+    /** Serialises 96 codes as 96 little-endian u32 (384 bytes), ready for `gammamod hwwr 0xF3215300`. */
     public static byte[] toBytes(int[] table) {
         if (table.length != SIZE) throw new IllegalArgumentException("table size != 96");
         byte[] b = new byte[SIZE * 4];

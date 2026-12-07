@@ -1,12 +1,12 @@
 /*
- * RevA6000mp — sync NAS (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — NAS sync (Phase 1.3). GPLv3. See LICENSE.
  *
- * Client FTP minimal (mode passif) en Java pur : connexion, login, TYPE I,
- * création de dossiers, STOR avec écriture temporaire + renommage. Aucune
- * dépendance externe ni android.* : testable hors boîtier, compatible Dalvik.
+ * Minimal FTP client (passive mode) in plain Java: connect, login, TYPE I, folder creation,
+ * STOR with a temporary write + rename. No external or android.* dependency: testable
+ * off-camera, Dalvik-compatible.
  *
- * Volontairement limité au strict nécessaire pour pousser des fichiers vers un
- * NAS local. Pas de FTPS/TLS (réseau local de confiance ; à ajouter si besoin).
+ * Deliberately limited to what is needed to push files to a local NAS. No FTPS/TLS
+ * (trusted local network; to be added if needed).
  */
 package com.reva6000mp.sync;
 
@@ -30,7 +30,7 @@ public final class FtpClient implements Uploader {
     private final int port;
     private final String user;
     private final String pass;
-    /** Dossier distant de base (séparé par '/'), ex. "A6000". Peut être vide. */
+    /** Base remote folder ('/'-separated), e.g. "A6000". May be empty. */
     private final String baseDir;
     private final int connectTimeoutMs;
     private final int ioTimeoutMs;
@@ -86,8 +86,8 @@ public final class FtpClient implements Uploader {
         } finally {
             closeQuietly(data);
         }
-        // Renommage atomique côté serveur : écrase une éventuelle version partielle précédente.
-        command("DELE " + name);              // ignore l'échec (fichier absent)
+        // Atomic rename on the server: overwrites any earlier partial version.
+        command("DELE " + name);              // ignore the failure (file missing)
         expect(command("RNFR " + tmp), 350);
         expect(command("RNTO " + name), 250);
     }
@@ -102,9 +102,9 @@ public final class FtpClient implements Uploader {
         out = null;
     }
 
-    // ---------------------------------------------------------------- interne
+    // ---------------------------------------------------------------- internal
 
-    /** Crée chaque segment de {@code dir} (MKD, 550 toléré si déjà présent), depuis la racine. */
+    /** Creates each segment of {@code dir} (MKD, 550 tolerated if already there), from the root. */
     private void ensureDirs(String dir) throws IOException {
         if (dir.length() == 0) return;
         expect(command("CWD /"), 250);
@@ -130,7 +130,7 @@ public final class FtpClient implements Uploader {
         return data;
     }
 
-    /** Extrait les 6 octets de « 227 ... (h1,h2,h3,h4,p1,p2) ». */
+    /** Extracts the 6 bytes of "227 ... (h1,h2,h3,h4,p1,p2)". */
     public static int[] parsePasv(String reply) throws FtpException {
         int open = reply.indexOf('(');
         int close = reply.indexOf(')', open + 1);
@@ -160,12 +160,12 @@ public final class FtpClient implements Uploader {
         }
     }
 
-    /** Envoie une commande et renvoie le code de réponse. */
+    /** Sends a command and returns the reply code. */
     private int command(String cmd) throws IOException {
         return code(sendRaw(cmd));
     }
 
-    /** Envoie une commande et renvoie la ligne de réponse finale complète. */
+    /** Sends a command and returns the full final reply line. */
     private String sendRaw(String cmd) throws IOException {
         out.write(cmd);
         out.write("\r\n");
@@ -174,8 +174,8 @@ public final class FtpClient implements Uploader {
     }
 
     /**
-     * Lit une réponse FTP, gérant le format multi-lignes « 220-... \n ... \n 220 fin ».
-     * Renvoie la dernière ligne (code + texte).
+     * Reads an FTP reply, handling the multi-line format "220-... \n ... \n 220 end".
+     * Returns the last line (code + text).
      */
     private String readReply() throws IOException {
         String line = in.readLine();
@@ -209,7 +209,7 @@ public final class FtpClient implements Uploader {
         if (got != wanted) throw new FtpException("expected " + wanted + " got " + got);
     }
 
-    /** Normalise un chemin : '\\'→'/', sans '/' initial/final, segments vides retirés. */
+    /** Normalises a path: '\\'→'/', no leading/trailing '/', empty segments removed. */
     static String normalize(String p) {
         if (p == null) return "";
         p = p.replace('\\', '/');
@@ -233,13 +233,13 @@ public final class FtpClient implements Uploader {
         try { if (s != null) s.close(); } catch (IOException ignored) {}
     }
 
-    /** Erreur de protocole/transfert FTP. */
+    /** FTP protocol/transfer error. */
     public static final class FtpException extends IOException {
         private static final long serialVersionUID = 1L;
         public FtpException(String m) { super(m); }
     }
 
-    // Lecture d'un flux vers un tableau (utilitaire de test/diagnostic).
+    // Reads a stream into an array (test/diagnostic helper).
     static byte[] readAll(InputStream in) throws IOException {
         java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[BUFFER];

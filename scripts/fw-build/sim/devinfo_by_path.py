@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""RevA6000mp — correctif 02 du simulateur : dev-info NAND (SRAM+0x3F00) choisie selon le chemin de démarrage.
+"""RevA6000mp — simulator fix 02: NAND dev-info (SRAM+0x3F00) chosen according to the boot path.
 
-Constat (diagnostic du 2026-12-04, essais D1 à D5 sur des copies de la machine complète d'a6000-fw-decomp) :
-- la carte `sony-a6000` pose à SRAM+0x3F00 les 13 mots relevés dans une WBI 4.11 d'un vrai A6000 (puce de
-  4096 blocs, 0x1000) ; la NAND émulée et l'init_param de l'IRAM décrivent 2048 blocs (0x800) ;
-- la reprise d'une image (WBI, HOT) a besoin de ces valeurs 4.11 (chemin vérifié par a6000-fw-decomp) ;
-- le stage 1, l'updater et le chargeur « bis » re-disposent l'état MUMIN avec cette géométrie : avec les valeurs
-  4.11 la table des partitions devient illisible (« unknown partition table ») ; avec les valeurs d'origine de
-  l'émulateur (fw-lab), démarrage à froid jusqu'à la prise de vue et updater qui voit p1…p23.
+Finding (diagnosis of 2026-12-04, trials D1 to D5 on copies of a6000-fw-decomp's complete machine):
+- the `sony-a6000` board puts at SRAM+0x3F00 the 13 words read from a 4.11 WBI of a real A6000 (4096-block chip,
+  0x1000); the emulated NAND and the IRAM init_param describe 2048 blocks (0x800);
+- resuming an image (WBI, HOT) needs these 4.11 values (path verified by a6000-fw-decomp);
+- stage 1, the updater and the "bis" loader lay out the MUMIN state again with this geometry: with the 4.11 values
+  the partition table becomes unreadable ("unknown partition table"); with the emulator's original values
+  (fw-lab), cold boot up to shooting mode and an updater that sees p1…p23.
 
-Correctif : deux tableaux, et à chaque reset, une fois le chemin connu dans a6k_boot_reset, la carte réécrit le
-blob ROM « a6k.nand-devinfo » (rom_reset le recopie en SRAM APRÈS a6k_boot_reset, comme a6k_handoff_keep_live) :
-  image reprise (HOT, A6KW)              → valeurs 4.11 (comportement d'origine inchangé) ;
-  stage 1, stage 2 (NAND, A6KB/updater) → valeurs fw-lab.
+Fix: two arrays, and on each reset, once the path is known in a6k_boot_reset, the board rewrites the ROM blob
+"a6k.nand-devinfo" (rom_reset copies it to SRAM AFTER a6k_boot_reset, like a6k_handoff_keep_live):
+  resumed image (HOT, A6KW)              → 4.11 values (original behaviour unchanged);
+  stage 1, stage 2 (NAND, A6KB/updater) → fw-lab values.
 
-Modifie par ancres exactes (chacune doit apparaître une seule fois) un fichier sony_a6000.c d'une COPIE dédiée de la
-machine (montar-reva.sh) ; jamais la machine d'origine ni les dépôts de référence. Idempotent.
-Usage : devinfo_par_chemin.py CHEMIN/sony_a6000.c [--check]
+Patches, through exact anchors (each must appear exactly once), a sony_a6000.c file of a DEDICATED COPY of the
+machine (montar-reva.sh); never the original machine nor the reference repos. Idempotent.
+The inserted C code and the marker are kept byte-identical to the first version (French comments included), so an
+already-patched copy is recognised and never patched twice.
+Usage: devinfo_by_path.py PATH/sony_a6000.c [--check]
 """
 from __future__ import annotations
 
@@ -26,10 +28,10 @@ from pathlib import Path
 
 MARK = "RevA6000mp:02-devinfo-par-chemin"
 DEVINFO_PA, NWORDS = 0x3F00, 13
-# valeurs de la carte (WBI 4.11 d'un vrai A6000), lignes 4371-4374 de sony_a6000.c (a6k-emulator@28455f9 + 01)
+# board values (4.11 WBI of a real A6000), lines 4371-4374 of sony_a6000.c (a6k-emulator@28455f9 + 01)
 WBI = (0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00001000, 0x00000056, 0x00000005, 0x000186a0,
        0x00000001, 0, 0, 0, 0x00000001)
-# valeurs d'origine de l'émulateur (a6000-qemu fw-lab), cohérentes avec l'init_param IRAM (mots 50-54)
+# emulator's original values (a6000-qemu fw-lab), consistent with the IRAM init_param (words 50-54)
 FROID = (0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00000800, 0x0000002e, 0x00000005, 0x0000c350,
          0, 0, 0, 0, 0x00000004)
 
@@ -82,21 +84,21 @@ class PatchError(Exception):
 def _once(text: str, anchor: str, what: str) -> int:
     n = text.count(anchor)
     if n != 1:
-        raise PatchError(f"ancre « {what} » trouvée {n} fois (1 attendue) : source inattendue, rien n'est modifié")
+        raise PatchError(f"anchor \"{what}\" found {n} times (1 expected): unexpected source, nothing changed")
     return text.index(anchor)
 
 
 def patch(text: str) -> tuple[str, bool]:
-    """(texte, modifié?). Lève PatchError si la source ne correspond pas à a6k-emulator@28455f9 + 01."""
+    """(text, changed?). Raises PatchError if the source does not match a6k-emulator@28455f9 + 01."""
     if MARK in text:
         if text.count(MARK) != 2 or CALL not in text:
-            raise PatchError("correctif 02 partiellement présent : repartir d'une copie propre")
+            raise PatchError("fix 02 partially present: start again from a clean copy")
         return text, False
-    _once(text, ANCHOR_BLOB, "blob a6k.nand-devinfo")
-    _once(text, ANCHOR_BLOB_VALUES, "valeurs 4.11 de la dev-info")
-    i = _once(text, ANCHOR_FUNC, "définition de a6k_boot_reset")
+    _once(text, ANCHOR_BLOB, "a6k.nand-devinfo blob")
+    _once(text, ANCHOR_BLOB_VALUES, "4.11 dev-info values")
+    i = _once(text, ANCHOR_FUNC, "a6k_boot_reset definition")
     text = text[:i] + HELPER + text[i:]
-    j = _once(text, ANCHOR_CALL, "point de décision hot dans a6k_boot_reset")
+    j = _once(text, ANCHOR_CALL, "hot decision point in a6k_boot_reset")
     k = j + ANCHOR_CALL.index("    if (hot) {\n")
     return text[:k] + CALL + text[k:], True
 
@@ -104,18 +106,18 @@ def patch(text: str) -> tuple[str, bool]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("source", type=Path)
-    ap.add_argument("--check", action="store_true", help="vérifier sans écrire")
+    ap.add_argument("--check", action="store_true", help="check without writing")
     a = ap.parse_args(argv)
     src = a.source.read_text(encoding="utf-8")
     try:
         new, changed = patch(src)
     except PatchError as e:
-        print(f"devinfo_par_chemin : {e}", file=sys.stderr)
+        print(f"devinfo_by_path: {e}", file=sys.stderr)
         return 1
     if changed and not a.check:
         a.source.write_text(new, encoding="utf-8")
-    print("devinfo_par_chemin : " + ("déjà appliqué" if not changed else
-                                     "applicable" if a.check else "appliqué"))
+    print("devinfo_by_path: " + ("already applied" if not changed else
+                                  "applicable" if a.check else "applied"))
     return 0
 
 

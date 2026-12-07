@@ -1,13 +1,13 @@
 /*
- * RevA6000mp — overlay de monitoring (Phase 2.2), glue Android. GPLv3. Voir LICENSE.
+ * RevA6000mp — monitoring overlay (Phase 2.2), glue Android. GPLv3. See LICENSE.
  *
- * Vue transparente qui dessine par-dessus le live-view les aides calculées par les
- * cœurs com.reva6000mp.monitor. Les cœurs sont testés ; CE dessin dépend d'android.*
- * et n'est pas compilé/testé ici — À VALIDER dans a6000-qemu puis sur boîtier (le hook
- * live-view et la composition avec l'image réelle ne se vérifient que là).
+ * Transparent view that draws, over the live view, the aids computed by the
+ * com.reva6000mp.monitor cores. The cores are tested; THIS drawing depends on android.*
+ * and is not compiled/tested here — TO VALIDATE in a6000-qemu, then on the camera (the
+ * live-view hook and the composition with the real image can only be checked there).
  *
- * Alimentation : l'activité appelle setLumaFrame(...) à chaque image du live-view
- * (plan Y), setGravity(...) depuis le capteur, puis invalidate().
+ * Feeding: the activity calls setLumaFrame(...) for each live-view frame (Y plane),
+ * setGravity(...) from the sensor, then invalidate().
  */
 package com.reva6000mp.app;
 
@@ -31,22 +31,22 @@ import com.reva6000mp.monitor.Zebra;
 
 public final class MonitorOverlayView extends View {
 
-    /** Options d'affichage, basculées depuis le menu de l'app. */
+    /** Display options, toggled from the app menu. */
     public static final class Options {
         public boolean histogram = true;
         public boolean waveform = false;
         public boolean level = true;
         public boolean guides = false;
         public double guidesAspect = FramingGuides.R_239;
-        public boolean zebraHigh = false;     // écrêtage (>= zebraHighPct)
+        public boolean zebraHigh = false;     // clipping (>= zebraHighPct)
         public double zebraHighPct = 100.0;
-        public boolean zebraSkin = false;     // bande tons chair
+        public boolean zebraSkin = false;     // skin-tone band
         public boolean falseColor = false;
         public boolean peaking = false;
         public int peakingThreshold = 60;
         /**
-         * Aide à la visée log : null = désactivée ; SLOG2/SLOG3 = afficher une vue Rec.709
-         * de l'image log (profil appliqué par recipe-lab). L'enregistrement reste en log.
+         * Log viewing assist: null = off; SLOG2/SLOG3 = show a Rec.709 view of the log image
+         * (profile applied by recipe-lab). The recording stays in log.
          */
         public LogDisplayAssist.Curve logAssist = null;
         public double logAssistStops = 0.0;
@@ -55,9 +55,9 @@ public final class MonitorOverlayView extends View {
     private final Options opt = new Options();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private LumaFrame luma;
-    private RgbFrame rgb;                 // optionnel : aperçu couleur pour l'aide log
-    private LogDisplayAssist assist;      // LUT mise en cache (recalculée si l'option change)
-    private double gx, gy = -1, gz; // gravité par défaut : à plat
+    private RgbFrame rgb;                 // optional: colour preview for the log assist
+    private LogDisplayAssist assist;      // cached LUT (rebuilt when the option changes)
+    private double gx, gy = -1, gz; // default gravity: level
 
     public MonitorOverlayView(Context c) {
         super(c);
@@ -71,7 +71,7 @@ public final class MonitorOverlayView extends View {
         this.luma = f;
     }
 
-    /** Image couleur du live-view si la source sait la fournir (sinon l'aide log est monochrome). */
+    /** Colour live-view image if the source can provide it (otherwise the log assist is monochrome). */
     public void setRgbFrame(RgbFrame f) {
         this.rgb = f;
     }
@@ -85,13 +85,13 @@ public final class MonitorOverlayView extends View {
         int vw = getWidth(), vh = getHeight();
         if (vw <= 0 || vh <= 0) return;
 
-        // 0) Aide à la visée log : vue Rec.709 en fond (avant les autres overlays).
+        // 0) Log viewing assist: Rec.709 view as the background (before the other overlays).
         if (opt.logAssist != null && (rgb != null || luma != null)) drawLogAssist(canvas, vw, vh);
-        // 1) Overlays pixel (zebra / false color / peaking) composés dans un bitmap.
+        // 1) Pixel overlays (zebra / false color / peaking) composed in a bitmap.
         if (luma != null && (opt.zebraHigh || opt.zebraSkin || opt.falseColor || opt.peaking)) {
             drawPixelOverlay(canvas, vw, vh);
         }
-        // 2) Overlays vectoriels.
+        // 2) Vector overlays.
         if (opt.guides) drawGuides(canvas, vw, vh);
         if (opt.level) drawLevel(canvas, vw, vh);
         if (luma != null && opt.histogram) drawHistogram(canvas, vw, vh);
@@ -100,7 +100,7 @@ public final class MonitorOverlayView extends View {
 
     private void drawPixelOverlay(Canvas canvas, int vw, int vh) {
         int w = luma.width, h = luma.height;
-        int[] argb = new int[w * h];               // transparent par défaut
+        int[] argb = new int[w * h];               // transparent by default
         if (opt.falseColor) {
             int[] lut = new FalseColor().lut();
             for (int i = 0; i < argb.length; i++) argb[i] = lut[luma.luma[i] & 0xff];
@@ -108,12 +108,12 @@ public final class MonitorOverlayView extends View {
         if (opt.peaking) {
             FocusPeaking fp = new FocusPeaking(opt.peakingThreshold);
             boolean[] m = fp.mask(luma);
-            for (int i = 0; i < m.length; i++) if (m[i]) argb[i] = 0xFFFF0000; // rouge
+            for (int i = 0; i < m.length; i++) if (m[i]) argb[i] = 0xFFFF0000; // red
         }
         if (opt.zebraHigh) stripe(argb, Zebra.threshold(opt.zebraHighPct), 0xA0FFFFFF);
         if (opt.zebraSkin) stripe(argb, Zebra.band(70.0, 5.0), 0xA000FF00);
         Bitmap bmp = Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888);
-        // mise à l'échelle sur toute la vue
+        // scaled to the whole view
         android.graphics.Rect src = new android.graphics.Rect(0, 0, w, h);
         android.graphics.Rect dst = new android.graphics.Rect(0, 0, vw, vh);
         canvas.drawBitmap(bmp, src, dst, null);
@@ -162,7 +162,7 @@ public final class MonitorOverlayView extends View {
         FramingGuides.Rect r = FramingGuides.fit(vw, vh, opt.guidesAspect);
         paint.setColor(0xA0000000);
         paint.setStyle(Paint.Style.FILL);
-        // bandes
+        // bars
         if (r.y > 0) {
             canvas.drawRect(0, 0, vw, r.y, paint);
             canvas.drawRect(0, r.y + r.h, vw, vh, paint);

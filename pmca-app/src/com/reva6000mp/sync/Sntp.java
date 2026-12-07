@@ -1,10 +1,10 @@
 /*
- * RevA6000mp — sync horloge (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — clock sync (Phase 1.3). GPLv3. See LICENSE.
  *
- * Client SNTP (RFC 2030) en Java pur : interroge un serveur NTP et calcule
- * l'heure correcte et le décalage de l'horloge locale. Il NE règle PAS l'horloge
- * (régler l'heure du boîtier passe par la glue Android / un appel root ou Scalar) :
- * il fournit la valeur de référence et le décalage à appliquer.
+ * SNTP client (RFC 2030) in plain Java: queries an NTP server and computes the correct
+ * time and the offset of the local clock. It does NOT set the clock (setting the camera
+ * time goes through the Android glue / a root or Scalar call): it provides the reference
+ * value and the offset to apply.
  */
 package com.reva6000mp.sync;
 
@@ -14,19 +14,19 @@ import java.net.InetAddress;
 import java.net.SocketTimeoutException;
 
 public final class Sntp {
-    /** Secondes entre 1900-01-01 (époque NTP) et 1970-01-01 (époque Unix). */
+    /** Seconds between 1900-01-01 (NTP epoch) and 1970-01-01 (Unix epoch). */
     private static final long NTP_UNIX_OFFSET_SEC = 2208988800L;
     private static final int NTP_PORT = 123;
     private static final int PACKET_LEN = 48;
 
     public static final class TimeResult {
-        /** Heure NTP du serveur, en millisecondes epoch Unix. */
+        /** Server NTP time, in Unix epoch milliseconds. */
         public final long ntpTimeMillis;
-        /** Décalage à ajouter à l'horloge locale pour la corriger (ms). */
+        /** Offset to add to the local clock to correct it (ms). */
         public final long offsetMillis;
-        /** Durée aller-retour mesurée (ms). */
+        /** Measured round-trip time (ms). */
         public final long roundTripMillis;
-        /** Strate du serveur (1-15 ; 0 = « kiss-o'-death » / invalide). */
+        /** Server stratum (1-15; 0 = "kiss-o'-death" / invalid). */
         public final int stratum;
 
         TimeResult(long ntpTimeMillis, long offsetMillis, long roundTripMillis, int stratum) {
@@ -39,7 +39,7 @@ public final class Sntp {
 
     private Sntp() {}
 
-    /** Interroge {@code host} (ex. "pool.ntp.org"). {@code timeoutMs} borne l'attente. */
+    /** Queries {@code host} (e.g. "pool.ntp.org"). {@code timeoutMs} bounds the wait. */
     public static TimeResult request(String host, int timeoutMs) throws java.io.IOException {
         return request(host, NTP_PORT, timeoutMs);
     }
@@ -56,21 +56,21 @@ public final class Sntp {
             buf[0] = 0x1B;
 
             long t1 = System.currentTimeMillis();
-            writeTimestamp(buf, 40, t1);                 // Transmit Timestamp (origin côté client)
+            writeTimestamp(buf, 40, t1);                 // Transmit Timestamp (client-side origin)
             socket.send(new DatagramPacket(buf, buf.length, addr, port));
 
             DatagramPacket resp = new DatagramPacket(new byte[PACKET_LEN], PACKET_LEN);
             socket.receive(resp);
             long t4 = System.currentTimeMillis();
 
-            if (resp.getLength() < PACKET_LEN) throw new java.io.IOException("réponse NTP trop courte");
+            if (resp.getLength() < PACKET_LEN) throw new java.io.IOException("NTP response too short");
             byte[] data = resp.getData();
             validate(buf, data, addr, resp.getAddress());
             int stratum = data[1] & 0xff;
-            long t2 = readTimestamp(data, 32);           // Receive Timestamp (arrivée serveur)
-            long t3 = readTimestamp(data, 40);            // Transmit Timestamp (départ serveur)
+            long t2 = readTimestamp(data, 32);           // Receive Timestamp (server arrival)
+            long t3 = readTimestamp(data, 40);            // Transmit Timestamp (server departure)
 
-            // RFC 2030 : offset = ((t2 - t1) + (t3 - t4)) / 2 ; délai = (t4 - t1) - (t3 - t2)
+            // RFC 2030: offset = ((t2 - t1) + (t3 - t4)) / 2; delay = (t4 - t1) - (t3 - t2)
             long offset = ((t2 - t1) + (t3 - t4)) / 2;
             long delay = (t4 - t1) - (t3 - t2);
             long ntpNow = t4 + offset;
@@ -81,26 +81,26 @@ public final class Sntp {
     }
 
     /**
-     * Rejette les réponses inutilisables plutôt que de renvoyer un décalage absurde :
-     * mauvaise source, mode != serveur/broadcast, « kiss-o'-death » (strate 0) ou strate
-     * invalide (>= 16), horloge serveur non synchronisée (LI = 3), timestamps nuls, ou
-     * originate qui ne reprend pas notre transmit (réponse non liée à notre requête).
+     * Rejects unusable responses rather than returning an absurd offset: wrong source,
+     * mode != server/broadcast, "kiss-o'-death" (stratum 0) or invalid stratum (>= 16),
+     * unsynchronised server clock (LI = 3), zero timestamps, or an originate that does not
+     * echo our transmit (response unrelated to our request).
      */
     static void validate(byte[] request, byte[] data, InetAddress expected, InetAddress from)
             throws java.io.IOException {
         if (from != null && expected != null && !expected.equals(from))
-            throw new java.io.IOException("réponse NTP d'une autre source : " + from);
+            throw new java.io.IOException("NTP response from another source: " + from);
         int li = (data[0] >> 6) & 0x3;
         int mode = data[0] & 0x7;
         int stratum = data[1] & 0xff;
-        if (mode != 4 && mode != 5) throw new java.io.IOException("mode NTP inattendu : " + mode);
-        if (stratum == 0) throw new java.io.IOException("NTP kiss-o'-death (strate 0)");
-        if (stratum >= 16) throw new java.io.IOException("strate NTP invalide : " + stratum);
-        if (li == 3) throw new java.io.IOException("serveur NTP non synchronisé (LI=3)");
+        if (mode != 4 && mode != 5) throw new java.io.IOException("unexpected NTP mode: " + mode);
+        if (stratum == 0) throw new java.io.IOException("NTP kiss-o'-death (stratum 0)");
+        if (stratum >= 16) throw new java.io.IOException("invalid NTP stratum: " + stratum);
+        if (li == 3) throw new java.io.IOException("NTP server not synchronised (LI=3)");
         if (isZero(data, 40, 8) || isZero(data, 32, 8))
-            throw new java.io.IOException("timestamps NTP nuls");
+            throw new java.io.IOException("zero NTP timestamps");
         for (int i = 0; i < 8; i++) {
-            if (data[24 + i] != request[40 + i]) throw new java.io.IOException("originate NTP non apparié");
+            if (data[24 + i] != request[40 + i]) throw new java.io.IOException("NTP originate does not match");
         }
     }
 
@@ -109,7 +109,7 @@ public final class Sntp {
         return true;
     }
 
-    /** Lit un timestamp NTP 64 bits (depuis {@code off}) en millisecondes epoch Unix. */
+    /** Reads a 64-bit NTP timestamp (from {@code off}) as Unix epoch milliseconds. */
     public static long readTimestamp(byte[] b, int off) {
         long seconds = readUint32(b, off);
         long fraction = readUint32(b, off + 4);
@@ -119,7 +119,7 @@ public final class Sntp {
         return unixSec * 1000L + millisFrac;
     }
 
-    /** Écrit une heure epoch Unix (ms) comme timestamp NTP 64 bits à {@code off}. */
+    /** Writes a Unix epoch time (ms) as a 64-bit NTP timestamp at {@code off}. */
     public static void writeTimestamp(byte[] b, int off, long unixMillis) {
         long unixSec = unixMillis / 1000L;
         long millis = unixMillis % 1000L;

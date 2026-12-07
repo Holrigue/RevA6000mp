@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
-"""RevA6000mp — banc d'essai firmware, ÉMULATEUR UNIQUEMENT (jamais de flash sur le boîtier).
+"""RevA6000mp — firmware test bench, EMULATOR ONLY (never flashed to the camera).
 
-Modifie /usr (nflasha15) dans une COPIE du dump NAND, pour démarrer cette copie dans a6000-qemu.
-Le dump d'origine est ouvert en lecture seule ; rien n'est écrit dans le dépôt.
+Modifies /usr (nflasha15) in a COPY of the NAND dump, to boot that copy in a6000-qemu.
+The original dump is opened read-only; nothing is written into the repository.
 
-Pourquoi le dump et pas l'updater : provision.sh d'a6000-qemu écrit le DUMP entier dans la NAND
-émulée (l'updater ne fournit que le noyau du provisioning). /usr vient donc du dump.
+Why the dump and not the updater: a6000-qemu's provision.sh writes the WHOLE dump into the emulated
+NAND (the updater only provides the provisioning kernel). So /usr comes from the dump.
 
-Chaîne (sources : sony-a6000-re docs 02/03/12 ; a6000-fw-decomp docs/gui g09/g11/g22 et
-scripts/e25_27/tpzl.py, MIT) :
-  dump[0x08B40000, 100 Mio] --TPZL--> ext2 (155 516 928 o, blocs 1 Kio)
-  ext2 --octets du fichier remplacés SUR PLACE, même taille--> ext2'   (métadonnées identiques)
-  ext2' --tpzl.patch_decompressed (encodeur corrigé + hardware_violations)--> TPZL'
-        (+ si possible : même table TPZL, blocs modifiés replacés à leur décalage d'origine)
-  copie du dump avec TPZL'  -->  scripts/fw-lab/run-mod.sh (NAND émulée séparée)
+Chain (sources: sony-a6000-re docs 02/03/12; a6000-fw-decomp docs/gui g09/g11/g22 and
+scripts/e25_27/tpzl.py, MIT):
+  dump[0x08B40000, 100 MiB] --TPZL--> ext2 (155,516,928 B, 1 KiB blocks)
+  ext2 --file bytes replaced IN PLACE, same size--> ext2'   (identical metadata)
+  ext2' --tpzl.patch_decompressed (fixed encoder + hardware_violations)--> TPZL'
+        (+ if possible: same TPZL table, modified blocks put back at their original offset)
+  dump copy with TPZL'  -->  scripts/fw-lab/run-mod.sh (separate emulated NAND)
 
-ATTENTION (a6000-fw-decomp g22/g11) : sur le VRAI boîtier, 6/6 /usr reconstruits n'ont pas démarré,
-parce que le démarrage normal reprend l'image de démarrage à chaud (WBI, nflasha5) qui garde la table
-et les caches du /usr de Sony. a6000-qemu démarre à froid : un succès ici ne prouve PAS qu'un flash
-réel démarrerait. Ce banc reste un banc d'émulateur.
+WARNING (a6000-fw-decomp g22/g11): on the REAL camera, 6/6 rebuilt /usr images did not boot,
+because normal boot resumes the warm-boot image (WBI, nflasha5), which keeps the table and caches
+of Sony's /usr. a6000-qemu cold-boots: a success here does NOT prove that a real flash would boot.
+This bench remains an emulator bench.
 
-Commandes :
-  check    --dump D [--fw DIR]        TPZL valide, CRC = updater 3.21, identique à l'updater,
-                                       reconstruction sans modification identique, ext2 lisible
-  ls       --dump D [--grep TXT] [--max-size N]   fichiers de /usr
-  cat      --dump D PATH              contenu d'un fichier de /usr
-  patch    --dump D --out COPIE --file PATH --find TXT --replace TXT [--member-out IMG]
-           --member-out : écrit aussi le nouveau membre nflasha15 (TPZL, forme du paquet
-           Sony) pour scripts/fw-build/fwbuild.py pair --change nflasha15 --image IMG
-  selftest                             chaîne complète sur un ext2 synthétique (aucun fichier Sony)
+Commands:
+  check    --dump D [--fw DIR]        valid TPZL, CRC = updater 3.21, identical to the updater,
+                                       unmodified rebuild identical, ext2 readable
+  ls       --dump D [--grep TXT] [--max-size N]   files in /usr
+  cat      --dump D PATH              contents of a /usr file
+  patch    --dump D --out COPY --file PATH --find TXT --replace TXT [--member-out IMG]
+           --member-out: also writes the new nflasha15 member (TPZL, in Sony's package
+           shape) for scripts/fw-build/fwbuild.py pair --change nflasha15 --image IMG
+  selftest                             full chain on a synthetic ext2 (no Sony file)
 """
 from __future__ import annotations
 
@@ -53,14 +53,14 @@ import ext2  # noqa: E402
 try:
     from e25_27 import tpzl  # noqa: E402  (a6000-fw-decomp, MIT)
 except ImportError:
-    sys.exit("tpzl.py introuvable : lancer scripts/fetch-references.sh (a6000-fw-decomp)")
+    sys.exit("tpzl.py not found: run scripts/fetch-references.sh (a6000-fw-decomp)")
 
-# Table des partitions de l'A6000 (partinf.conf, sony-a6000-re doc 02).
+# A6000 partition table (partinf.conf, sony-a6000-re doc 02).
 NFLASHA15_OFFSET = 0x08B40000
 NFLASHA15_SIZE = 100 * 1024 * 1024
-NFLASHA15_UPDATER_CRC = 0xDF198ECD      # part_image.sum de la mise à jour 3.21
+NFLASHA15_UPDATER_CRC = 0xDF198ECD      # part_image.sum of the 3.21 update
 NFLASHA15_UPDATER_LEN = 84042977
-WORK = os.path.join(REPO, "references", "a6000-qemu", "state", "fw-lab")   # hors git
+WORK = os.path.join(REPO, "references", "a6000-qemu", "state", "fw-lab")   # outside git
 PROTECTED = ("a6000.nand", "a6000.nand.pristine")
 
 
@@ -73,10 +73,10 @@ def sha256(data: bytes) -> str:
 
 
 def read_region(dump: str, offset: int, size: int) -> bytes:
-    with open(dump, "rb") as f:                       # lecture seule
+    with open(dump, "rb") as f:                       # read-only
         f.seek(0, os.SEEK_END)
         if f.tell() < offset + size:
-            raise SystemExit(f"dump trop court ({f.tell()} o) pour la région 0x{offset:x}+0x{size:x}")
+            raise SystemExit(f"dump too short ({f.tell()} B) for region 0x{offset:x}+0x{size:x}")
         f.seek(offset)
         return f.read(size)
 
@@ -86,7 +86,7 @@ def tpzl_end(img: "tpzl.TpzlImage") -> int:
 
 
 def load(dump: str, offset: int, size: int, cache: bool = True):
-    """(région brute, image TPZL, /usr décompressé). Le décompressé est mis en cache hors du dépôt."""
+    """(raw region, TPZL image, decompressed /usr). The decompressed image is cached outside the repo."""
     region = read_region(dump, offset, size)
     img = tpzl.TpzlImage.parse(region)
     key = sha256(region[:tpzl_end(img)])[:16]
@@ -94,7 +94,7 @@ def load(dump: str, offset: int, size: int, cache: bool = True):
     if cache and os.path.isfile(path):
         data = open(path, "rb").read()
     else:
-        log(f"décompression TPZL ({len(img.entries)} blocs)…")
+        log(f"TPZL decompression ({len(img.entries)} blocks)…")
         data = img.decompressed()
         if cache:
             os.makedirs(WORK, exist_ok=True)
@@ -108,29 +108,29 @@ def cmd_check(a) -> int:
     region, img, data = load(a.dump, a.offset, a.size, not a.no_cache)
     end = tpzl_end(img)
     part = region[:end]
-    log(f"TPZL : {len(img.entries)} blocs de {img.block_size} o, {end} o, sha256 {sha256(part)[:16]}…")
+    log(f"TPZL: {len(img.entries)} blocks of {img.block_size} B, {end} B, sha256 {sha256(part)[:16]}…")
     viol = tpzl.hardware_violations(img)
-    log(f"contraintes matérielles (Loader3/ARM7/LDEC) : {'OK' if not viol else viol[:3]}")
+    log(f"hardware constraints (Loader3/ARM7/LDEC): {'OK' if not viol else viol[:3]}")
     crc = zlib.crc32(region[:NFLASHA15_UPDATER_LEN]) & 0xFFFFFFFF
-    log(f"CRC32 des {NFLASHA15_UPDATER_LEN} premiers octets : {crc:08x} "
-        f"({'= updater 3.21' if crc == NFLASHA15_UPDATER_CRC else 'différent de updater 3.21 df198ecd'})")
+    log(f"CRC32 of the first {NFLASHA15_UPDATER_LEN} bytes: {crc:08x} "
+        f"({'= updater 3.21' if crc == NFLASHA15_UPDATER_CRC else 'differs from updater 3.21 df198ecd'})")
     if a.fw:
         p = os.path.join(a.fw, "unpacked", "firmware.tar_unpacked", "0700_part_image", "dev", "nflasha15")
         if os.path.isfile(p):
             ref = open(p, "rb").read()
-            log(f"identique à l'image nflasha15 de l'updater ({len(ref)} o) : {'OUI' if region[:len(ref)] == ref else 'NON'}")
+            log(f"identical to the updater's nflasha15 image ({len(ref)} B): {'YES' if region[:len(ref)] == ref else 'NO'}")
         else:
-            log(f"(image updater introuvable : {p})")
+            log(f"(updater image not found: {p})")
     rebuilt, _info = tpzl.rebuild(img, {0: data[:img.block_size]}, workers=1)
     same = rebuilt == part
-    log(f"reconstruction sans modification identique à l'octet : {'OUI' if same else 'NON'}")
+    log(f"unmodified rebuild byte-identical: {'YES' if same else 'NO'}")
     try:
         fs = ext2.Ext2(data)
     except ext2.Ext2Error as e:
-        log(f"ext2 non reconnu : {e}")
+        log(f"ext2 not recognised: {e}")
         return 1
     files = [e for e in fs.entries() if e.is_file]
-    log(f"ext2 : {fs.blocks_count} blocs de {fs.bs} o ({fs.size} o), {len(files)} fichiers")
+    log(f"ext2: {fs.blocks_count} blocks of {fs.bs} B ({fs.size} B), {len(files)} files")
     return 0 if (not viol and same) else 1
 
 
@@ -154,15 +154,15 @@ def cmd_cat(a) -> int:
 def guard_out(out: str, dump: str) -> None:
     out_abs = os.path.abspath(out)
     if os.path.exists(out_abs):
-        raise SystemExit(f"refus : {out} existe déjà (jamais d'écrasement)")
+        raise SystemExit(f"refused: {out} already exists (never overwritten)")
     if os.path.abspath(dump) == out_abs or os.path.basename(out_abs) in PROTECTED:
-        raise SystemExit("refus : la sortie doit être une NOUVELLE copie, pas le dump ni la NAND d'origine")
+        raise SystemExit("refused: the output must be a NEW copy, not the dump or the original NAND")
     if out_abs.startswith(REPO + os.sep) and not out_abs.startswith(os.path.join(REPO, "references") + os.sep):
-        raise SystemExit("refus : pas de copie du dump dans le dépôt (données perso)")
+        raise SystemExit("refused: no dump copy inside the repository (personal data)")
 
 
 def keep_layout(img, rebuilt: bytes, changed: list[int]) -> bytes | None:
-    """Même table TPZL que Sony si chaque bloc recompressé tient dans son emplacement d'origine."""
+    """Same TPZL table as Sony's if each recompressed block fits in its original slot."""
     new = tpzl.TpzlImage.parse(rebuilt)
     out = bytearray(img.data[:tpzl_end(img)])
     for i in changed:
@@ -175,39 +175,39 @@ def keep_layout(img, rebuilt: bytes, changed: list[int]) -> bytes | None:
 
 
 def patch_partition(region: bytes, img, data: bytes, path: str, find: bytes, replace: bytes):
-    """Nouvelle région (même taille) + rapport. Toutes les vérifications avant d'écrire quoi que ce soit."""
+    """New region (same size) + report. Every check runs before anything is written."""
     if len(find) != len(replace):
-        raise SystemExit("--find et --replace doivent avoir la même longueur (en octets)")
+        raise SystemExit("--find and --replace must have the same length (in bytes)")
     fs = ext2.Ext2(data)
     old = fs.read(path)
     if old.count(find) != 1:
-        raise SystemExit(f"« {find.decode(errors='replace')} » doit apparaître exactement 1 fois "
-                         f"dans {path} (trouvé {old.count(find)} fois)")
+        raise SystemExit(f"\"{find.decode(errors='replace')}\" must appear exactly once "
+                         f"in {path} (found {old.count(find)} times)")
     new = old.replace(find, replace)
     new_fs, touched = fs.patch_file(path, new)
-    rebuilt, info = tpzl.patch_decompressed(img, new_fs)        # lève si une contrainte matérielle casse
+    rebuilt, info = tpzl.patch_decompressed(img, new_fs)        # raises if a hardware constraint breaks
     changed = [i["block"] for i in info if i["recompressed"]]
     same_toc = keep_layout(img, rebuilt, changed)
     new_tpzl = same_toc if same_toc is not None else rebuilt
     if len(new_tpzl) > len(region):
-        raise SystemExit(f"partition reconstruite trop grande : {len(new_tpzl)} > {len(region)}")
+        raise SystemExit(f"rebuilt partition too large: {len(new_tpzl)} > {len(region)}")
     old_end = tpzl_end(img)
     out = bytearray(region)
     out[:len(new_tpzl)] = new_tpzl
     if len(new_tpzl) < old_end:
-        out[len(new_tpzl):old_end] = b"\0" * (old_end - len(new_tpzl))   # Sony remplit de 0x00
-    # Vérification indépendante : relire la région produite comme le ferait la NAND.
+        out[len(new_tpzl):old_end] = b"\0" * (old_end - len(new_tpzl))   # Sony pads with 0x00
+    # Independent check: read the produced region back as the NAND would.
     img2 = tpzl.TpzlImage.parse(bytes(out))
     if tpzl.hardware_violations(img2):
-        raise SystemExit("contrainte matérielle violée après reconstruction")
+        raise SystemExit("hardware constraint violated after rebuild")
     data2 = img2.decompressed()
     if data2 != new_fs:
-        raise SystemExit("le /usr relu ne correspond pas au /usr voulu")
+        raise SystemExit("the /usr read back does not match the intended /usr")
     diff = [i for i in range(0, len(data), fs.bs) if data[i:i + fs.bs] != data2[i:i + fs.bs]]
     if sorted(b * fs.bs for b in touched) != diff:
-        raise SystemExit("des blocs ext2 autres que ceux du fichier ont changé")
+        raise SystemExit("ext2 blocks other than the file's have changed")
     if ext2.Ext2(data2).read(path) != new:
-        raise SystemExit("le fichier relu ne correspond pas au contenu voulu")
+        raise SystemExit("the file read back does not match the intended content")
     return bytes(out), new_fs, new_tpzl, {
         "fichier": "/usr/" + path.strip("/"),
         "blocs_ext2_modifies": touched,
@@ -219,7 +219,7 @@ def patch_partition(region: bytes, img, data: bytes, path: str, find: bytes, rep
 
 
 def e2fsck_ok(image: bytes, t: str) -> str:
-    """'OK', 'absent' ou le message d'e2fsck -fn sur une copie temporaire."""
+    """'OK', 'absent' or the e2fsck -fn message on a temporary copy."""
     if not shutil.which("e2fsck"):
         return "absent"
     p = os.path.join(t, "fsck.img")
@@ -239,35 +239,35 @@ def cmd_patch(a) -> int:
         report["e2fsck_avant"] = e2fsck_ok(data, t)
         report["e2fsck_apres"] = e2fsck_ok(new_fs, t)
     if report["e2fsck_apres"] not in ("OK", "absent") and report["e2fsck_avant"] == "OK":
-        raise SystemExit(f"e2fsck refuse le /usr modifié : {report['e2fsck_apres']}")
-    log("copie du dump…")
+        raise SystemExit(f"e2fsck rejects the modified /usr: {report['e2fsck_apres']}")
+    log("copying the dump…")
     tmp = a.out + ".tmp"
     if os.path.exists(tmp):
-        raise SystemExit(f"refus : {tmp} existe déjà (reste d'un essai précédent ? le supprimer)")
+        raise SystemExit(f"refused: {tmp} already exists (left over from a previous run? delete it)")
     done = False
     try:
         shutil.copyfile(a.dump, tmp)
         try:
             os.chmod(tmp, 0o600)
-        except OSError as e:            # ex. /mnt/c sous WSL (DrvFs) : droits Unix non gérés
-            log(f"avertissement : droits 600 non appliqués ({e}) — préférer le disque Linux de WSL")
+        except OSError as e:            # e.g. /mnt/c under WSL (DrvFs): no Unix permissions
+            log(f"warning: mode 600 not applied ({e}) — prefer the WSL Linux disk")
         with open(tmp, "r+b") as f:
             f.seek(a.offset)
             f.write(new_region)
-        with open(tmp, "rb") as f:      # contrôle : relecture de la région écrite
+        with open(tmp, "rb") as f:      # check: read the written region back
             f.seek(a.offset)
             if f.read(len(new_region)) != new_region:
-                raise SystemExit("relecture de la copie incorrecte")
+                raise SystemExit("copy read-back mismatch")
         os.replace(tmp, a.out)
         done = True
     finally:
         if not done and os.path.exists(tmp):
-            os.remove(tmp)               # jamais de copie partielle de 480 Mo laissée derrière
+            os.remove(tmp)               # never leave a partial 480 MB copy behind
     if a.member_out:
-        # Le membre du paquet = l'image TPZL seule (Sony : 84 042 977 o en 3.21), sans le bourrage
-        # de la partition. Contrôle : relu, il redonne le /usr voulu.
+        # The package member = the TPZL image alone (Sony: 84,042,977 B in 3.21), without the
+        # partition padding. Check: read back, it gives the intended /usr.
         if tpzl.TpzlImage.parse(member).decompressed() != new_fs:
-            raise SystemExit("membre nflasha15 incohérent avec le /usr voulu")
+            raise SystemExit("nflasha15 member inconsistent with the intended /usr")
         with open(a.member_out, "xb") as f:
             f.write(member)
         report["membre_nflasha15"] = {"fichier": os.path.abspath(a.member_out), "taille": len(member),
@@ -275,14 +275,14 @@ def cmd_patch(a) -> int:
     report["copie"] = os.path.abspath(a.out)
     report["sha256_copie"] = sha256(open(a.out, "rb").read())
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    log("OK. Étape suivante : scripts/fw-lab/run-mod.sh (NAND émulée SÉPARÉE).")
+    log("OK. Next step: scripts/fw-lab/run-mod.sh (SEPARATE emulated NAND).")
     return 0
 
 
-# ---------------------------------------------------------------------- auto-test synthétique
+# ---------------------------------------------------------------------- synthetic self-test
 
 def build_tpzl(raw: bytes) -> bytes:
-    """TPZL au format Sony (16 registres de 4096 o par bloc, alignement 512, bourrage 0x00)."""
+    """TPZL in Sony's format (16 chunks of 4096 B per block, 512 alignment, 0x00 padding)."""
     bs = 1 << tpzl.DEFAULT_BLOCK_LOG2
     raw = raw + b"\0" * (-len(raw) % bs)
     blocks = []
@@ -305,7 +305,7 @@ def build_tpzl(raw: bytes) -> bytes:
 
 def cmd_selftest(_a) -> int:
     if not shutil.which("mke2fs"):
-        raise SystemExit("mke2fs requis (paquet e2fsprogs, installé de base sur Ubuntu)")
+        raise SystemExit("mke2fs required (e2fsprogs package, installed by default on Ubuntu)")
     import random
     rnd = random.Random(6000)
     with tempfile.TemporaryDirectory() as t:
@@ -314,13 +314,13 @@ def cmd_selftest(_a) -> int:
         os.makedirs(os.path.join(root, "bin"))
         lines = ["%04d option_%d = %d ; build %x" % (i, i * 7, i * i, i * 1234567) for i in range(400)]
         open(os.path.join(root, "share", "doc", "version.txt"), "w").write("userland 3.21 original\n" + "\n".join(lines))
-        tool = bytes(rnd.getrandbits(8) for _ in range(300000))   # > 12 blocs : bloc indirect exercé
+        tool = bytes(rnd.getrandbits(8) for _ in range(300000))   # > 12 blocks: exercises the indirect block
         open(os.path.join(root, "bin", "tool"), "wb").write(tool)
         fsfile = os.path.join(t, "usr.ext2")
         subprocess.run(["mke2fs", "-q", "-t", "ext2", "-b", "1024", "-d", root, fsfile, "1024"], check=True)
         fsimg = open(fsfile, "rb").read()
         fs0 = ext2.Ext2(fsimg)
-        assert fs0.read("bin/tool") == tool, "lecture avec bloc indirect"
+        assert fs0.read("bin/tool") == tool, "read with indirect block"
         part = build_tpzl(fsimg)
         off, size = 8192, tpzl._align(len(part) + 300000)
         dump = os.path.join(t, "dump")
@@ -328,24 +328,24 @@ def cmd_selftest(_a) -> int:
             f.write(os.urandom(off) + part + b"\0" * (size - len(part)) + os.urandom(4096))
         region = read_region(dump, off, size)
         img = tpzl.TpzlImage.parse(region)
-        assert not tpzl.hardware_violations(img), "TPZL synthétique invalide"
+        assert not tpzl.hardware_violations(img), "invalid synthetic TPZL"
         data = img.decompressed()
         rebuilt, _ = tpzl.rebuild(img, {0: data[:img.block_size]}, workers=1)
-        assert rebuilt == part, "reconstruction sans modification non identique"
+        assert rebuilt == part, "unmodified rebuild not identical"
         new_region, new_fs, member, rep = patch_partition(region, img, data, "share/doc/version.txt",
                                                   b"3.21 original", b"3.21 REVA-LAB")
         assert e2fsck_ok(new_fs, t) in ("OK", "absent"), "e2fsck"
-        assert tpzl.TpzlImage.parse(member).decompressed() == new_fs, "membre nflasha15"
+        assert tpzl.TpzlImage.parse(member).decompressed() == new_fs, "nflasha15 member"
         if shutil.which("debugfs"):
             p = os.path.join(t, "mod.ext2")
             open(p, "wb").write(new_fs)
             r = subprocess.run(["debugfs", "-R", "cat /share/doc/version.txt", p], capture_output=True)
             assert r.stdout.startswith(b"userland 3.21 REVA-LAB"), "debugfs"
             r = subprocess.run(["debugfs", "-R", "cat /bin/tool", p], capture_output=True)
-            assert r.stdout == tool, "autre fichier modifié (debugfs)"
-        log(f"selftest OK : TPZL {len(img.entries)} blocs, identique sans modif ; patch vérifié "
-            f"(e2fsck -fn, debugfs) ; blocs ext2 {rep['blocs_ext2_modifies']}, blocs TPZL "
-            f"{rep['blocs_tpzl_modifies']}, table TPZL identique : {rep['table_tpzl_identique_a_sony']}")
+            assert r.stdout == tool, "another file was modified (debugfs)"
+        log(f"selftest OK: TPZL {len(img.entries)} blocks, identical when unmodified; patch verified "
+            f"(e2fsck -fn, debugfs); ext2 blocks {rep['blocs_ext2_modifies']}, TPZL blocks "
+            f"{rep['blocs_tpzl_modifies']}, TPZL table identical: {rep['table_tpzl_identique_a_sony']}")
     return 0
 
 
@@ -354,7 +354,7 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def common(sp):
-        sp.add_argument("--dump", required=True, help="dump NAND de TON boîtier (lu, jamais modifié)")
+        sp.add_argument("--dump", required=True, help="NAND dump of YOUR camera (read, never modified)")
         sp.add_argument("--offset", type=lambda x: int(x, 0), default=NFLASHA15_OFFSET)
         sp.add_argument("--size", type=lambda x: int(x, 0), default=NFLASHA15_SIZE)
         sp.add_argument("--no-cache", action="store_true")
@@ -365,7 +365,7 @@ def main() -> int:
     sp = sub.add_parser("patch"); common(sp)
     sp.add_argument("--out", required=True); sp.add_argument("--file", required=True)
     sp.add_argument("--find", required=True); sp.add_argument("--replace", required=True)
-    sp.add_argument("--member-out", help="écrit aussi le membre nflasha15 du paquet (pour fwbuild.py)")
+    sp.add_argument("--member-out", help="also writes the package's nflasha15 member (for fwbuild.py)")
     sub.add_parser("selftest")
     a = p.parse_args()
     return {"check": cmd_check, "ls": cmd_ls, "cat": cmd_cat, "patch": cmd_patch, "selftest": cmd_selftest}[a.cmd](a)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests du correctif 02 (devinfo_par_chemin.py) sur une source synthétique réduite aux ancres. Pur stdlib ;
-la compilation du code inséré n'est essayée que si gcc est présent."""
+"""Tests for fix 02 (devinfo_by_path.py) on a synthetic source reduced to the anchors. Pure stdlib;
+compiling the inserted code is only tried if gcc is present."""
 from __future__ import annotations
 
 import shutil
@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import devinfo_par_chemin as D  # noqa: E402
+import devinfo_by_path as D  # noqa: E402
 
 SRC = (
     "static void a6k_boot_reset(void *opaque);\n"
@@ -52,7 +52,7 @@ def test_refuses_unexpected_source():
             D.patch(bad)
         except D.PatchError:
             continue
-        raise AssertionError("source inattendue acceptée")
+        raise AssertionError("unexpected source accepted")
 
 
 def test_partial_refused():
@@ -60,22 +60,22 @@ def test_partial_refused():
     try:
         D.patch(out.replace(D.CALL, ""))
     except D.PatchError as e:
-        assert "partiellement" in str(e)
+        assert "partially" in str(e)
     else:
-        raise AssertionError("correctif partiel accepté")
+        raise AssertionError("partial fix accepted")
 
 
 def test_values():
     assert len(D.WBI) == len(D.FROID) == D.NWORDS
-    assert D.WBI[4] == 0x1000 and D.FROID[4] == 0x800      # blocs par die : WBI 4.11 vs NAND émulée
-    assert D.FROID[5:8] == (0x2e, 5, 0xc350)                # = init_param IRAM, mots 51 à 53
-    assert D.NWORDS * 4 <= 0x40                             # ne déborde pas sur firm_status (SRAM+0x3F40)
+    assert D.WBI[4] == 0x1000 and D.FROID[4] == 0x800      # blocks per die: 4.11 WBI vs emulated NAND
+    assert D.FROID[5:8] == (0x2e, 5, 0xc350)                # = IRAM init_param, words 51 to 53
+    assert D.NWORDS * 4 <= 0x40                             # does not overflow onto firm_status (SRAM+0x3F40)
 
 
 def test_helper_compiles():
     gcc = shutil.which("gcc")
     if not gcc:
-        print("     (gcc absent : compilation non testée)")
+        print("     (gcc missing: compilation not tested)")
         return
     stub = ("#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <stdio.h>\n"
             "static uint8_t sram[0x4000];\n"
@@ -91,7 +91,7 @@ def test_helper_compiles():
         r = subprocess.run([gcc, "-std=gnu11", "-Wall", "-Werror", "-o", str(exe), str(c)],
                            capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
-        assert subprocess.run([str(exe)]).returncode == 0, "valeurs écrites incorrectes"
+        assert subprocess.run([str(exe)]).returncode == 0, "wrong values written"
 
 
 def test_cli_check_and_apply():
@@ -100,8 +100,8 @@ def test_cli_check_and_apply():
         f.write_text(SRC)
         assert D.main([str(f), "--check"]) == 0 and f.read_text() == SRC
         assert D.main([str(f)]) == 0 and D.MARK in f.read_text()
-        f.write_text("rien\n")
-        assert D.main([str(f)]) == 1 and f.read_text() == "rien\n"
+        f.write_text("nothing\n")
+        assert D.main([str(f)]) == 1 and f.read_text() == "nothing\n"
 
 
 def main() -> int:
@@ -112,8 +112,8 @@ def main() -> int:
             print(f"  OK   {name}")
         except Exception as e:  # noqa: BLE001
             bad += 1
-            print(f"  FAIL {name} : {e!r}")
-    print("Tous les tests OK." if not bad else f"{bad} test(s) en échec.")
+            print(f"  FAIL {name}: {e!r}")
+    print("All tests OK." if not bad else f"{bad} test(s) failed.")
     return 1 if bad else 0
 
 

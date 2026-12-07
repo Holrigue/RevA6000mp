@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — sync NAS (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — NAS sync (Phase 1.3). GPLv3. See LICENSE.
  */
 package com.reva6000mp.sync;
 
@@ -7,20 +7,20 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * Abstraction d'une destination de transfert (FTP aujourd'hui, SMB plus tard).
- * {@link NasSync} ne dépend que de cette interface, pas du protocole concret.
+ * A transfer destination (FTP today, SMB later).
+ * {@link NasSync} only depends on this interface, not on the concrete protocol.
  */
 public interface Uploader {
-    /** Ouvre la connexion / session. */
+    /** Opens the connection / session. */
     void open() throws IOException;
 
     /**
-     * Téléverse {@code local} vers le chemin distant relatif {@code relPath} (séparé par '/'),
-     * en créant les dossiers intermédiaires au besoin. Doit être atomique côté distant autant
-     * que possible (écriture sous nom temporaire puis renommage) ou, à défaut, écraser proprement.
+     * Uploads {@code local} to the relative remote path {@code relPath} ('/'-separated),
+     * creating intermediate folders as needed. Should be atomic on the remote side as far as
+     * possible (write under a temporary name, then rename) or, failing that, overwrite cleanly.
      */
     void upload(String relPath, File local) throws IOException;
 
-    /** Ferme la session (idempotent). */
+    /** Closes the session (idempotent). */
     void close();
 }

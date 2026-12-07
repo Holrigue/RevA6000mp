@@ -1,12 +1,11 @@
 /*
- * RevA6000mp — source live-view (Phase 2.2), glue Android. GPLv3. Voir LICENSE.
+ * RevA6000mp — live-view source (Phase 2.2), Android glue. GPLv3. See LICENSE.
  *
- * Abstraction qui fournit le plan de luma (Y) de chaque image du live-view à
- * l'overlay de monitoring. L'implémentation réelle (CameraExLiveView) dépend de la
- * façon dont le boîtier expose ses images de prévisualisation — point INCERTAIN à
- * établir et valider dans a6000-qemu : sur ces boîtiers Sony, le live-view ne passe
- * pas par l'API Camera standard. Pistes : callback de prévisualisation CameraEx,
- * lecture d'un buffer partagé, ou capture de la surface d'affichage.
+ * Supplies the luma (Y) plane of each live-view frame to the monitoring overlay. The
+ * real implementation (CameraExLiveView) depends on how the camera exposes its preview
+ * frames — an UNCERTAIN point to establish and validate in a6000-qemu: on these Sony
+ * bodies, the live view does not go through the standard Camera API. Leads: CameraEx
+ * preview callback, reading a shared buffer, or capturing the display surface.
  */
 package com.reva6000mp.app;
 
@@ -14,13 +13,13 @@ import com.reva6000mp.monitor.LumaFrame;
 
 public interface LiveViewSource {
     interface FrameCallback {
-        /** Appelé à chaque image ; {@code luma} peut être réutilisé, copier si conservé. */
+        /** Called for each frame; {@code luma} may be reused, copy it if kept. */
         void onFrame(LumaFrame luma);
     }
 
-    /** Démarre la livraison des images. */
+    /** Starts delivering frames. */
     void start(FrameCallback cb) throws Exception;
 
-    /** Arrête la livraison (idempotent). */
+    /** Stops delivering (idempotent). */
     void stop();
 }

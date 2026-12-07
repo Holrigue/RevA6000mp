@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""RevA6000mp — chargeur du simulateur avec « étape bis » pour l'updater d'usine (correctif SIMULATEUR seulement).
+"""RevA6000mp — simulator loader with a "bis step" for the factory updater (SIMULATOR fix only).
 
-Problème (diagnostic du 2026-12-04, docs/fw-build.md) : le stage 1 de la machine complète dépose l'état de montage
-MUMIN (PA 0x80000000, 128 Ko) avec le nand.ko du firmware 3.21. L'updater d'usine du dump (nflasha1) relit cet état
-avec SON nand.ko. Un build différent (A6000 de l'utilisateur : noyau 2015) recalcule une autre disposition, les tables
-ne concordent plus : « mumin_setup_partition : unknown partition table », aucun gadget USB.
+Problem (diagnosis of 2026-12-04, docs/fw-build.md): the complete machine's stage 1 lays out the MUMIN mount state
+(PA 0x80000000, 128 KB) with the 3.21 firmware's nand.ko. The dump's factory updater (nflasha1) reads this state back
+with ITS OWN nand.ko. A different build (the user's A6000: 2015 kernel) computes another layout, the tables no longer
+match: "mumin_setup_partition : unknown partition table", no USB gadget.
 
-Correctif : en mode updater, le stage 1 ne démarre pas tout de suite le vrai updater. Il démarre le NOYAU de l'updater
-avec un petit initramfs « bis » :
-  1. les modules NAND de l'updater lui-même (devno, dmac, ldec, lld, nand), nand.ko avec boot_mode=1 ;
-  2. a6kcopy -mumin : l'état est déposé par le nand.ko qui va le relire ;
-  3. préparation du vrai noyau + initrd de l'updater (nflasha1) avec le même descripteur que le stage 1 ;
-  4. reboot -f → stage 2 → vrai updater.
-Rien n'est écrit sur la NAND hors de la COPIE émulée (boot_mode=1 monte la NAND comme le fait l'updater). Le dépôt
-a6000-qemu / a6000-fw-decomp n'est pas modifié : run.sh prend le chargeur par A6K_LOADER.
+Fix: in updater mode, stage 1 does not start the real updater right away. It starts the updater's KERNEL with a
+small "bis" initramfs:
+  1. the updater's own NAND modules (devno, dmac, ldec, lld, nand), nand.ko with boot_mode=1;
+  2. a6kcopy -mumin: the state is laid out by the nand.ko that will read it back;
+  3. preparation of the real updater kernel + initrd (nflasha1) with the same descriptor as stage 1;
+  4. reboot -f → stage 2 → real updater.
+Nothing is written to the NAND outside the emulated COPY (boot_mode=1 mounts the NAND like the updater does). The
+a6000-qemu / a6000-fw-decomp repos are not modified: run.sh takes the loader through A6K_LOADER.
 
-Marqueurs mémoire pour l'hôte (g1sim.py) : en cas d'échec, l'étape bis écrit « RVBX » à PA 0x80027F00 et le numéro
-de l'étape à 0x80027F04, puis attend. Si le descripteur « A6KB » (0x80027000) reste en place, le reboot -f n'a pas
-abouti : g1sim fait le reset SoC par le moniteur, comme le ferait le chargeur.
+Memory markers for the host (g1sim.py): on failure, the bis step writes "RVBX" at PA 0x80027F00 and the step number
+at 0x80027F04, then waits. If the "A6KB" descriptor (0x80027000) stays in place, the reboot -f did not complete:
+g1sim does the SoC reset through the monitor, as the loader would.
 
-Les modules de l'updater sont fournis par l'utilisateur (--kmods), extraits de nflasha1 de SON dump. Ils ne vont
-jamais dans le dépôt. Pur stdlib.
+The updater modules are supplied by the user (--kmods), extracted from nflasha1 of THEIR dump. They never go into
+the repo. Pure stdlib.
 
-Usage manuel :
+Manual usage:
   simloader.py --machine ~/.cache/a6000-emu/completo/a6000-qemu --kmods DIR --out loader-bis.cpio
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 KMODS = ("devno", "dmac", "ldec", "lld", "nand")
-WINDOW = 0xF00000                   # initrd=0x80628000,0x00F00000 (cmdline intégré de l'updater)
+WINDOW = 0xF00000                   # initrd=0x80628000,0x00F00000 (updater's built-in cmdline)
 FAIL_PA, FAIL_MAGIC = 0x80027F00, 0x58425652      # "RVBX" en petit-boutiste
 DESC_PA, DESC_MAGIC = 0x80027000, 0x424B3641      # "A6KB"
 BIS_LIBS = ("ld-", "libc-", "libc.so", "libcrypt", "ld-linux")
@@ -44,11 +44,11 @@ ILEN_LINE = "    ILEN=$(a6kcopy -f2p /mnt/updater/boot/initrd.img 0x90400000 | l
 
 
 def ilen_bis(kib: int) -> str:
-    """Branche updater du stage 1 : bis.cpio (complété côté hôte à un multiple de 1 Kio, `kib` Kio) suivi de zéros
-    jusqu'à WINDOW. Le dd de ce busybox 1.13.4 n'a ni conv= ni ibs/obs (constaté en émulation, 2026-12-04) : on copie
-    le cpio avec cat, puis dd seek= tronque à seek×bs et ajoute les zéros."""
+    """Stage 1 updater branch: bis.cpio (padded on the host to a multiple of 1 KiB, `kib` KiB) followed by zeros up to
+    WINDOW. This busybox 1.13.4's dd has neither conv= nor ibs/obs (seen in emulation, 2026-12-04): the cpio is copied
+    with cat, then dd seek= truncates at seek×bs and appends the zeros."""
     return (
-        "    # RevA6000mp : étape bis (état MUMIN déposé par le nand.ko de l'updater lui-même, scripts/fw-build/simloader.py)\n"
+        "    # RevA6000mp: bis step (MUMIN state laid out by the updater's own nand.ko, scripts/fw-build/simloader.py)\n"
         "    [ -e /dev/zero ] || mknod /dev/zero c 1 5 || fail \"bis /dev/zero\"\n"
         "    cat /bis.cpio > /tmp/bis.img || fail \"bis cpio\"\n"
         f"    dd if=/dev/zero of=/tmp/bis.img bs=1024 seek={kib} count={WINDOW // 1024 - kib} 2>/dev/null || fail \"bis zero\"\n"
@@ -58,7 +58,7 @@ def ilen_bis(kib: int) -> str:
 
 
 BIS_INIT = f"""#!/bin/sh
-# RevA6000mp — étape bis sur le noyau de l'updater d'usine (voir scripts/fw-build/simloader.py)
+# RevA6000mp — bis step on the factory updater's kernel (see scripts/fw-build/simloader.py)
 export PATH=/bin
 mount -t proc proc /proc
 STEP=0
@@ -101,11 +101,11 @@ fail
 
 # ---- cpio newc ----------------------------------------------------------------------------------------------------
 def read_cpio(buf: bytes) -> list[tuple[str, int, bytes, tuple[int, int]]]:
-    """[(nom, mode, données, (rdevmajor, rdevminor))] jusqu'au TRAILER."""
+    """[(name, mode, data, (rdevmajor, rdevminor))] up to the TRAILER."""
     out, p = [], 0
     while True:
         if buf[p:p + 6] != b"070701":
-            raise ValueError(f"cpio : en-tête newc attendu à {p:#x}")
+            raise ValueError(f"cpio: newc header expected at {p:#x}")
         f = [int(buf[p + 6 + 8 * i:p + 14 + 8 * i], 16) for i in range(13)]
         mode, size, rdev, nsz = f[1], f[6], (f[9], f[10]), f[11]
         name = buf[p + 110:p + 110 + nsz - 1].decode()
@@ -137,14 +137,14 @@ def write_cpio(ents) -> bytes:
 # ---- construction -------------------------------------------------------------------------------------------------
 def patch_loader_init(text: str, kib: int) -> str:
     if text.count(ILEN_LINE) != 1:
-        raise SystemExit("simloader : la branche updater de loader.sh n'a pas la forme attendue (ILEN=… initrd.img) ; "
-                         "rien n'est construit")
+        raise SystemExit("simloader: loader.sh's updater branch does not have the expected shape (ILEN=… initrd.img); "
+                         "nothing is built")
     return text.replace(ILEN_LINE, ilen_bis(kib))
 
 
 def gdev_offset(machine: Path, ko: Path) -> int | None:
-    """Décalage de g_dev dans l'image du module, par la fonction module_core_offset de la machine montée
-    (provision/mkinitramfs.py, chargée seule : le script de construction n'est pas exécuté)."""
+    """Offset of g_dev in the module image, through the built machine's module_core_offset function
+    (provision/mkinitramfs.py, loaded alone: the build script is not run)."""
     src = (machine / "provision" / "mkinitramfs.py").read_text()
     fn = next((n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "module_core_offset"),
               None)
@@ -167,7 +167,7 @@ def build_bis(base: list, kmods: Path, gdev: int | None) -> bytes:
             keep[name] = (name, mode, data, rdev)
     missing = {"bin/busybox", "bin/a6kcopy"} - keep.keys()
     if missing:
-        raise SystemExit(f"simloader : absents du loader.cpio : {sorted(missing)}")
+        raise SystemExit(f"simloader: missing from loader.cpio: {sorted(missing)}")
     D = stat.S_IFDIR | 0o755
     ents = [(d, D, b"", (0, 0)) for d in ("bin", "sbin", "lib", "kmod", "dev", "proc", "tmp", "mnt")]
     ents += list(keep.values())
@@ -186,14 +186,14 @@ def build_bis(base: list, kmods: Path, gdev: int | None) -> bytes:
     C = stat.S_IFCHR | 0o600
     ents += [("dev/console", C, b"", (5, 1)), ("dev/mem", C, b"", (1, 1)), ("dev/null", C, b"", (1, 3))]
     out = write_cpio(ents)
-    out += b"\0" * (-len(out) % 1024)        # multiple de 1 Kio : dd seek= du stage 1 (voir ilen_bis)
+    out += b"\0" * (-len(out) % 1024)        # multiple of 1 KiB: stage 1's dd seek= (see ilen_bis)
     if len(out) > WINDOW:
         raise SystemExit(f"simloader : initramfs bis trop grand ({len(out)} > {WINDOW})")
     return out
 
 
 def base_loader(machine: Path) -> Path:
-    """loader.cpio de la machine, reconstruit comme run.sh s'il manque ou s'il est plus vieux que ses sources."""
+    """The machine's loader.cpio, rebuilt like run.sh does if missing or older than its sources."""
     lc = machine / "provision" / "loader.cpio"
     srcs = [machine / "provision" / n for n in ("loader.sh", "mkinitramfs.py", "a6kcopy")]
     if not lc.is_file() or any(s.is_file() and s.stat().st_mtime > lc.stat().st_mtime for s in srcs):
@@ -215,7 +215,7 @@ def build(machine: Path, kmods: Path, out: Path) -> dict:
     ents.append(("bis.cpio", stat.S_IFREG | 0o644, bis, (0, 0)))
     loader = write_cpio(ents)
     if len(loader) > 8 << 20:
-        raise SystemExit(f"simloader : chargeur trop grand pour la fenêtre de 8 Mio ({len(loader)})")
+        raise SystemExit(f"simloader: loader too large for the 8 MiB window ({len(loader)})")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(loader)
     return {"loader": str(out), "taille": len(loader), "bis": len(bis), "nand_g_dev": gdev}
@@ -223,8 +223,8 @@ def build(machine: Path, kmods: Path, out: Path) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--machine", type=Path, required=True, help="a6000-qemu montée (…/completo/a6000-qemu)")
-    ap.add_argument("--kmods", type=Path, required=True, help="dossier avec devno/dmac/ldec/lld/nand.ko de l'updater")
+    ap.add_argument("--machine", type=Path, required=True, help="built a6000-qemu (…/completo/a6000-qemu)")
+    ap.add_argument("--kmods", type=Path, required=True, help="folder with the updater's devno/dmac/ldec/lld/nand.ko")
     ap.add_argument("--out", type=Path, required=True)
     print(build(**vars(ap.parse_args(argv))))
     return 0

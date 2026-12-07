@@ -1,14 +1,14 @@
 /*
- * RevA6000mp — bracketing étendu (backlog #6). GPLv3. Voir LICENSE.
+ * RevA6000mp — extended bracketing (backlog #6). GPLv3. See LICENSE.
  *
- * Plan de bracketing d'exposition (HDR) au-delà du bracketing natif de l'A6000 (3 images,
- * 3 EV au plus) : un nombre impair d'images, de 3 à 15, centrées sur la vitesse actuelle, avec
- * un écart libre en tiers d'EV (1/3 à 3 EV). On ne joue que sur la vitesse (mode M : diaphragme
- * et ISO fixes, profondeur de champ et bruit constants d'une image à l'autre).
+ * Exposure bracketing plan (HDR) beyond the A6000's native bracketing (3 frames, 3 EV at
+ * most): an odd number of frames, from 3 to 15, centred on the current shutter speed, with a
+ * free step in thirds of EV (1/3 to 3 EV). Only the shutter speed changes (M mode: aperture
+ * and ISO fixed, so depth of field and noise stay the same from one frame to the next).
  *
- * Limites volontaires : les vitesses restent dans 1/4000 … 30 s. Au-delà de 30 s il faudrait le
- * BULB (pas encore validé pour cet usage) : le plan est refusé avec un message clair plutôt que
- * tronqué en silence. Pur Java ; l'exécution passe par {@link Sequencer}.
+ * Deliberate limits: speeds stay within 1/4000 … 30 s. Beyond 30 s, BULB would be needed (not
+ * yet validated for this use): the plan is refused with a clear message rather than silently
+ * truncated. Pure Java; execution goes through {@link Sequencer}.
  */
 package com.reva6000mp.photo;
 
@@ -17,13 +17,13 @@ import java.util.List;
 
 public final class BracketPlan {
 
-    /** Ordre de prise des images. */
+    /** Shooting order. */
     public enum Order {
-        /** 0, −1, +1, −2, +2… (comme le boîtier) : l'image de référence d'abord. */
+        /** 0, −1, +1, −2, +2… (like the camera): the reference frame first. */
         CENTER_FIRST,
-        /** De la plus sombre à la plus claire. */
+        /** From the darkest to the brightest. */
         DARK_TO_BRIGHT,
-        /** De la plus claire à la plus sombre. */
+        /** From the brightest to the darkest. */
         BRIGHT_TO_DARK
     }
 
@@ -31,7 +31,7 @@ public final class BracketPlan {
     public static final int MAX_FRAMES = 15;
     public static final int MAX_STEP_THIRDS = 9;   // 3 EV
 
-    /** Une image du plan : décalage en tiers d'EV par rapport au centre, et vitesse visée. */
+    /** One frame of the plan: offset in thirds of EV from the centre, and target speed. */
     public static final class Shot {
         public final int offsetThirds;
         public final int speedIndex;
@@ -45,7 +45,7 @@ public final class BracketPlan {
             return ShutterScale.label(speedIndex);
         }
 
-        /** Décalage lisible : « 0 », « +1 2/3 EV », « −2 EV ». */
+        /** Readable offset: "0", "+1 2/3 EV", "−2 EV". */
         public String evLabel() {
             return BracketPlan.evLabel(offsetThirds);
         }
@@ -54,17 +54,17 @@ public final class BracketPlan {
     public final int frames;
     public final int stepThirds;
     public final Order order;
-    /** Attente minimale après chaque image avant de changer la vitesse (écriture carte). */
+    /** Minimum wait after each frame before changing the speed (card write). */
     public final long settleMs;
 
     public BracketPlan(int frames, int stepThirds, Order order, long settleMs) {
         if (frames < MIN_FRAMES || frames > MAX_FRAMES || frames % 2 == 0) {
-            throw new IllegalArgumentException("nombre d'images impair entre " + MIN_FRAMES + " et " + MAX_FRAMES);
+            throw new IllegalArgumentException("odd number of frames between " + MIN_FRAMES + " and " + MAX_FRAMES);
         }
         if (stepThirds < 1 || stepThirds > MAX_STEP_THIRDS) {
-            throw new IllegalArgumentException("écart entre 1/3 et 3 EV (1 à " + MAX_STEP_THIRDS + " tiers)");
+            throw new IllegalArgumentException("step between 1/3 and 3 EV (1 to " + MAX_STEP_THIRDS + " thirds)");
         }
-        if (order == null) throw new IllegalArgumentException("ordre requis");
+        if (order == null) throw new IllegalArgumentException("order required");
         if (settleMs < 0) throw new IllegalArgumentException("settleMs >= 0");
         this.frames = frames;
         this.stepThirds = stepThirds;
@@ -72,29 +72,29 @@ public final class BracketPlan {
         this.settleMs = settleMs;
     }
 
-    /** Écart total entre l'image la plus sombre et la plus claire, en tiers d'EV. */
+    /** Total spread between the darkest and the brightest frame, in thirds of EV. */
     public int spanThirds() {
         return (frames - 1) * stepThirds;
     }
 
     /**
-     * Images à prendre, dans l'ordre, autour de la vitesse {@code centerIndex} lue sur le boîtier.
-     * @throws IllegalArgumentException si une image sort de 1/4000 … 30 s (message explicite).
+     * Frames to take, in order, around the speed {@code centerIndex} read on the camera.
+     * @throws IllegalArgumentException if a frame falls outside 1/4000 … 30 s (explicit message).
      */
     public List<Shot> shots(int centerIndex) {
         if (centerIndex < ShutterScale.fastest() || centerIndex > ShutterScale.slowest()) {
-            throw new IllegalArgumentException("vitesse actuelle hors échelle (BULB ?) : passer en mode M avec une vitesse");
+            throw new IllegalArgumentException("current shutter speed off the scale (BULB?): switch to M mode with a shutter speed");
         }
         int half = (frames - 1) / 2;
         int lo = centerIndex - half * stepThirds;
         int hi = centerIndex + half * stepThirds;
         if (lo < ShutterScale.fastest()) {
-            throw new IllegalArgumentException("trop clair : l'image la plus sombre demanderait plus rapide que 1/4000 ("
-                    + evLabel(lo - ShutterScale.fastest()) + "). Fermer le diaphragme, baisser l'ISO ou réduire l'écart.");
+            throw new IllegalArgumentException("too bright: the darkest frame would need faster than 1/4000 ("
+                    + evLabel(lo - ShutterScale.fastest()) + "). Stop down, lower the ISO or reduce the step.");
         }
         if (hi > ShutterScale.slowest()) {
-            throw new IllegalArgumentException("trop sombre : l'image la plus claire dépasserait 30 s ("
-                    + evLabel(hi - ShutterScale.slowest()) + " de plus). Ouvrir, monter l'ISO ou réduire l'écart.");
+            throw new IllegalArgumentException("too dark: the brightest frame would exceed 30 s ("
+                    + evLabel(hi - ShutterScale.slowest()) + " more). Open up, raise the ISO or reduce the step.");
         }
         List<Integer> offsets = new ArrayList<Integer>();
         switch (order) {
@@ -120,14 +120,14 @@ public final class BracketPlan {
         return out;
     }
 
-    /** Durée cumulée des poses (ms), hors temps de traitement. */
+    /** Total exposure time (ms), excluding processing time. */
     public long totalExposureMs(int centerIndex) {
         long sum = 0;
         for (Shot s : shots(centerIndex)) sum += ShutterScale.millis(s.speedIndex);
         return sum;
     }
 
-    /** « 0 », « +1/3 EV », « −1 2/3 EV », « +3 EV ». */
+    /** "0", "+1/3 EV", "−1 2/3 EV", "+3 EV". */
     public static String evLabel(int thirds) {
         if (thirds == 0) return "0";
         String sign = thirds > 0 ? "+" : "−";

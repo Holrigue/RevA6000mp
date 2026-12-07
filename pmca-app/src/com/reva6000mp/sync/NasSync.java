@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — sync NAS (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — NAS sync (Phase 1.3). GPLv3. See LICENSE.
  */
 package com.reva6000mp.sync;
 
@@ -11,9 +11,9 @@ import com.reva6000mp.web.MediaIndex;
 import com.reva6000mp.web.StorageRoot;
 
 /**
- * Orchestration du transfert vers le NAS : scanne la carte (RAW + JPEG), saute ce
- * qui est déjà transféré (UploadState) et pousse le nouveau via un {@link Uploader}
- * (FTP aujourd'hui, SMB demain). Conçu pour tourner sur un thread d'arrière-plan.
+ * Drives the transfer to the NAS: scans the card (RAW + JPEG), skips what was already
+ * transferred (UploadState) and pushes the new files through an {@link Uploader} (FTP
+ * today, SMB later). Designed to run on a background thread.
  */
 public final class NasSync {
     public interface Listener {
@@ -28,7 +28,7 @@ public final class NasSync {
         public int failed;
 
         public String toString() {
-            return "scanné=" + scanned + " transféré=" + uploaded + " ignoré=" + skipped + " échec=" + failed;
+            return "scanned=" + scanned + " uploaded=" + uploaded + " skipped=" + skipped + " failed=" + failed;
         }
     }
 
@@ -46,8 +46,8 @@ public final class NasSync {
     }
 
     /**
-     * Transfère toutes les photos nouvelles. L'état est sauvegardé après chaque fichier
-     * (reprise propre si interruption). Un échec sur un fichier n'arrête pas les autres.
+     * Transfers all the new photos. The state is saved after each file (clean resume
+     * after an interruption). A failure on one file does not stop the others.
      */
     public Result run(Uploader uploader, Listener listener) throws IOException {
         Result res = new Result();
@@ -75,7 +75,7 @@ public final class NasSync {
                 } catch (Throwable t) {
                     res.failed++;
                     if (listener != null) listener.onError(e.path, t);
-                    // on continue avec le fichier suivant
+                    // carry on with the next file
                 }
             }
         } finally {

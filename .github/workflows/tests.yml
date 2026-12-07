@@ -1,7 +1,7 @@
 name: tests
 
-# Lance la suite de tests du cœur Java (pur, sans SDK Android) à chaque push/PR.
-# Garde-fou de régression pour pmca-app/src/com/reva6000mp/{web,sync,photo,isp,monitor}.
+# Runs the Java core test suite (pure, no Android SDK) on each push/PR, plus the
+# firmware policy guards and the ExifTool cross-check.
 
 on:
   push:
@@ -31,8 +31,8 @@ jobs:
           python3 scripts/fw-build/test_policy.py
           python3 scripts/fw-build/test_g1sim.py
           python3 scripts/fw-build/test_simloader.py
-          python3 scripts/fw-build/sim/test_devinfo_par_chemin.py
-          python3 scripts/fw-build/sim/test_timer_sans_derive.py
+          python3 scripts/fw-build/sim/test_devinfo_by_path.py
+          python3 scripts/fw-build/sim/test_timer_no_drift.py
 
       - name: Cross-check shutter count against ExifTool
         run: |
@@ -40,9 +40,9 @@ jobs:
           sudo apt-get install -y -qq libimage-exiftool-perl
           bash pmca-app/tests/exiftool-crosscheck.sh
 
-  # Construit l'APK avec les paquets Android d'Ubuntu (aapt, dx, zipalign, apksigner,
-  # android.jar API 23). Garantit que la glue android.* compile à chaque push, et publie
-  # l'APK (signé avec une clé jetable) comme artefact téléchargeable.
+  # Builds the APK with Ubuntu's Android packages (aapt, dx, zipalign, apksigner,
+  # android.jar API 23). Ensures the android.* glue compiles on each push, and publishes
+  # the APK (signed with a throwaway key) as a downloadable artifact.
   apk-build:
     runs-on: ubuntu-24.04
     steps:

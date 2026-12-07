@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # ==========================================================================
-# RevA6000mp — banc d'essai firmware : démarre une COPIE MODIFIÉE du dump dans a6000-qemu.
-# ÉMULATEUR UNIQUEMENT. Ne touche jamais state/a6000.nand, state/a6000.nand.pristine ni le dump.
+# RevA6000mp — firmware test bench: boots a MODIFIED COPY of the dump in a6000-qemu.
+# EMULATOR ONLY. Never touches state/a6000.nand, state/a6000.nand.pristine or the dump.
 #
-#   A6K_MOD_DUMP=/chemin/NAND-mod.BIN scripts/fw-lab/run-mod.sh
+#   A6K_MOD_DUMP=/path/NAND-mod.BIN scripts/fw-lab/run-mod.sh
 #
-# 1er lancement : provisioning d'une NAND émulée séparée (state/a6000-mod.nand, + copie
-# intacte state/a6000-mod.nand.pristine). Ensuite : démarrage de cette NAND, avec les mêmes
-# options que scripts/run-emulator.sh (shell invité, QMP, USB, A6K_WIFI/A6K_WIFI_OPEN, A6K_SD).
-# Variables : A6K_MOD_NAND (défaut state/a6000-mod.nand).
+# First run: provisions a separate emulated NAND (state/a6000-mod.nand, + an intact copy
+# state/a6000-mod.nand.pristine). After that: boots this NAND, with the same options as
+# scripts/run-emulator.sh (guest shell, QMP, USB, A6K_WIFI/A6K_WIFI_OPEN, A6K_SD).
+# Variables: A6K_MOD_NAND (default state/a6000-mod.nand).
 # ==========================================================================
 set -euo pipefail
 
@@ -19,14 +19,14 @@ cd "${QEMU_DIR}"
 MOD_NAND="${A6K_MOD_NAND:-state/a6000-mod.nand}"
 case "$(basename "${MOD_NAND}")" in
   a6000.nand|a6000.nand.pristine)
-    echo "REFUS : ${MOD_NAND} est la NAND émulée de référence. Utilise un autre nom." >&2; exit 1 ;;
+    echo "REFUSED: ${MOD_NAND} is the reference emulated NAND. Use another name." >&2; exit 1 ;;
 esac
 
 if [ ! -f "${MOD_NAND}" ]; then
-  : "${A6K_MOD_DUMP:?Définis A6K_MOD_DUMP vers la copie modifiée produite par fwlab.py patch}"
-  [ -f "${A6K_MOD_DUMP}" ] || { echo "ERREUR : ${A6K_MOD_DUMP} introuvable" >&2; exit 1; }
-  [ -x provision/a6kcopy ] || { echo "ERREUR : lance d'abord scripts/build-emulator.sh" >&2; exit 1; }
-  echo "==> Provisioning d'une NAND émulée SÉPARÉE : ${MOD_NAND}"
+  : "${A6K_MOD_DUMP:?Set A6K_MOD_DUMP to the modified copy produced by fwlab.py patch}"
+  [ -f "${A6K_MOD_DUMP}" ] || { echo "ERROR: ${A6K_MOD_DUMP} not found" >&2; exit 1; }
+  [ -x provision/a6kcopy ] || { echo "ERROR: run scripts/build-emulator.sh first" >&2; exit 1; }
+  echo "==> Provisioning a SEPARATE emulated NAND: ${MOD_NAND}"
   ./provision.sh "${A6K_MOD_DUMP}" "${MOD_NAND}"
   cp --reflink=auto "${MOD_NAND}" "${MOD_NAND}.pristine"
   chmod a-w "${MOD_NAND}.pristine"
@@ -42,7 +42,7 @@ if [ "${A6K_WIFI:-0}" = "1" ]; then
          -global ar6003-sdio.netdev=w0 -global "ar6003-sdio.aps=${AP}" -trace ar6003_air)
 fi
 
-echo "==> Démarrage de la NAND modifiée ${MOD_NAND}"
-echo "    shell invité : python3 tools/a6kshell.py --port ${SHELL_PORT}"
-echo "    UI caméra    : python3 tools/camui.py --qmp state/qmp.sock"
+echo "==> Booting the modified NAND ${MOD_NAND}"
+echo "    guest shell : python3 tools/a6kshell.py --port ${SHELL_PORT}"
+echo "    camera UI   : python3 tools/camui.py --qmp state/qmp.sock"
 exec env A6K_SHELL="${SHELL_PORT}" A6K_NAND="${MOD_NAND}" ./run.sh "${ARGS[@]}" "$@"

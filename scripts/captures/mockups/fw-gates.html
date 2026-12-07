@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+.row{display:flex;gap:14px;align-items:stretch}.st{flex:1;background:#252525;border:1px solid #3a3a3a;border-radius:10px;padding:16px;position:relative}
+.st h2{font-size:28px;color:var(--o)}.st h3{font-size:15px;margin:2px 0 10px}.st ul{list-style:none;font-size:13px;color:#d8d0c7}.st li{margin:5px 0;padding-left:18px;position:relative}
+.st li:before{content:"";position:absolute;left:2px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--t)}
+.st li.ok:before{background:#6fbf73}.st li.wait:before{background:var(--o)}
+.badge{position:absolute;top:14px;right:14px;font-size:11px;padding:3px 8px;border-radius:20px;font-weight:600}
+.done{background:#2f4a31;color:#9be09f}.go{background:#5a3316;color:#ffc79c}.next{background:#3a3a3a;color:var(--b)}
+.arrow{align-self:center;color:var(--t);font-size:26px}
+.lock{margin-top:22px;display:flex;gap:12px}.lock div{flex:1;background:#2a1f1f;border:1px solid #5a2e2e;border-radius:8px;padding:12px;font-size:13px}
+.lock b{color:#ff9b8a}
+</style>
+<span class="tag">Plan — not a screenshot</span>
+<h1>Custom firmware: the gated policy</h1>
+<p class="sub">Every real flash requires the user's explicit go-ahead. One package = one single change, with its own return package.</p>
+<div class="row">
+<div class="st"><span class="badge done">in place</span><h2>G0</h2><h3>Safety net</h3><ul>
+<li class="ok">2 identical dumps (3.20 and 3.21)</li><li class="ok">"Back to Sony" package ready first</li><li>SWD kit: bought only if needed</li></ul></div>
+<div class="arrow">→</div>
+<div class="st"><span class="badge done">done</span><h2>G1</h2><h3>Static + emulator</h3><ul>
+<li class="ok">Official Sony control passes first</li><li class="ok">Full package audit</li><li class="ok">Power cut at 50 %: back to the updater alone</li></ul></div>
+<div class="arrow">→</div>
+<div class="st"><span class="badge go">awaiting "go"</span><h2>G2</h2><h3>Harmless canary</h3><ul>
+<li class="wait">3.30: no change, without WBI</li><li class="wait">Return 3.31 = Sony 3.21 byte for byte</li><li>Cold boot expected</li></ul></div>
+<div class="arrow">→</div>
+<div class="st"><span class="badge next">next</span><h2>G3</h2><h3>One change per package</h3><ul>
+<li>3.32+: native menu colors?</li><li>or video bitrate (RAM path first)</li><li>Each package: its own return</li></ul></div>
+</div>
+<div class="lock"><div><b>Always forbidden</b>: bootloader, Darwin microcode, partition table.</div>
+<div><b>Never</b>: 4K, 10-bit, mechanical IBIS, touch (hardware limits).</div>
+<div><b>Prefer RAM</b>: a volatile hook disappears when the battery is removed.</div></div>

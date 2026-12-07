@@ -1,23 +1,23 @@
 /*
- * RevA6000mp — aide à la visée en log (« Gamma Display Assist »). GPLv3. Voir LICENSE.
+ * RevA6000mp — log viewing assist ("Gamma Display Assist"). GPLv3. See LICENSE.
  *
- * Quand on filme en S-Log2/S-Log3 (profils écrits dans l'ISP par recipe-lab), l'image
- * live est plate et délavée : difficile de juger contraste et couleurs. Cette classe
- * construit une LUT 1D 8 bits « log -> Rec.709 » à appliquer UNIQUEMENT à l'aperçu
- * affiché (overlay) : l'enregistrement reste en log.
+ * When shooting in S-Log2/S-Log3 (profiles written into the ISP by recipe-lab), the live
+ * image is flat and washed out: contrast and colours are hard to judge. This class builds
+ * an 8-bit 1D "log -> Rec.709" LUT to apply ONLY to the displayed preview (overlay): the
+ * recording stays in log.
  *
- * Les courbes inversées sont exactement celles qu'écrit recipe-lab (IspProfiles,
- * voxivoid, GPLv3), qui suivent les specs Sony :
+ * The inverted curves are exactly the ones recipe-lab writes (IspProfiles, voxivoid,
+ * GPLv3), which follow Sony's specs:
  *   S-Log2 : code10 = 64 + 876 * (0.432699*log10(155*x/219 + 0.037584) + 0.616596 + 0.03), x = r/0.9
- *   S-Log3 : code10 = 420 + log10((r+0.01)/0.19)*261.5   (r >= 0.01125, sinon segment linéaire)
- * avec r = réflectance de scène (gris 18 % = 0.18). Sortie : OETF Rec.709 (gris -> ~41 %).
- * Option « roll-off » des hautes lumières : compression en lumière de scène au-dessus d'un
- * genou (pente continue), calibrée pour que la réflectance MAXIMALE enregistrable par la
- * courbe (≈ 13.8 en S-Log2, ≈ 38 en S-Log3) arrive exactement au blanc. Les tons moyens
- * sont intacts et les hautes lumières gardent du détail au lieu d'être écrêtées.
+ *   S-Log3 : code10 = 420 + log10((r+0.01)/0.19)*261.5   (r >= 0.01125, otherwise linear segment)
+ * with r = scene reflectance (18 % grey = 0.18). Output: Rec.709 OETF (grey -> ~41 %).
+ * Highlight "roll-off" option: compression in scene light above a knee (continuous slope),
+ * calibrated so that the MAXIMUM reflectance the curve can record (≈ 13.8 in S-Log2, ≈ 38 in
+ * S-Log3) lands exactly on white. Mid-tones are untouched and highlights keep detail
+ * instead of clipping.
  *
- * Hypothèse À VALIDER dans a6000-qemu : la plage du plan Y du live-view (plein 0..255
- * ou vidéo 16..235). Les deux sont gérées (InputRange).
+ * Hypothesis TO VALIDATE in a6000-qemu: the range of the live-view Y plane (full 0..255
+ * or video 16..235). Both are handled (InputRange).
  */
 package com.reva6000mp.monitor;
 
@@ -25,25 +25,25 @@ public final class LogDisplayAssist {
 
     public enum Curve { SLOG2, SLOG3 }
 
-    /** Plage du signal live-view 8 bits : pleine (0..255) ou vidéo (16..235). */
+    /** Range of the 8-bit live-view signal: full (0..255) or video (16..235). */
     public enum InputRange { FULL, VIDEO }
 
     private static final double SLOG3_BREAK_CODE = 171.2102946929;
-    /** Genou du roll-off (réflectance) : en dessous, la vue est une Rec.709 pure. */
+    /** Roll-off knee (reflectance): below it, the view is plain Rec.709. */
     static final double KNEE = 0.5;
 
     private final int[] lut = new int[256];
     public final Curve curve;
 
     /**
-     * @param exposureStops correction d'exposition appliquée à la vue (0 = neutre ; +1 éclaircit d'un stop)
-     * @param highlightRolloff compresser les hautes lumières jusqu'au blanc au lieu d'écrêter à r = 1
+     * @param exposureStops exposure correction applied to the view (0 = neutral; +1 brightens by one stop)
+     * @param highlightRolloff compress highlights up to white instead of clipping at r = 1
      */
     public LogDisplayAssist(Curve curve, InputRange range, double exposureStops, boolean highlightRolloff) {
         if (curve == null || range == null) throw new IllegalArgumentException("curve/range null");
         this.curve = curve;
         double gain = Math.pow(2.0, exposureStops);
-        double white = toReflectance(curve, 1023.0) * gain;   // plus haute réflectance enregistrable
+        double white = toReflectance(curve, 1023.0) * gain;   // highest recordable reflectance
         for (int v = 0; v < 256; v++) {
             double code10 = toCode10(v, range);
             double r = toReflectance(curve, code10) * gain;
@@ -55,12 +55,12 @@ public final class LogDisplayAssist {
         for (int v = 1; v < 256; v++) if (lut[v] < lut[v - 1]) lut[v] = lut[v - 1]; // monotone
     }
 
-    /** Valeur par défaut raisonnable : plage pleine, pas de correction, épaule douce. */
+    /** Sensible default: full range, no correction, soft shoulder. */
     public static LogDisplayAssist of(Curve curve) {
         return new LogDisplayAssist(curve, InputRange.FULL, 0.0, true);
     }
 
-    /** Copie de la LUT (index = valeur affichée en log, valeur = valeur Rec.709). */
+    /** Copy of the LUT (index = displayed log value, value = Rec.709 value). */
     public int[] lut() {
         return lut.clone();
     }
@@ -69,7 +69,7 @@ public final class LogDisplayAssist {
         return lut[v & 0xff];
     }
 
-    /** Applique la LUT à un plan de luma (aperçu monochrome). */
+    /** Applies the LUT to a luma plane (monochrome preview). */
     public LumaFrame apply(LumaFrame f) {
         int n = f.width * f.height;
         byte[] out = new byte[n];
@@ -77,7 +77,7 @@ public final class LogDisplayAssist {
         return new LumaFrame(f.width, f.height, out);
     }
 
-    /** Applique la LUT canal par canal (aperçu couleur, approche LUT 1D classique). */
+    /** Applies the LUT channel by channel (colour preview, classic 1D LUT approach). */
     public RgbFrame apply(RgbFrame f) {
         int n = f.width * f.height;
         int[] out = new int[n];
@@ -88,9 +88,9 @@ public final class LogDisplayAssist {
         return new RgbFrame(f.width, f.height, out);
     }
 
-    // ------------------------------------------------------------ courbes
+    // ------------------------------------------------------------ curves
 
-    /** Valeur 8 bits affichée -> code 10 bits de la courbe. */
+    /** Displayed 8-bit value -> 10-bit code of the curve. */
     static double toCode10(int v, InputRange range) {
         if (range == InputRange.VIDEO) {
             double t = (v - 16) / 219.0;
@@ -101,7 +101,7 @@ public final class LogDisplayAssist {
         return v * 1023.0 / 255.0;
     }
 
-    /** Code 10 bits -> réflectance de scène (inverse exacte de recipe-lab), bornée à >= 0. */
+    /** 10-bit code -> scene reflectance (exact inverse of recipe-lab), bounded to >= 0. */
     public static double toReflectance(Curve curve, double code10) {
         double r;
         if (curve == Curve.SLOG2) {
@@ -119,7 +119,7 @@ public final class LogDisplayAssist {
         return r < 0 ? 0 : r;
     }
 
-    /** Réflectance -> code 10 bits, formules de recipe-lab (sert aux tests et à la démo). */
+    /** Reflectance -> 10-bit code, recipe-lab formulas (used by the tests and the demo). */
     public static double toCode10(Curve curve, double r) {
         if (curve == Curve.SLOG2) {
             double x = r / 0.9;
@@ -135,9 +135,9 @@ public final class LogDisplayAssist {
     }
 
     /**
-     * Compression rationnelle au-dessus du genou K : r' = K + (r-K) / (1 + (r-K)/(L-K)).
-     * Pente 1 au genou (aucune cassure), asymptote L choisie pour que {@code white} -> 1.0.
-     * Si {@code white} <= 1 (rien à compresser), r est rendu tel quel.
+     * Rational compression above the knee K: r' = K + (r-K) / (1 + (r-K)/(L-K)).
+     * Slope 1 at the knee (no break), asymptote L chosen so that {@code white} -> 1.0.
+     * If {@code white} <= 1 (nothing to compress), r is returned unchanged.
      */
     static double rolloff(double r, double white) {
         if (r <= KNEE || white <= 1.0) return r;

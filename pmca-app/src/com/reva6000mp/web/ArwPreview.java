@@ -1,13 +1,13 @@
 /*
- * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
- * Porté de ArwPreview.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
+ * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
+ * Ported from ArwPreview.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
  *
- * Trouve les JPEG embarqués dans un .ARW en parcourant sa structure TIFF ; rien
- * n'est décodé, le fichier n'est jamais lu en entier. Chaque IFD de la chaîne
- * principale et ses SubIFD sont cherchés pour JPEGInterchangeFormat/Length
- * (0x0201/0x0202) ou une strip unique compressée JPEG. Un candidat ne compte que
- * s'il est dans le fichier, commence par SOI et a un SOF baseline/progressif. Le
- * plus grand (par pixels) = aperçu « large », le plus petit = vignette « small ».
+ * Finds the JPEGs embedded in an .ARW by walking its TIFF structure; nothing is decoded,
+ * the file is never read in full. Each IFD of the main chain and its SubIFDs are searched
+ * for JPEGInterchangeFormat/Length (0x0201/0x0202) or a single JPEG-compressed strip. A
+ * candidate only counts if it lies inside the file, starts with SOI and has a
+ * baseline/progressive SOF. The largest (by pixels) = "large" preview, the smallest =
+ * "small" thumbnail.
  */
 package com.reva6000mp.web;
 
@@ -60,7 +60,7 @@ public final class ArwPreview {
 
     private ArwPreview() {}
 
-    /** Localise les aperçus d'un ARW. Un fichier non-TIFF renvoie des aperçus vides, pas d'exception. */
+    /** Locates the previews of an ARW. A non-TIFF file returns empty previews, not an exception. */
     public static Previews locate(File file) throws IOException {
         RandomAccessFile raf = new RandomAccessFile(file, "r");
         try {

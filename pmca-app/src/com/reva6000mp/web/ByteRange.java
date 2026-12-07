@@ -1,19 +1,19 @@
 /*
- * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
- * Adapté de ByteRange.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
+ * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
+ * Adapted from ByteRange.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
  */
 package com.reva6000mp.web;
 
 /**
- * Un en-tête {@code Range: bytes=…} d'une seule plage, interprété pour un fichier de
- * {@code total} octets. Permet la reprise de téléchargement et le streaming navigateur.
+ * A single-range {@code Range: bytes=…} header, interpreted for a file of {@code total}
+ * bytes. Allows download resume and browser streaming.
  */
 public final class ByteRange {
     public enum Kind { NONE, PARTIAL, UNSATISFIABLE }
 
     public final Kind kind;
-    public final long first; // premier octet inclus (PARTIAL)
-    public final long last;  // dernier octet inclus (PARTIAL)
+    public final long first; // first byte, inclusive (PARTIAL)
+    public final long last;  // last byte, inclusive (PARTIAL)
     public final long total;
 
     private ByteRange(Kind kind, long first, long last, long total) {
@@ -32,9 +32,9 @@ public final class ByteRange {
     }
 
     /**
-     * Interprète {@code header} (la valeur de Range, ou null) pour un fichier de {@code total} octets.
-     * On ne gère qu'une plage unique « bytes=a-b », « bytes=a- » ou « bytes=-n ». Tout format non
-     * reconnu => NONE (réponse 200 complète). Une plage hors limites => UNSATISFIABLE (416).
+     * Interprets {@code header} (the Range value, or null) for a file of {@code total} bytes.
+     * Only a single range "bytes=a-b", "bytes=a-" or "bytes=-n" is handled. Any unknown format
+     * => NONE (full 200 response). An out-of-bounds range => UNSATISFIABLE (416).
      */
     public static ByteRange parse(String header, long total) {
         if (header == null) return new ByteRange(Kind.NONE, 0, 0, total);
@@ -42,7 +42,7 @@ public final class ByteRange {
         final String pfx = "bytes=";
         if (!h.regionMatches(true, 0, pfx, 0, pfx.length())) return new ByteRange(Kind.NONE, 0, 0, total);
         String spec = h.substring(pfx.length()).trim();
-        if (spec.indexOf(',') >= 0) return new ByteRange(Kind.NONE, 0, 0, total); // multi-plages non gérées
+        if (spec.indexOf(',') >= 0) return new ByteRange(Kind.NONE, 0, 0, total); // multiple ranges not handled
         int dash = spec.indexOf('-');
         if (dash < 0) return new ByteRange(Kind.NONE, 0, 0, total);
         String a = spec.substring(0, dash).trim();
@@ -50,7 +50,7 @@ public final class ByteRange {
         try {
             long first, last;
             if (a.length() == 0) {
-                // suffixe : les n derniers octets
+                // suffix: the last n bytes
                 if (b.length() == 0) return new ByteRange(Kind.NONE, 0, 0, total);
                 long n = Long.parseLong(b);
                 if (n <= 0) return new ByteRange(Kind.UNSATISFIABLE, 0, 0, total);

@@ -1,6 +1,6 @@
 /*
- * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
- * Adapté de StorageRoot.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
+ * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
+ * Adapted from StorageRoot.java of recipe-lab-sony-pmca (voxivoid, GPLv3).
  */
 package com.reva6000mp.web;
 
@@ -8,16 +8,16 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * La racine de la carte mémoire et le seul endroit où un chemin de requête devient
- * un fichier. Un chemin doit être relatif, séparé par '/', sans segment vide, "."
- * ou "..", et se résoudre canoniquement (liens suivis) strictement à l'intérieur de
- * la racine ; tout le reste est un 400. Barrière anti-traversée de répertoire.
+ * The memory card root, and the only place where a request path becomes a file. A
+ * path must be relative, '/'-separated, without empty, "." or ".." segments, and
+ * resolve canonically (links followed) strictly inside the root; anything else is a
+ * 400. Directory-traversal barrier.
  */
 public final class StorageRoot {
     private static final int MAX_PATH = 1024;
 
     private final File dir;
-    private final String prefix; // chemin racine canonique terminé par un séparateur
+    private final String prefix; // canonical root path ending with a separator
 
     public StorageRoot(File dir) throws IOException {
         this.dir = dir.getCanonicalFile();
@@ -29,12 +29,12 @@ public final class StorageRoot {
         return dir;
     }
 
-    /** Vrai si {@code canonical} (déjà canonique) est strictement sous la racine. */
+    /** True if {@code canonical} (already canonical) is strictly under the root. */
     public boolean contains(File canonical) {
         return canonical.getPath().startsWith(prefix);
     }
 
-    /** Résout un chemin de requête relatif en un fichier canonique sous la racine. Le fichier peut ne pas exister. */
+    /** Resolves a relative request path to a canonical file under the root. The file may not exist. */
     public File resolve(String rel) throws HttpException {
         if (rel == null || rel.length() == 0) throw new HttpException(400, "empty path");
         if (rel.length() > MAX_PATH) throw new HttpException(400, "path too long");

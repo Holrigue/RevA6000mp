@@ -1,22 +1,22 @@
-"""RevA6000mp — garde-fou de la politique firmware par paliers (CLAUDE.md règle 4). Pur stdlib.
+"""RevA6000mp — guard for the tiered firmware policy (CLAUDE.md rule 4). Pure stdlib.
 
-Vérifie un firmware.tar construit par rapport au firmware.tar officiel Sony 3.21, AVANT tout
-empaquetage (.dat). Ne lit que des octets ; n'écrit rien, ne flashe rien.
+Checks a built firmware.tar against Sony's official 3.21 firmware.tar, BEFORE any packaging
+(.dat). Only reads bytes; writes nothing, flashes nothing.
 
-Règles (docs/firmware-politique-proposee.md, a6000-fw-decomp g11/g22) :
-  R1  un seul changement par paquet (G3), et seulement dans un membre autorisé (/usr = nflasha15,
-      ou nflasha3 qui porte av-cam, comme le 3.38 qui a démarré) ;
-  R2  jamais : chargeur de démarrage, Darwin (microcode), table des partitions, updater d'usine
-      (nflasha1 : seule voie de récupération prouvée, R49) — ces membres doivent être identiques
-      à Sony ;
-  R3  tout autre membre identique à Sony à l'octet, sauf part_image.sum (recalculé) ;
-  R4  WBI (nflasha5) : un /usr modifié (nflasha15) exige un paquet SANS nflasha5 (avec la WBI de
-      Sony, le /usr recomposé donne une instantanée incohérente : 0/6 démarrages). Un changement de
-      nflasha3 (av-cam) GARDE la WBI de Sony (av-cam n'a aucune page dans la WBI et Loader3 le
-      recharge ; le 3.38 a démarré). Le retour Sony est le tar officiel intact, WBI comprise ;
-  R5  part_image.sum cohérent : chaque ligne vérifie (CRC-32 + taille) et chaque image de
-      partition du tar a sa ligne ;
-  R6  version : strictement supérieure à la version installée, jamais déjà consommée, ≤ 3.99.
+Rules (docs/firmware-policy.md, a6000-fw-decomp g11/g22):
+  R1  a single change per package (G3), and only in an allowed member (/usr = nflasha15,
+      or nflasha3 which carries av-cam, like the 3.38 that booted);
+  R2  never: bootloader, Darwin (microcode), partition table, factory updater
+      (nflasha1: the only proven recovery path, R49) — these members must be identical
+      to Sony's;
+  R3  every other member byte-identical to Sony's, except part_image.sum (recomputed);
+  R4  WBI (nflasha5): a modified /usr (nflasha15) requires a package WITHOUT nflasha5 (with Sony's
+      WBI, the rebuilt /usr gives an inconsistent snapshot: 0/6 boots). A change of nflasha3
+      (av-cam) KEEPS Sony's WBI (av-cam has no page in the WBI and Loader3 reloads it; the 3.38
+      booted). The Sony return package is the untouched official tar, WBI included;
+  R5  part_image.sum consistent: every line checks out (CRC-32 + size) and every partition
+      image in the tar has its line;
+  R6  version: strictly higher than the installed version, never already consumed, ≤ 3.99.
 """
 from __future__ import annotations
 
@@ -29,17 +29,17 @@ PART_SUM = "0701_part_image_sum/part_image.sum"
 PART_DIR = "0700_part_image/"
 NFLASHA5 = PART_DIR + "dev/nflasha5"
 
-# R1 : membres qu'un paquet expérimental peut modifier (un seul à la fois).
+# R1: members an experimental package may modify (one at a time).
 CHANGEABLE = {
-    PART_DIR + "dev/nflasha15": "/usr (ext2 compressé TPZL)",
-    PART_DIR + "dev/nflasha3": "noyau, initrd et av-cam",
+    PART_DIR + "dev/nflasha15": "/usr (TPZL-compressed ext2)",
+    PART_DIR + "dev/nflasha3": "kernel, initrd and av-cam",
 }
-# R2 : membres intouchables, quoi qu'il arrive.
+# R2: untouchable members, whatever happens.
 _FORBIDDEN_PATTERNS = [
-    (re.compile(r"^0640_darwin/|^0641_darwin_sum/"), "microcode Darwin"),
-    (re.compile(r"^0300_partconf/"), "table des partitions"),
-    (re.compile(r"(^|/)[^/]*(loader|boot|pformat)[^/]*$", re.I), "chargeur de démarrage"),
-    (re.compile(r"^0700_part_image/dev/nflasha1$"), "updater d'usine (récupération SWD R49)"),
+    (re.compile(r"^0640_darwin/|^0641_darwin_sum/"), "Darwin microcode"),
+    (re.compile(r"^0300_partconf/"), "partition table"),
+    (re.compile(r"(^|/)[^/]*(loader|boot|pformat)[^/]*$", re.I), "bootloader"),
+    (re.compile(r"^0700_part_image/dev/nflasha1$"), "factory updater (SWD recovery R49)"),
 ]
 MAX_VERSION = (3, 99)
 
@@ -56,7 +56,7 @@ def forbidden_reason(name: str) -> str | None:
 
 
 def read_tar(data: bytes) -> dict[str, bytes]:
-    """{nom: contenu} des fichiers réguliers d'un tar (les répertoires sont ignorés)."""
+    """{name: content} of the regular files of a tar (directories are ignored)."""
     out: dict[str, bytes] = {}
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tf:
         for m in tf.getmembers():
@@ -69,27 +69,27 @@ def read_tar(data: bytes) -> dict[str, bytes]:
 def parse_version(v: str) -> tuple[int, int]:
     m = re.fullmatch(r"(\d)\.(\d\d)", v)
     if not m:
-        raise PolicyError(f"version mal formée : {v!r} (attendu X.YY)")
+        raise PolicyError(f"malformed version: {v!r} (expected X.YY)")
     return int(m.group(1)), int(m.group(2))
 
 
 def sum_lines(text: str) -> dict[str, tuple[str, str]]:
-    """{chemin: (type, crc32, taille, ligne)} de part_image.sum (format Sony : type,crc,taille,…,chemin,)."""
+    """{path: (type, crc32, size, line)} of part_image.sum (Sony format: type,crc,size,…,path,)."""
     out: dict[str, tuple[str, str]] = {}
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
         f = line.split(",")
         if len(f) < 11:
-            raise PolicyError(f"ligne de part_image.sum invalide : {line!r}")
+            raise PolicyError(f"invalid part_image.sum line: {line!r}")
         if f[10] in out:
-            raise PolicyError(f"chemin en double dans part_image.sum : {f[10]}")
+            raise PolicyError(f"duplicate path in part_image.sum: {f[10]}")
         out[f[10]] = (f[0].strip(), f[1].lower(), f[2].lower(), line)
     return out
 
 
-# Type 5 = répertoire (ex. « 5,ffffffff,00000000,000001ed,…,dev, » en tête du part_image.sum de
-# Sony 3.21) : pas de membre ni de CRC à vérifier, mais la ligne doit rester celle de Sony.
+# Type 5 = directory (e.g. "5,ffffffff,00000000,000001ed,…,dev," at the top of Sony 3.21's
+# part_image.sum): no member or CRC to check, but the line must stay Sony's.
 SUM_DIR_TYPE = "5"
 
 
@@ -101,21 +101,21 @@ USR = PART_DIR + "dev/nflasha15"
 
 
 def wbi_dropped_for(change: str | None) -> bool:
-    """R4 : seul un /usr modifié retire la WBI."""
+    """R4: only a modified /usr drops the WBI."""
     return change == USR
 
 
 def check_tar(base: dict[str, bytes], new: dict[str, bytes], change: str | None) -> list[dict]:
-    """Applique R1–R5. `change` = le membre modifié (None pour un paquet « retour Sony »)."""
+    """Applies R1–R5. `change` = the modified member (None for a "Sony return" package)."""
     checks: list[dict] = []
     drop_wbi = wbi_dropped_for(change)
 
     # R1
     if change is not None:
-        _check(checks, "R1.membre_autorise", change in CHANGEABLE,
-               f"{change} : {CHANGEABLE.get(change, 'membre non autorisé')}")
-        _check(checks, "R1.change_effectif", change in new and new.get(change) != base.get(change),
-               f"{change} diffère bien de Sony")
+        _check(checks, "R1.allowed_member", change in CHANGEABLE,
+               f"{change}: {CHANGEABLE.get(change, 'member not allowed')}")
+        _check(checks, "R1.change_effective", change in new and new.get(change) != base.get(change),
+               f"{change} does differ from Sony")
 
     expected_absent = {NFLASHA5} if drop_wbi else set()
     allowed_diff = {PART_SUM} | ({change} if change else set())
@@ -126,34 +126,34 @@ def check_tar(base: dict[str, bytes], new: dict[str, bytes], change: str | None)
         if name in expected_absent:
             continue
         if name not in new:
-            _check(checks, f"R3.present:{name}", False, "membre Sony absent du paquet")
+            _check(checks, f"R3.present:{name}", False, "Sony member missing from the package")
             continue
         if name not in base:
-            _check(checks, f"R3.ajout:{name}", False, "membre ajouté (absent de Sony)")
+            _check(checks, f"R3.added:{name}", False, "member added (not in Sony's)")
             continue
         same = base[name] == new[name]
         if why:
-            _check(checks, f"R2.intact:{name}", same and name != change, f"{why} : doit rester identique à Sony")
+            _check(checks, f"R2.intact:{name}", same and name != change, f"{why}: must stay identical to Sony")
         elif name not in allowed_diff:
             if not same:
-                _check(checks, f"R3.identique:{name}", False, "modifié sans être le changement déclaré")
-    _check(checks, "R3.autres_identiques",
+                _check(checks, f"R3.identical:{name}", False, "modified without being the declared change")
+    _check(checks, "R3.others_identical",
            not any(c["id"].startswith("R3.") and not c["ok"] for c in checks),
-           "tous les autres membres sont identiques à Sony à l'octet")
+           "every other member is byte-identical to Sony's")
 
     # R4
     sums_text = new.get(PART_SUM, b"").decode("ascii", "replace")
     try:
         lines = sum_lines(sums_text)
     except PolicyError as e:
-        _check(checks, "R5.sum_lisible", False, str(e))
+        _check(checks, "R5.sum_readable", False, str(e))
         return checks
     if drop_wbi:
-        _check(checks, "R4.sans_nflasha5", NFLASHA5 not in new and "dev/nflasha5" not in lines,
-               "/usr modifié : ni membre nflasha5 ni ligne dev/nflasha5 (pas de reprise de la WBI de Sony)")
+        _check(checks, "R4.no_nflasha5", NFLASHA5 not in new and "dev/nflasha5" not in lines,
+               "/usr modified: neither an nflasha5 member nor a dev/nflasha5 line (Sony's WBI is not resumed)")
     elif NFLASHA5 in base:
         _check(checks, "R4.wbi_sony", new.get(NFLASHA5) == base[NFLASHA5],
-               "WBI de Sony gardée telle quelle")
+               "Sony's WBI kept as is")
 
     # R5
     _check(checks, "R5.sum_present", PART_SUM in new and bool(lines), PART_SUM)
@@ -165,35 +165,35 @@ def check_tar(base: dict[str, bytes], new: dict[str, bytes], change: str | None)
     base_dirs = {p: e[3] for p, e in base_lines.items() if e[0] == SUM_DIR_TYPE}
     new_dirs = {p: e[3] for p, e in lines.items() if e[0] == SUM_DIR_TYPE}
     if new_dirs != base_dirs:
-        bad.append(f"lignes de répertoire différentes de Sony : {sorted(set(new_dirs.items()) ^ set(base_dirs.items()))}")
+        bad.append(f"directory lines differ from Sony: {sorted(set(new_dirs.items()) ^ set(base_dirs.items()))}")
     for path, (typ, crc, size, _line) in lines.items():
         if typ == SUM_DIR_TYPE:
             continue
         data = new.get(PART_DIR + path)
         if data is None:
-            bad.append(f"{path} : ligne sans membre")
+            bad.append(f"{path}: line without member")
         elif crc != f"{zlib.crc32(data) & 0xFFFFFFFF:08x}" or size != f"{len(data):08x}":
-            bad.append(f"{path} : CRC/taille faux")
+            bad.append(f"{path}: wrong CRC/size")
     for name in new:
         if name.startswith(PART_DIR + "dev/") and name[len(PART_DIR):] not in lines:
-            bad.append(f"{name} : sans ligne dans part_image.sum")
-    _check(checks, "R5.sum_coherent", not bad, "; ".join(bad) or
-           f"{len(lines) - len(new_dirs)} images vérifiées, {len(new_dirs)} répertoire(s) identique(s) à Sony")
+            bad.append(f"{name}: no line in part_image.sum")
+    _check(checks, "R5.sum_consistent", not bad, "; ".join(bad) or
+           f"{len(lines) - len(new_dirs)} images checked, {len(new_dirs)} directory line(s) identical to Sony")
     return checks
 
 
 def check_versions(installed: str, consumed: list[str], experimental: str | None,
                    retour: str) -> list[dict]:
-    """R6. `experimental` None = paquet retour seul."""
+    """R6. `experimental` None = return package only."""
     checks: list[dict] = []
     inst = parse_version(installed)
     order = [v for v in (experimental, retour) if v]
     prev = inst
     for v in order:
         pv = parse_version(v)
-        _check(checks, f"R6.superieure:{v}", pv > prev, f"{v} > {'%d.%02d' % prev}")
-        _check(checks, f"R6.non_consommee:{v}", v not in consumed, f"{v} jamais installée")
-        _check(checks, f"R6.plafond:{v}", pv <= MAX_VERSION, f"{v} ≤ 3.99")
+        _check(checks, f"R6.higher:{v}", pv > prev, f"{v} > {'%d.%02d' % prev}")
+        _check(checks, f"R6.not_consumed:{v}", v not in consumed, f"{v} never installed")
+        _check(checks, f"R6.ceiling:{v}", pv <= MAX_VERSION, f"{v} ≤ 3.99")
         prev = pv
     return checks
 

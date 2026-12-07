@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
-"""RevA6000mp — construction de paquets firmware par paires, sous la politique par paliers.
+"""RevA6000mp — builds firmware packages in pairs, under the tiered policy.
 
-NE FLASHE RIEN. Produit des fichiers .dat hors du dépôt et les fait passer par le simulateur
-(machine complète d'a6000-fw-decomp : Loader3, échelle BIS, WBI, noyau Sony, updater Sony par
-l'USB virtuel). Chaque flash réel exige le feu vert explicite de l'utilisateur (CLAUDE.md règle 4).
+FLASHES NOTHING. Produces .dat files outside the repo and runs them through the simulator
+(a6000-fw-decomp's complete machine: Loader3, BIS ladder, WBI, Sony kernel, Sony updater over
+virtual USB). Every real flash needs the user's explicit go-ahead (CLAUDE.md rule 4).
 
-Une PAIRE = un paquet expérimental (UN changement ; sans WBI si /usr change) + son paquet
-« retour Sony » (tar officiel 3.21 intact, WBI comprise, version supérieure), construits ensemble : le retour existe AVANT que
-l'expérimental puisse être installé (G0).
+A PAIR = an experimental package (ONE change; without WBI if /usr changes) + its "Sony return"
+package (untouched official 3.21 tar, WBI included, higher version), built together: the return exists BEFORE
+the experimental one can be installed (G0).
 
-Entrées (sur le PC de l'utilisateur, jamais dans le dépôt) : le dossier du firmware 3.21 officiel
-extrait par a6000-fw-decomp (firmware.tar, updater.img, config.yaml) et, pour g1, le dump NAND.
+Inputs (on the user's PC, never in the repo): the official 3.21 firmware folder extracted by
+a6000-fw-decomp (firmware.tar, updater.img, config.yaml) and, for g1, the NAND dump.
 
-Commandes :
-  selftest                                    règles de la politique sur des tar synthétiques
-  lint  --tar T [--change M]                  contrôle d'un firmware.tar face à Sony 3.21
+Commands:
+  selftest                                    policy rules on synthetic tars
+  lint  --tar T [--change M]                  checks a firmware.tar against Sony 3.21
   pair  --change M --image F --exp-version V --ret-version W [--out D]
-                                              construit expérimental + retour, contrôle les deux
-  retour --version W [--out D]                retour Sony seul
+                                              builds experimental + return, checks both
+  retour --version W [--out D]                Sony return package only
   g1    --out D --dump DUMP [--minutes N] [--updater-wait M] [--updater-kmods DIR] [--machine DIR] [--temoin]
-                                              simulateur : installe exp puis retour par l'updater
-                                              Sony dans la machine complète, sur une copie du dump
-Membres modifiables (--change) : nflasha15 (/usr), nflasha3 (noyau/av-cam).
+                                              simulator: installs exp then return through the Sony
+                                              updater in the complete machine, on a copy of the dump
+                                              (--temoin = control run with official Sony content first)
+Changeable members (--change): nflasha15 (/usr), nflasha3 (kernel/av-cam).
+Subcommand, flag and manifest key names are kept as they were (French) for compatibility.
 """
 from __future__ import annotations
 
@@ -53,14 +55,14 @@ def sha(b: bytes) -> str:
 def member(short: str) -> str:
     name = short if short.startswith(P.PART_DIR) else P.PART_DIR + "dev/" + short
     if name not in P.CHANGEABLE:
-        raise SystemExit(f"--change {short} refusé : seuls {', '.join(sorted(P.CHANGEABLE))} (règle R1)")
+        raise SystemExit(f"--change {short} refused: only {', '.join(sorted(P.CHANGEABLE))} (rule R1)")
     return name
 
 
 def ref_modules():
-    """Modules d'a6000-fw-decomp (MIT) : tar à l'octet près, sums Sony, fwtool."""
+    """a6000-fw-decomp modules (MIT): byte-exact tar, Sony sums, fwtool."""
     if not (REF / "scripts").is_dir():
-        raise SystemExit("a6000-fw-decomp introuvable : lancer scripts/fetch-references.sh")
+        raise SystemExit("a6000-fw-decomp not found: run scripts/fetch-references.sh")
     sys.path.insert(0, str(REF / "scripts"))
     from e25_05 import build_packages as B  # noqa: E402
     from e25_27 import build, sums, tarball  # noqa: E402
@@ -71,7 +73,7 @@ def load_fw(fw: Path) -> tuple[bytes, Path, str]:
     tar, upd, cfg = fw / "firmware.tar", fw / "updater.img", fw / "config.yaml"
     for p in (tar, upd, cfg):
         if not p.is_file():
-            raise SystemExit(f"manquant : {p} (firmware 3.21 officiel extrait par a6000-fw-decomp)")
+            raise SystemExit(f"missing: {p} (official 3.21 firmware extracted by a6000-fw-decomp)")
     return tar.read_bytes(), upd, cfg.read_text()
 
 
@@ -80,8 +82,8 @@ def versions() -> dict:
 
 
 def build_tar(base: bytes, change: str | None, image: bytes | None) -> bytes:
-    """Retour Sony (change None) : le tar officiel INTACT, WBI comprise (seule la version d'en-tête
-    du .dat change), comme la marche arrière validée d'a6000-fw-decomp (paquet « B »)."""
+    """Sony return (change None): the UNTOUCHED official tar, WBI included (only the .dat header
+    version changes), like a6000-fw-decomp's validated rollback (package "B")."""
     if change is None:
         return base
     drop_wbi = P.wbi_dropped_for(change)
@@ -95,7 +97,7 @@ def build_tar(base: bytes, change: str | None, image: bytes | None) -> bytes:
         lines = text.splitlines(keepends=True)
         kept = [ln for ln in lines if not ln.rstrip().endswith(",dev/nflasha5,")]
         if len(kept) != len(lines) - 1:
-            raise SystemExit("ligne dev/nflasha5 introuvable dans part_image.sum")
+            raise SystemExit("dev/nflasha5 line not found in part_image.sum")
         text = "".join(kept)
         repl[P.NFLASHA5] = None
     repl[P.PART_SUM] = text.encode("ascii")
@@ -109,7 +111,7 @@ def lint(base: bytes, new: bytes, change: str | None) -> list[dict]:
 
 def pack(tar_bytes: bytes, updater: Path, cfg_text: str, version: str, out: Path,
          base: bytes, change: str | None) -> dict:
-    """firmware.tar → .dat (fwtool), puis relecture du .dat et nouveau contrôle de la politique."""
+    """firmware.tar → .dat (fwtool), then the .dat is read back and the policy checked again."""
     B, build, _, _ = ref_modules()
     out.mkdir(parents=True, exist_ok=True)
     (out / "firmware.tar").write_bytes(tar_bytes)
@@ -123,7 +125,7 @@ def pack(tar_bytes: bytes, updater: Path, cfg_text: str, version: str, out: Path
     with tempfile.TemporaryDirectory() as tmp:
         B.unpack(pkg / "firmware_packed.dat", Path(tmp))
         back = next(Path(tmp).rglob("firmware.tar")).read_bytes()
-    checks.append({"id": "pack.relecture_tar", "ok": back == tar_bytes, "detail": "tar du .dat = tar construit"})
+    checks.append({"id": "pack.relecture_tar", "ok": back == tar_bytes, "detail": ".dat tar = built tar"})
     checks += [dict(c, id="relu." + c["id"]) for c in lint(base, back, change)]
     dat = pkg / "firmware_packed.dat"
     return {"version": version, "dat": str(dat), "dat_sha256": sha(dat.read_bytes()),
@@ -132,9 +134,9 @@ def pack(tar_bytes: bytes, updater: Path, cfg_text: str, version: str, out: Path
 
 def report(name: str, checks: list[dict]) -> bool:
     bad = P.failed(checks)
-    print(f"{name} : {len(checks) - len(bad)}/{len(checks)} contrôles OK")
+    print(f"{name}: {len(checks) - len(bad)}/{len(checks)} checks OK")
     for c in bad:
-        print(f"  ÉCHEC {c['id']} : {c['detail']}")
+        print(f"  FAILED {c['id']}: {c['detail']}")
     return not bad
 
 
@@ -144,8 +146,8 @@ def cmd_lint(a) -> int:
 
 
 def image_checks(change: str, image: bytes) -> list[dict]:
-    """Membre /usr : TPZL valide, contraintes matérielles respectées (le brick « 3.25 » venait
-    d'un alignement TPZL faux), ext2 lisible."""
+    """/usr member: valid TPZL, hardware constraints met (the "3.25" brick came from a wrong
+    TPZL alignment), readable ext2."""
     if change != P.PART_DIR + "dev/nflasha15":
         return []
     sys.path.insert(0, str(REF / "scripts"))
@@ -155,9 +157,9 @@ def image_checks(change: str, image: bytes) -> list[dict]:
         viol = tpzl.hardware_violations(img)
         ext2_ok = img.decompressed()[1080:1082] == b"\x53\xef"
     except Exception as e:  # noqa: BLE001
-        return [{"id": "image.tpzl", "ok": False, "detail": f"TPZL illisible : {e}"}]
-    return [{"id": "image.tpzl_contraintes", "ok": not viol, "detail": str(viol)[:300] or "aucune violation"},
-            {"id": "image.ext2", "ok": ext2_ok, "detail": "signature ext2 du superbloc"}]
+        return [{"id": "image.tpzl", "ok": False, "detail": f"unreadable TPZL: {e}"}]
+    return [{"id": "image.tpzl_contraintes", "ok": not viol, "detail": str(viol)[:300] or "no violation"},
+            {"id": "image.ext2", "ok": ext2_ok, "detail": "superblock ext2 signature"}]
 
 
 def _build_one(role: str, base: bytes, upd: Path, cfg: str, version: str, out: Path,
@@ -165,20 +167,20 @@ def _build_one(role: str, base: bytes, upd: Path, cfg: str, version: str, out: P
     tar_bytes = build_tar(base, change, image)
     pre = (image_checks(change, image) if change else []) + lint(base, tar_bytes, change)
     if not report(f"{role} {version} (tar)", pre):
-        raise SystemExit(f"{role} refusé par la politique : rien n'est empaqueté")
+        raise SystemExit(f"{role} refused by the policy: nothing is packaged")
     res = pack(tar_bytes, upd, cfg, version, out / f"{role}-{version}", base, change)
     res.update(role=role, change=change, sans_wbi=P.wbi_dropped_for(change), checks=pre + res["checks"])
     if not report(f"{role} {version} (.dat)", res["checks"]):
-        raise SystemExit(f"{role} : contrôle du .dat en échec")
+        raise SystemExit(f"{role}: .dat check failed")
     return res
 
 
 def write_manifest(out: Path, payload: dict) -> Path:
-    payload = dict(payload, statut="CONSTRUIT HORS LIGNE — INSTALLATION NON AUTORISÉE sans feu vert explicite",
+    payload = dict(payload, statut="BUILT OFFLINE — INSTALLATION NOT AUTHORISED without an explicit go-ahead",
                    genere=time.strftime("%Y-%m-%d %H:%M:%S"))
     p = out / "manifest.json"
     p.write_text(json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(f"manifeste : {p}")
+    print(f"manifest: {p}")
     return p
 
 
@@ -195,7 +197,7 @@ def cmd_pair(a) -> int:
     write_manifest(out, {"installe": v["installed"], "ordre": [exp["version"], ret["version"]],
                          "versions": vc, "experimental": exp, "retour": ret,
                          "image_sha256": sha(a.image.read_bytes())})
-    print("Suite : fwbuild.py g1 --out", out, "--dump <dump NAND>")
+    print("Next: fwbuild.py g1 --out", out, "--dump <NAND dump>")
     return 0
 
 
@@ -211,27 +213,27 @@ def cmd_retour(a) -> int:
     return 0
 
 
-RELANCES_MAX = 2   # relances d'une étape G1 NON CONCLUANTE (extinction tiède bloquée), décision du 2026-12-06 (docs/ETAT.md)
+RELANCES_MAX = 2   # reruns of an INCONCLUSIVE G1 step (warm shutdown hang), decision of 2026-12-06 (docs/STATUS.md)
 
 
 def cmd_g1(a) -> int:
-    """Simulateur : installe le(s) .dat par l'updater Sony (USB virtuel) dans la machine complète, en reprenant la
-    WBI comme le vrai boîtier, sur une COPIE du dump. Expérimental puis retour. Voir g1sim.py (attente bornée de
-    l'updater, redémarrage par watchdog = essai invalide)."""
+    """Simulator: installs the .dat(s) through the Sony updater (virtual USB) in the complete machine, resuming the
+    WBI like the real camera, on a COPY of the dump. Experimental then return. See g1sim.py (bounded wait for the
+    updater, watchdog reboot = invalid trial)."""
     man = json.loads((a.out / "manifest.json").read_text(encoding="utf-8"))
     py = REF / ".venv" / "bin" / "python"
     py = py if py.is_file() else Path(sys.executable)
-    steps, nand_in, nand_opt = [], a.dump, "--dump"    # --dump : dump brut ; --nand : NAND émulée de l'étape précédente
-    # Témoin (--temoin) : le retour (contenu Sony officiel 3.21 intact) installé seul sur le dump d'origine, AVANT
-    # l'expérimental. Il mesure la fidélité du simulateur sur ce parcours : s'il échoue, l'échec vient du simulateur,
-    # pas de notre paquet, et G1 n'est pas concluant.
+    steps, nand_in, nand_opt = [], a.dump, "--dump"    # --dump: raw dump; --nand: emulated NAND of the previous step
+    # Control (--temoin): the return (untouched official Sony 3.21 content) installed alone on the original dump,
+    # BEFORE the experimental one. It measures the simulator's fidelity on this path: if it fails, the failure comes
+    # from the simulator, not from our package, and G1 is not conclusive.
     plan = ([("temoin", "retour")] if a.temoin and "retour" in man else []) + \
         [(r, r) for r in ("experimental", "retour") if r in man]
     for name, role in plan:
         tentatives = []
         for k in range(RELANCES_MAX + 1):
-            # Relance seulement si l'essai est NON CONCLUANT (extinction tiède bloquée, défaut intermittent connu du
-            # simulateur, docs/ETAT.md) : nouvelle copie, même entrée. Tout autre échec arrête G1.
+            # Rerun only if the trial is INCONCLUSIVE (warm shutdown hang, known intermittent simulator defect,
+            # docs/STATUS.md): new copy, same input. Any other failure stops G1.
             work = a.out / (f"g1-{name}" if k == 0 else f"g1-{name}-relance{k}")
             cmd = [str(py), str(HERE / "g1sim.py"), man[role]["dat"], str(work), nand_opt, str(nand_in),
                    "--minutes", str(a.minutes), "--updater-wait", str(a.updater_wait)]
@@ -248,10 +250,10 @@ def cmd_g1(a) -> int:
             tentatives.append({"dossier": str(work), "ok": rc == 0 and bool(res.get("ok")),
                                "non_concluant": bool(res.get("non_concluant")), "erreur": res.get("erreur"),
                                "charge_hote": res.get("charge_hote")})
-            if not res.get("non_concluant"):   # non concluant implique « pas ok »
+            if not res.get("non_concluant"):   # inconclusive implies "not ok"
                 break
-            print(f"{name} : NON CONCLUANT (extinction tiède bloquée, défaut connu du simulateur), relance "
-                  f"{k + 1}/{RELANCES_MAX}" if k < RELANCES_MAX else f"{name} : extinction bloquée à chaque essai")
+            print(f"{name}: INCONCLUSIVE (warm shutdown hang, known simulator defect), rerun "
+                  f"{k + 1}/{RELANCES_MAX}" if k < RELANCES_MAX else f"{name}: shutdown hung on every trial")
         ok = rc == 0 and bool(res.get("ok"))
         steps.append({"etape": name, "role": role, "version": man[role]["version"], "ok": ok, "rc": rc,
                       "installe": res.get("installe"), "sans_wbi": man[role].get("sans_wbi"),
@@ -263,23 +265,23 @@ def cmd_g1(a) -> int:
                       "correctif_timer": res.get("correctif_timer"), "relances": len(tentatives) - 1,
                       "tentatives": tentatives, "charge_hote": res.get("charge_hote"),
                       "captures": [str(work / "interface-1.png"), str(work / "interface-2.png")]})
-        relances = f" (après {len(tentatives) - 1} relance(s) pour extinction bloquée)" if len(tentatives) > 1 else ""
-        print(f"{name} {man[role]['version']} : " + ("installé, démarrages conformes, interface atteinte deux fois, "
-                                                     "aucun watchdog" + relances if ok
-                                                     else f"ÉCHEC — {res.get('erreur', 'voir ' + str(work))}"))
+        relances = f" (after {len(tentatives) - 1} rerun(s) for a shutdown hang)" if len(tentatives) > 1 else ""
+        print(f"{name} {man[role]['version']}: " + ("installed, boots conform, UI reached twice, "
+                                                    "no watchdog" + relances if ok
+                                                    else f"FAILED — {res.get('erreur', 'see ' + str(work))}"))
         if not ok:
             if name == "temoin":
-                print("TÉMOIN EN ÉCHEC : le simulateur n'est pas fidèle sur ce parcours ; à corriger avant de juger "
-                      "le paquet expérimental")
+                print("CONTROL FAILED: the simulator is not faithful on this path; fix it before judging "
+                      "the experimental package")
             break
         if name != "temoin":
-            nand_in, nand_opt = Path(res["nand"]), "--nand"   # le retour s'installe sur l'état laissé par l'expérimental
+            nand_in, nand_opt = Path(res["nand"]), "--nand"   # the return installs on the state left by the experimental one
     expected = len(plan)
     man["g1"] = {"date": time.strftime("%Y-%m-%d %H:%M:%S"), "etapes": steps,
                  "ok": len(steps) == expected and all(s["ok"] for s in steps)}
     (a.out / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False), encoding="utf-8")
-    print("G1", "OK : vérifier les captures, puis audit (audita_cfw.py), puis feu vert de l'utilisateur"
-          if man["g1"]["ok"] else "EN ÉCHEC : ne pas flasher")
+    print("G1", "OK: check the screenshots, then audit (audita_cfw.py), then the user's go-ahead"
+          if man["g1"]["ok"] else "FAILED: do not flash")
     return 0 if man["g1"]["ok"] else 1
 
 
@@ -290,7 +292,7 @@ def cmd_selftest(_a) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--fw", type=Path, default=DEFAULT_FW, help="firmware 3.21 officiel extrait")
+    ap.add_argument("--fw", type=Path, default=DEFAULT_FW, help="extracted official 3.21 firmware")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("selftest")
     s = sub.add_parser("lint")
@@ -298,7 +300,7 @@ def main(argv=None) -> int:
     s.add_argument("--change")
     s = sub.add_parser("pair")
     s.add_argument("--change", required=True)
-    s.add_argument("--image", type=Path, required=True, help="nouvelle image du membre (ex. sortie de fwlab.py)")
+    s.add_argument("--image", type=Path, required=True, help="new image of the member (e.g. fwlab.py output)")
     s.add_argument("--exp-version", required=True)
     s.add_argument("--ret-version", required=True)
     s.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -306,22 +308,22 @@ def main(argv=None) -> int:
     s.add_argument("--version", required=True)
     s.add_argument("--out", type=Path, default=DEFAULT_OUT)
     s = sub.add_parser("g1")
-    s.add_argument("--out", type=Path, required=True, help="dossier de la paire (avec manifest.json)")
+    s.add_argument("--out", type=Path, required=True, help="pair folder (with manifest.json)")
     s.add_argument("--dump", type=Path, required=True)
-    s.add_argument("--minutes", type=float, default=20, help="attente max. de l'interface après chaque démarrage")
+    s.add_argument("--minutes", type=float, default=20, help="max wait for the UI after each boot")
     s.add_argument("--updater-wait", type=float, default=10,
-                   help="attente max. de l'updater après SWITCH_MODE, en minutes (ensuite : échec net)")
+                   help="max wait for the updater after SWITCH_MODE, in minutes (then: clean failure)")
     s.add_argument("--updater-kmods", type=Path,
-                   help="devno/dmac/ldec/lld/nand.ko de l'updater d'usine (nflasha1 du dump) : correctif MUMIN du "
-                        "simulateur (simloader.py)")
+                   help="devno/dmac/ldec/lld/nand.ko of the factory updater (the dump's nflasha1): simulator MUMIN "
+                        "fix (simloader.py)")
     s.add_argument("--temoin", action="store_true",
-                   help="installer d'abord le retour (Sony officiel) seul sur le dump : contrôle de fidélité du "
-                        "simulateur, exigé pour un G1 concluant")
+                   help="first install the return (official Sony) alone on the dump: simulator fidelity "
+                        "control, required for a conclusive G1")
     s.add_argument("--machine", type=Path,
-                   help="machine complète avec le correctif 02 du simulateur (sim/montar-reva.sh, completo-reva)")
+                   help="complete machine with simulator fix 02 (sim/montar-reva.sh, completo-reva)")
     a = ap.parse_args(argv)
     if a.cmd in ("pair", "retour") and a.out.resolve().is_relative_to(REPO.resolve()):
-        raise SystemExit("--out dans le dépôt refusé : un paquet Sony ne doit jamais y être écrit")
+        raise SystemExit("--out inside the repo refused: a Sony package must never be written there")
     return {"selftest": cmd_selftest, "lint": cmd_lint, "pair": cmd_pair,
             "retour": cmd_retour, "g1": cmd_g1}[a.cmd](a)
 

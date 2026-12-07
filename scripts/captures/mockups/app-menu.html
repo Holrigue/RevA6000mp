@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+.wrap{display:flex;gap:24px}
+.lcd{width:640px;height:360px;background:var(--g);border:10px solid #0c0c0c;border-radius:6px;display:flex;overflow:hidden;position:relative}
+.rail{width:150px;background:#232323;padding:6px 0}.rail div{padding:9px 14px;font-size:13px;color:var(--b);border-left:4px solid transparent}
+.rail .on{border-left-color:var(--o);color:#fff;background:#2f2f2f;font-weight:600}
+.pane{flex:1;padding:12px 16px}.pane h4{color:var(--o);font-size:13px;letter-spacing:.05em;margin-bottom:8px}
+.r{display:flex;justify-content:space-between;padding:7px 8px;border-bottom:1px solid #383838;font-size:14px}.r span:last-child{color:var(--b)}
+.r.sel{background:var(--o);color:#1b1b1b;border-radius:4px;border:0}.r.sel span:last-child{color:#2c2c2c}
+.fn{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:14px;position:absolute;inset:auto 0 0 0;background:rgba(28,28,28,.92)}
+.fn div{background:#333;border-radius:6px;padding:7px 4px;text-align:center;font-size:11px;color:var(--b)}.fn b{display:block;color:#fff;font-size:13px}
+.fn .on{background:var(--o);color:#2c2c2c}.fn .on b{color:#1b1b1b}
+.cap{font-size:13px;color:var(--mut);margin-top:8px}
+</style>
+<span class="tag">Mockup — RevA6000mp app (path 1), not a screenshot</span>
+<h1>App menu: 7-category rail and 6×2 quick Fn</h1>
+<p class="sub">Settings driven through the app's API (layer A); persisted in the Sony menu only for verified identifiers (layer B).</p>
+<div class="wrap">
+<div><div class="lcd"><div class="rail"><div>My Menu</div><div class="on">Shooting</div><div>Exposure</div><div>Focus</div><div>Movie</div><div>Network</div><div>Setup</div></div>
+<div class="pane"><h4>SHOOTING</h4>
+<div class="r"><span>Drive Mode</span><span>Cont. (Mid)</span></div>
+<div class="r sel"><span>Quality</span><span>RAW + JPEG</span></div>
+<div class="r"><span>Self-timer</span><span>Off</span></div>
+<div class="r"><span>Bracketing</span><span>5 fr. · 1 EV</span></div>
+<div class="r"><span>Intervalometer</span><span>100 × 5 s</span></div>
+<div class="r"><span>Long Exposure NR</span><span>On</span></div></div></div>
+<p class="cap">Main menu</p></div>
+<div><div class="lcd" style="background:linear-gradient(160deg,#5c6b78,#2b3238)">
+<div class="fn"><div><b>ISO</b>Auto</div><div class="on"><b>AF</b>AF-C</div><div><b>Zone</b>Spot M</div><div><b>Meter</b>Multi</div><div><b>WB</b>Auto</div><div><b>DRO</b>Auto</div>
+<div><b>Style</b>Std.</div><div><b>EV</b>±0</div><div><b>Drive</b>Mid</div><div><b>Quality</b>R+J</div><div><b>Zebra</b>70 %</div><div><b>Peaking</b>Mid</div></div></div>
+<p class="cap">Quick Fn (over the live view)</p></div></div>

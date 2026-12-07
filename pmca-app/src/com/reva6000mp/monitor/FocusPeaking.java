@@ -1,21 +1,21 @@
 /*
- * RevA6000mp — focus peaking (Phase 2.2). GPLv3. Voir LICENSE.
+ * RevA6000mp — focus peaking (Phase 2.2). GPLv3. See LICENSE.
  *
- * Détecte les contours nets (fort gradient local de luma) pour surligner les zones
- * mises au point. Pur calcul sur le plan de luma ; la glue d'overlay colore le masque
- * (couleur et intensité de peaking paramétrables côté affichage).
+ * Detects sharp edges (strong local luma gradient) to highlight the in-focus areas.
+ * Pure computation on the luma plane; the overlay glue colours the mask (peaking
+ * colour and intensity are display settings).
  */
 package com.reva6000mp.monitor;
 
 public final class FocusPeaking {
-    /** Seuil de gradient (somme |dx|+|dy|) au-delà duquel un pixel est « net ». */
+    /** Gradient threshold (sum |dx|+|dy|) above which a pixel is "sharp". */
     public final int threshold;
 
     public FocusPeaking(int threshold) {
         this.threshold = threshold < 0 ? 0 : threshold;
     }
 
-    /** Magnitude de gradient (|dx| + |dy|) au pixel intérieur (x,y). */
+    /** Gradient magnitude (|dx| + |dy|) at the inner pixel (x,y). */
     public int gradient(LumaFrame f, int x, int y) {
         int dx = Math.abs(f.at(x + 1, y) - f.at(x - 1, y));
         int dy = Math.abs(f.at(x, y + 1) - f.at(x, y - 1));
@@ -23,8 +23,8 @@ public final class FocusPeaking {
     }
 
     /**
-     * Masque de peaking : true là où le gradient dépasse le seuil. Les pixels de bord
-     * (première/dernière ligne et colonne) sont laissés à false.
+     * Peaking mask: true where the gradient exceeds the threshold. Edge pixels
+     * (first/last row and column) are left false.
      */
     public boolean[] mask(LumaFrame f) {
         boolean[] m = new boolean[f.width * f.height];
@@ -36,7 +36,7 @@ public final class FocusPeaking {
         return m;
     }
 
-    /** Nombre de pixels « nets » (utile pour une jauge de MAP globale). */
+    /** Number of "sharp" pixels (useful for an overall focus gauge). */
     public int count(LumaFrame f) {
         int c = 0;
         for (int y = 1; y < f.height - 1; y++) {

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  RevA6000mp — application PMCA pour Sony A6000 (FW 3.21).
-  Cible Android 2.3 (API 10), comme les apps PlayMemories (patron recipe-lab).
-  GPLv3 — voir LICENSE à la racine du dépôt.
+  RevA6000mp — PMCA application for the Sony A6000 (FW 3.21).
+  Targets Android 2.3 (API 10), like the PlayMemories apps (recipe-lab pattern).
+  GPLv3 — see LICENSE at the repository root.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.reva6000mp"
@@ -10,7 +10,7 @@
     android:versionName="0.1.0">
     <uses-sdk android:minSdkVersion="10" android:targetSdkVersion="10" />
 
-    <!-- Serveur web embarqué (Phase 1.3) : HTTP sur Wi-Fi + lecture de la carte. -->
+    <!-- Embedded web server (Phase 1.3): HTTP over Wi-Fi + reading the card. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

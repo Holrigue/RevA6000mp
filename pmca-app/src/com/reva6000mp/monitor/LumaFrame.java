@@ -1,27 +1,27 @@
 /*
- * RevA6000mp — monitoring d'exposition (Phase 2.2). GPLv3. Voir LICENSE.
+ * RevA6000mp — exposure monitoring (Phase 2.2). GPLv3. See LICENSE.
  *
- * Un plan de luminance 8 bits (0..255), largeur x hauteur. C'est exactement le
- * plan Y d'une image live-view YUV/NV21 du boîtier : les cœurs de monitoring
- * travaillent dessus, indépendamment du hook d'affichage (glue à valider ensuite).
+ * An 8-bit luminance plane (0..255), width x height. It is exactly the Y plane of a
+ * YUV/NV21 live-view frame from the camera: the monitoring cores work on it,
+ * independently of the display hook (glue to be validated later).
  */
 package com.reva6000mp.monitor;
 
 public final class LumaFrame {
     public final int width;
     public final int height;
-    /** Longueur width*height, chaque octet = luma 0..255 (non signé). */
+    /** Length width*height, each byte = luma 0..255 (unsigned). */
     public final byte[] luma;
 
     public LumaFrame(int width, int height, byte[] luma) {
         if (width <= 0 || height <= 0) throw new IllegalArgumentException("dimensions > 0");
-        if (luma == null || luma.length < width * height) throw new IllegalArgumentException("plan luma trop court");
+        if (luma == null || luma.length < width * height) throw new IllegalArgumentException("luma plane too short");
         this.width = width;
         this.height = height;
         this.luma = luma;
     }
 
-    /** Luma non signé (0..255) au pixel (x,y). */
+    /** Unsigned luma (0..255) at pixel (x,y). */
     public int at(int x, int y) {
         return luma[y * width + x] & 0xff;
     }
@@ -30,7 +30,7 @@ public final class LumaFrame {
         return width * height;
     }
 
-    /** Luma en pourcentage d'échelle (0..100). Approxime l'IRE pour le monitoring. */
+    /** Luma as a percentage of full scale (0..100). Approximates IRE for monitoring. */
     public static double percent(int luma0to255) {
         return (luma0to255 & 0xff) * 100.0 / 255.0;
     }

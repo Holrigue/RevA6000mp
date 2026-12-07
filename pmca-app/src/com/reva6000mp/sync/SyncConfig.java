@@ -1,12 +1,11 @@
 /*
- * RevA6000mp — sync NAS (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — NAS sync (Phase 1.3). GPLv3. See LICENSE.
  *
- * Configuration pilotée par un fichier texte sur la carte (REVA/SYNC.CFG),
- * format « clé = valeur », '#' en commentaire. Opt-in : pas de fichier => pas
- * de sync (le serveur web reste actif). 'auto = true' autorise le transfert
- * automatique au lancement.
+ * Configuration from a text file on the card (REVA/SYNC.CFG), "key = value" format,
+ * '#' for comments. Opt-in: no file => no sync (the web server stays on).
+ * 'auto = true' allows the automatic transfer at start-up.
  *
- * Exemple :
+ * Example:
  *   ftp.host = 192.168.1.20
  *   ftp.port = 21
  *   ftp.user = camera

@@ -1,38 +1,37 @@
-# Obturateur électronique silencieux (Phase 3.2) — notes RE & faisabilité
+# Silent electronic shutter (Phase 3.2) — RE notes & feasibility
 
-Statut : **[S]** RE statique / tests tiers (sony-a6000-re ↔ nicolvus/a6000-fw-decomp).
-Confirmé sur matériel par les auteurs tiers, **pas par nous**.
+Status: **[S]** static RE / third-party tests (sony-a6000-re ↔ nicolvus/a6000-fw-decomp).
+Confirmed on hardware by the third-party authors, **not by us**.
 
-## Le fait central : ce n'est PAS un patch RAM BIONZ
-D'après `sony-a6000-re` (`docs/en/13-darwin-shutter-patch.md`), l'obturateur silencieux
-qui marche sur un A6000 réel tient à **2 octets dans le firmware du MCU « Darwin »**
-(IC5700, Fujitsu FM3 Cortex-M3) qui gère alimentation/miroir/obturateur — **pas** dans
-le BIONZ. Et le doc est explicite :
+## The central fact: it is NOT a BIONZ RAM patch
+According to `sony-a6000-re` (`docs/en/13-darwin-shutter-patch.md`), the silent shutter
+that works on a real A6000 comes down to **2 bytes in the firmware of the "Darwin" MCU**
+(IC5700, Fujitsu FM3 Cortex-M3) that handles power/mirror/shutter — **not** in the
+BIONZ. And the doc is explicit:
 
-> **« there is no volatile shortcut »** — la cellule de config `0x20000050` n'a **aucun
-> writer runtime** ; on doit patcher le code Darwin (flash MCU) ou envoyer un bloc
-> `InitCom` complet.
+> **"there is no volatile shortcut"** — the config cell `0x20000050` has **no runtime
+> writer**; the Darwin code (MCU flash) must be patched, or a complete `InitCom` block sent.
 
-## Il existe bien une route qui marche, mais lourde
-`docs/en/14-efcs-selector.md` : un sélecteur EFCS/Électronique a été fait (nicolvus),
-**l'obturateur électronique fonctionne à partir du firmware 3.30** (2026-11-04), via
-redirection du constructeur *send* `0x438d0064` + réutilisation du réglage EFCS
-(`+0x210` du bloc `0x43edf684` : 0=EFCS, 1=électronique). Mais ça combine **code BIONZ +
-patch firmware Darwin**, avec des défauts réels :
-- EFCS **sort noir dès 1/1000** même en stock (corrigé par une table de calibration en NVRAM).
-- Spec réelle (`docs/en/15`) : **pas de rideau arrière, lecture ~7 ms fixe** (rolling
-  shutter), OK sujet statique / vitesses modérées.
+## A working route does exist, but it is heavy
+`docs/en/14-efcs-selector.md`: an EFCS/Electronic selector was built (nicolvus);
+**the electronic shutter works from firmware 3.30** (2026-11-04), by redirecting the
+*send* constructor `0x438d0064` + reusing the EFCS setting (`+0x210` of block
+`0x43edf684`: 0=EFCS, 1=electronic). But it combines **BIONZ code + a Darwin firmware
+patch**, with real defects:
+- EFCS **comes out black from 1/1000** even on stock (fixed by a calibration table in NVRAM).
+- Actual spec (`docs/en/15`): **no rear curtain, fixed ~7 ms readout** (rolling
+  shutter), fine for static subjects / moderate speeds.
 
-## ⚠️ Conclusion de faisabilité pour RevA6000mp
-- Nos contraintes : **RAM-only, zéro flash `nflasha`, firmware 3.21**.
-- La route qui marche : **patch firmware (Darwin + BIONZ), cible 3.30**, non volatile.
-- Donc **l'obturateur silencieux est INFAISABLE dans notre périmètre sûr** (il faut
-  écrire de la flash / patcher un MCU, et c'est démontré sur 3.30 pas 3.21).
-- **Reclassement : faisabilité « faible/expérimentale »**, pas « moyenne ». À ne pas
-  tenter en l'état. Au mieux : étudier dans `a6000-qemu` le *chemin de capture* (R54,
-  sélecteur `0x4099`) pour documenter, sans rien flasher.
+## ⚠️ Feasibility conclusion for RevA6000mp
+- Our constraints: **RAM-only, zero `nflasha` flashing, firmware 3.21**.
+- The working route: **firmware patch (Darwin + BIONZ), targeting 3.30**, non-volatile.
+- So **the silent shutter is NOT FEASIBLE within our safe scope** (it requires writing
+  flash / patching an MCU, and it is shown on 3.30, not 3.21).
+- **Reclassified: "low/experimental" feasibility**, not "medium". Do not attempt as it
+  stands. At most: study the *capture path* in `a6000-qemu` (R54, selector `0x4099`)
+  to document it, without flashing anything.
 
-## Source & crédit
-`RafalB82/sony-a6000-re` (`docs/en/13`, `14`, `15`) synthétisant
-`nicolvus/a6000-fw-decomp` (rapports E25*, R52–R57, R66–R68, R84–R87). **Ne jamais
-flasher leurs images** (règle projet) — offsets pour étude uniquement.
+## Source & credit
+`RafalB82/sony-a6000-re` (`docs/en/13`, `14`, `15`) summarising
+`nicolvus/a6000-fw-decomp` (reports E25*, R52–R57, R66–R68, R84–R87). **Never flash
+their images** (project rule) — offsets for study only.

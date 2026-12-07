@@ -1,5 +1,5 @@
 /*
- * RevA6000mp — sync NAS (Phase 1.3). GPLv3. Voir LICENSE.
+ * RevA6000mp — NAS sync (Phase 1.3). GPLv3. See LICENSE.
  */
 package com.reva6000mp.sync;
 
@@ -15,10 +15,10 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Mémoire des fichiers déjà transférés, pour ne pousser au NAS que le nouveau.
- * Signature d'un fichier = « chemin|taille|mtime » : si l'un change, le fichier
- * est reconsidéré comme nouveau. Persisté en texte UTF-8 (une signature par ligne),
- * écrit sous nom temporaire puis renommé (la couche FUSE Sony n'a pas de fsync).
+ * Remembers the files already transferred, so only new ones are pushed to the NAS.
+ * File signature = "path|size|mtime": if one of them changes, the file counts as new
+ * again. Stored as UTF-8 text (one signature per line), written under a temporary name
+ * and then renamed (the Sony FUSE layer has no fsync).
  */
 public final class UploadState {
     private final File file;
@@ -44,7 +44,7 @@ public final class UploadState {
         return done.size();
     }
 
-    /** Charge l'état depuis le fichier s'il existe (sinon démarre vide). */
+    /** Loads the state from the file if it exists (otherwise starts empty). */
     public synchronized void load() throws IOException {
         done.clear();
         if (!file.isFile()) return;
@@ -62,8 +62,8 @@ public final class UploadState {
     }
 
     /**
-     * Fichier temporaire au format 8.3 à côté de l'état : même nom, extension {@code .TMP} (ex. SYNC.STA →
-     * SYNC.TMP). La carte de l'A6000 (FUSE Sony « FuFsys ») refuse les noms longs comme {@code SYNC.STA.tmp}.
+     * 8.3 temporary file next to the state: same name, {@code .TMP} extension (e.g. SYNC.STA →
+     * SYNC.TMP). The A6000 card (Sony FUSE "FuFsys") rejects long names such as {@code SYNC.STA.tmp}.
      */
     static File tmpFile(File state) {
         String n = state.getName();
@@ -73,7 +73,7 @@ public final class UploadState {
         return new File(state.getParentFile(), base + ext);
     }
 
-    /** Écrit l'état (temp + renommage). */
+    /** Writes the state (temp file + rename). */
     public synchronized void save() throws IOException {
         File parent = file.getParentFile();
         if (parent != null && !parent.isDirectory()) parent.mkdirs();

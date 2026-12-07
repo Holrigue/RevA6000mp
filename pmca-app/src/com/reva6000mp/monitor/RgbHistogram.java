@@ -1,9 +1,9 @@
 /*
- * RevA6000mp — monitoring d'exposition (Phase 2.2). GPLv3. Voir LICENSE.
+ * RevA6000mp — exposure monitoring (Phase 2.2). GPLv3. See LICENSE.
  */
 package com.reva6000mp.monitor;
 
-/** Histogrammes 256 bins par canal R, G, B. */
+/** 256-bin histograms per channel R, G, B. */
 public final class RgbHistogram {
     public final int[] red = new int[256];
     public final int[] green = new int[256];
@@ -36,7 +36,7 @@ public final class RgbHistogram {
         return max;
     }
 
-    /** Fraction de pixels écrêtés (canal >= 255) sur au moins un canal. */
+    /** Fraction of pixels clipped (channel >= 255) on at least one channel. */
     public double clippedFraction() {
         return total == 0 ? 0.0 : (double) (red[255] + green[255] + blue[255]) / (3.0 * total);
     }

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==========================================================================
-# RevA6000mp — tests du cœur Java (hors boîtier, aucune dépendance Android).
-# Compile les packages com.reva6000mp.web et .sync + la suite de tests, puis
-# l'exécute. Sortie non nulle si un test échoue.
+# RevA6000mp — Java core tests (off-camera, no Android dependency).
+# Compiles the core packages + the test suite, then runs it.
+# Non-zero exit if a test fails.
 # ==========================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."           # -> pmca-app/
@@ -10,7 +10,7 @@ APP="$PWD"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
-echo "==> compilation (web + sync + tests)"
+echo "==> compiling (core + tests)"
 javac -encoding UTF-8 -d "$OUT" \
   src/com/reva6000mp/web/*.java \
   src/com/reva6000mp/sync/*.java \
@@ -21,5 +21,5 @@ javac -encoding UTF-8 -d "$OUT" \
   src/com/reva6000mp/diag/*.java \
   tests/com/reva6000mp/test/*.java
 
-echo "==> exécution"
+echo "==> running"
 java -cp "$OUT" com.reva6000mp.test.Tests

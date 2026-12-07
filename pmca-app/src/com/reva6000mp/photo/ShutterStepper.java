@@ -1,25 +1,25 @@
 /*
- * RevA6000mp — bracketing étendu (backlog #6). GPLv3. Voir LICENSE.
+ * RevA6000mp — extended bracketing (backlog #6). GPLv3. See LICENSE.
  *
- * Amène la vitesse d'obturation sur une position de {@link ShutterScale} avec
- * adjustShutterSpeed(±1), en relisant la vitesse après chaque cran (même méthode que
- * RemoteShutter d'a6000-fw-decomp, testée sur A6000). Le sens d'un cran est appris au premier
- * mouvement puis mémorisé. Si la vitesse ne bouge pas (pas en mode M, molette verrouillée…),
- * on s'arrête avec une erreur claire au lieu de boucler.
+ * Brings the shutter speed to a {@link ShutterScale} position with adjustShutterSpeed(±1),
+ * reading the speed back after each click (same method as RemoteShutter in a6000-fw-decomp,
+ * tested on an A6000). The direction of one click is learnt on the first move and then
+ * remembered. If the speed does not move (not in M mode, dial locked…), it stops with a
+ * clear error instead of looping.
  */
 package com.reva6000mp.photo;
 
 public final class ShutterStepper {
-    /** Attente après un cran avant de relire (le boîtier met à jour la valeur en différé). */
+    /** Wait after a click before reading back (the camera updates the value with a delay). */
     public static final long STEP_SETTLE_MS = 120;
-    /** Garde-fou : bien plus que la course complète de l'échelle. */
+    /** Safety limit: far more than the full travel of the scale. */
     private static final int MAX_CLICKS = 2 * 52;
-    /** Crans consécutifs sans effet tolérés avant d'abandonner. */
+    /** Consecutive clicks without effect tolerated before giving up. */
     private static final int MAX_STUCK = 3;
 
     private final ExposureControl exposure;
     private final Sequencer.Sleeper sleeper;
-    /** Effet d'un adjust(+1) sur l'index : +1, −1, ou 0 tant qu'inconnu. */
+    /** Effect of an adjust(+1) on the index: +1, −1, or 0 while unknown. */
     private int plusEffect;
 
     public ShutterStepper(ExposureControl exposure, Sequencer.Sleeper sleeper) {
@@ -28,31 +28,31 @@ public final class ShutterStepper {
         this.sleeper = sleeper;
     }
 
-    /** Position actuelle sur l'échelle, ou exception si hors échelle (BULB, valeur inconnue). */
+    /** Current position on the scale, or an exception if off the scale (BULB, unknown value). */
     public int current() throws Exception {
         int[] f = exposure.getShutterSpeed();
         int idx = f == null || f.length < 2 ? -1 : ShutterScale.indexOf(f[0], f[1]);
         if (idx < 0) {
-            throw new IllegalStateException("vitesse illisible ou hors 1/4000…30 s"
+            throw new IllegalStateException("shutter speed unreadable or outside 1/4000…30 s"
                     + (f != null && f.length >= 2 ? " (" + f[0] + "/" + f[1] + ")" : "")
-                    + " : passer en mode M");
+                    + ": switch to M mode");
         }
         return idx;
     }
 
-    /** Amène la vitesse sur {@code target}. Renvoie le nombre de crans envoyés. */
+    /** Brings the speed to {@code target}. Returns the number of clicks sent. */
     public int moveTo(int target) throws Exception {
         if (target < ShutterScale.fastest() || target > ShutterScale.slowest()) {
-            throw new IllegalArgumentException("cible hors échelle : " + target);
+            throw new IllegalArgumentException("target off the scale: " + target);
         }
         int cur = current();
         int clicks = 0, stuck = 0;
         while (cur != target) {
             if (clicks >= MAX_CLICKS) {
-                throw new IllegalStateException("vitesse non atteinte après " + clicks + " crans ("
-                        + ShutterScale.label(cur) + " au lieu de " + ShutterScale.label(target) + ")");
+                throw new IllegalStateException("speed not reached after " + clicks + " clicks ("
+                        + ShutterScale.label(cur) + " instead of " + ShutterScale.label(target) + ")");
             }
-            int want = target > cur ? 1 : -1;               // sens voulu sur l'index
+            int want = target > cur ? 1 : -1;               // wanted direction on the index
             int dir = plusEffect == 0 ? want : want * plusEffect;
             exposure.adjustShutterSpeed(dir);
             clicks++;
@@ -61,14 +61,14 @@ public final class ShutterStepper {
             int moved = next - cur;
             if (moved == 0) {
                 if (++stuck >= MAX_STUCK) {
-                    throw new IllegalStateException("la vitesse ne change pas (" + ShutterScale.label(cur)
-                            + ") : mode M requis, molette non verrouillée");
+                    throw new IllegalStateException("the shutter speed does not change (" + ShutterScale.label(cur)
+                            + "): M mode required, dial not locked");
                 }
                 continue;
             }
             stuck = 0;
             if (plusEffect == 0) {
-                // Apprend le sens : un adjust(dir) a déplacé l'index de 'moved'.
+                // Learns the direction: an adjust(dir) moved the index by 'moved'.
                 plusEffect = Integer.signum(moved) * dir;
             }
             cur = next;
@@ -76,7 +76,7 @@ public final class ShutterStepper {
         return clicks;
     }
 
-    /** Sens appris d'un adjust(+1) sur l'index (+1 = plus lent), 0 si pas encore appris. */
+    /** Learnt direction of an adjust(+1) on the index (+1 = slower), 0 if not learnt yet. */
     public int learnedPlusEffect() {
         return plusEffect;
     }

@@ -1,6 +1,6 @@
 /*
- * RevA6000mp — serveur web embarqué (Phase 1.3). GPLv3. Voir LICENSE.
- * Adapté de FileIndex.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
+ * RevA6000mp — embedded web server (Phase 1.3). GPLv3. See LICENSE.
+ * Adapted from FileIndex.java de recipe-lab-sony-pmca (voxivoid, GPLv3).
  */
 package com.reva6000mp.web;
 
@@ -14,16 +14,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Chaque photo (RAW .ARW et JPEG) de la carte, pour le listing et le téléchargement. */
+/** Every photo (RAW .ARW and JPEG) on the card, for listing and download. */
 public final class MediaIndex {
     private static final int MAX_DEPTH = 8;
     public static final String TYPE_ARW = "arw", TYPE_JPG = "jpg";
 
     public static final class Entry {
-        public final String path; // relatif à la racine, séparé par '/'
+        public final String path; // relative to the root, '/'-separated
         public final long size;
         public final long modified; // ms epoch
-        public final String type;   // TYPE_ARW ou TYPE_JPG
+        public final String type;   // TYPE_ARW or TYPE_JPG
 
         public Entry(String path, long size, long modified, String type) {
             this.path = path;
@@ -33,7 +33,7 @@ public final class MediaIndex {
         }
     }
 
-    /** Plus récent d'abord ; à temps égal, chemin décroissant (DSC01543 avant DSC01542). */
+    /** Newest first; at equal time, descending path (DSC01543 before DSC01542). */
     public static final Comparator<Entry> NEWEST_FIRST = new Comparator<Entry>() {
         public int compare(Entry a, Entry b) {
             if (a.modified != b.modified) return a.modified > b.modified ? -1 : 1;
@@ -59,19 +59,19 @@ public final class MediaIndex {
         return isArw(name) ? TYPE_ARW : isJpeg(name) ? TYPE_JPG : null;
     }
 
-    /** Arbres base de données / vidéo Sony et dot-répertoires : pas des photos. */
+    /** Sony database / video trees and dot directories: not photos. */
     static boolean skipDir(String name) {
         String n = name.toUpperCase(Locale.US);
         return n.equals("PRIVATE") || n.equals("AVF_INFO") || n.equals(APP_DIR) || name.startsWith(".");
     }
 
-    /** Dossier de l'app sur la carte (SYNC.CFG avec mot de passe FTP, état) : jamais servi. */
+    /** The app's folder on the card (SYNC.CFG with the FTP password, state): never served. */
     public static final String APP_DIR = "REVA";
 
     /**
-     * Vrai si {@code rel} désigne une photo (ARW/JPEG) que le serveur a le droit de servir :
-     * aucun segment de dossier exclu (PRIVATE, AVF_INFO, REVA, dot-dirs), feuille de type photo.
-     * Tout le reste de la carte (config, base Sony, vidéos…) est refusé.
+     * True if {@code rel} names a photo (ARW/JPEG) the server may serve: no excluded folder
+     * segment (PRIVATE, AVF_INFO, REVA, dot-dirs), and a photo-type leaf. Everything else on
+     * the card (config, Sony database, videos…) is refused.
      */
     public static boolean servable(String rel) {
         if (rel == null || rel.length() == 0) return false;
@@ -136,7 +136,7 @@ public final class MediaIndex {
         return sb.toString();
     }
 
-    /** Échappement JSON minimal d'une chaîne (guillemets inclus). */
+    /** Minimal JSON escaping of a string (quotes included). */
     public static void jsonQuote(StringBuilder sb, String s) {
         sb.append('"');
         for (int i = 0; i < s.length(); i++) {

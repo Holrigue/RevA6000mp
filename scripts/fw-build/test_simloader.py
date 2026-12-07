@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests de simloader.py sur un chargeur synthétique (aucun binaire Sony). Pur stdlib."""
+"""Tests for simloader.py on a synthetic loader (no Sony binary). Pure stdlib."""
 from __future__ import annotations
 
 import stat
@@ -14,7 +14,7 @@ import simloader as S  # noqa: E402
 LOADER_SH = ("#!/bin/sh\nif [ -f /mnt/setting/updater/mode ]; then\n"
              "    KLEN=$(a6kcopy -f2p /mnt/updater/boot/vmlinux.bin 0x90000000 | len)\n"
              + S.ILEN_LINE + "fi\nreboot -f\n")
-MKINIT = "import struct\n\ndef module_core_offset(ko, sym):\n    return 0x1bf34\n\nraise SystemExit('script exécuté')\n"
+MKINIT = "import struct\n\ndef module_core_offset(ko, sym):\n    return 0x1bf34\n\nraise SystemExit('script executed')\n"
 
 
 def fake_machine(t: Path, init=LOADER_SH) -> Path:
@@ -51,16 +51,16 @@ def test_build():
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         r = S.build(fake_machine(t), fake_kmods(t), t / "out" / "loader-bis.cpio")
-        assert r["nand_g_dev"] == 0x1bf34, r          # fonction chargée seule, script non exécuté
+        assert r["nand_g_dev"] == 0x1bf34, r          # function loaded alone, script not executed
         ents = {n: (m, d, rd) for n, m, d, rd in S.read_cpio(Path(r["loader"]).read_bytes())}
         init = ents["init"][1].decode()
-        assert S.ILEN_LINE not in init and "/tmp/bis.img" in init and "conv=" not in init, "dd de busybox 1.13.4 sans conv="
-        assert init.index("mknod /dev/zero c 1 5") < init.index("dd if=/dev/zero"), "/dev/zero absent du cpio"
+        assert S.ILEN_LINE not in init and "/tmp/bis.img" in init and "conv=" not in init, "busybox 1.13.4 dd without conv="
+        assert init.index("mknod /dev/zero c 1 5") < init.index("dd if=/dev/zero"), "/dev/zero missing from the cpio"
         bisraw = ents["bis.cpio"][1]
         kib = len(bisraw) // 1024
         assert len(bisraw) % 1024 == 0 and f"seek={kib} count={15360 - kib}" in init, init
         assert init.index("cat /bis.cpio > /tmp/bis.img") < init.index("dd if=/dev/zero")
-        assert ents["kmod/nand.ko"][1] == b"NAND321", "le stage 1 garde le nand.ko 3.21"
+        assert ents["kmod/nand.ko"][1] == b"NAND321", "stage 1 keeps the 3.21 nand.ko"
         assert ents["dev/mem"][2] == (1, 1)
         bis = {n: (m, d, rd) for n, m, d, rd in S.read_cpio(ents["bis.cpio"][1])}
         for ko in S.KMODS:
@@ -78,9 +78,9 @@ def test_refuses_unexpected_loader():
         try:
             S.build(m, fake_kmods(t), t / "x.cpio")
         except SystemExit as e:
-            assert "forme attendue" in str(e)
+            assert "expected shape" in str(e)
         else:
-            raise AssertionError("loader inattendu accepté")
+            raise AssertionError("unexpected loader accepted")
         assert not (t / "x.cpio").exists()
 
 
@@ -94,7 +94,7 @@ def test_missing_kmod():
         except SystemExit as e:
             assert "lld.ko" in str(e)
         else:
-            raise AssertionError("module manquant accepté")
+            raise AssertionError("missing module accepted")
 
 
 def test_shell_syntax():
@@ -111,8 +111,8 @@ def main() -> int:
             print(f"  OK   {name}")
         except Exception as e:  # noqa: BLE001
             bad += 1
-            print(f"  FAIL {name} : {e!r}")
-    print("Tous les tests OK." if not bad else f"{bad} test(s) en échec.")
+            print(f"  FAIL {name}: {e!r}")
+    print("All tests OK." if not bad else f"{bad} test(s) failed.")
     return 1 if bad else 0
 
 
