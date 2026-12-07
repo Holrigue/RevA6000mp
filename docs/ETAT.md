@@ -240,12 +240,12 @@ OpenMemories-Tweak : décision séparée, plus tard.
   - Exemples : modes AF a/s/c, rafale low/middle/high, 13 styles, ISO 100 à 25600, EV ±5 au tiers.
   - L'app répond ensuite ; aucun plantage.
   - Copie sur la carte : 2 échecs. **Cause mesurée** : la carte (FUSE Sony « FuFsys ») n'accepte que des noms 8.3.
-    Corrigé : `REVA/SUPnnnnn.JSN`, à revérifier. La même règle cassait `sync.conf` et `sync.state` (sync FTP) :
+    Corrigé : `REVA/SUPnnnnn.JSN`, **vérifié dans l'émulateur** (50fcb54 : SUP00001 puis SUP00002, octets écrits = relus = taille HTTP). La même règle cassait `sync.conf` et `sync.state` (sync FTP) :
     renommés `SYNC.CFG` / `SYNC.STA` avec l'accord de l'utilisateur ([`menu-app-reglages.md`](menu-app-reglages.md) §5).
   - Valeurs de l'émulateur : **à confirmer sur la caméra**.
 
-**Prochaine action :** revérifier la copie sur la carte dans l'émulateur, puis lancer la page sur la caméra avec
-l'accord de l'utilisateur ; ensuite la piste RAM du débit vidéo.
+**Prochaine action :** lancer la page de diagnostic sur la caméra (réinstallation de l'app, avec l'accord de
+l'utilisateur) ; ensuite la piste RAM du débit vidéo.
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
