@@ -15,9 +15,9 @@ Approche **hybride** : application Android déployée via Sony-PMCA + injection 
 
 | Interface web (ordinateur) | Interface web (téléphone) |
 |---|---|
-| ![Galerie](docs/assets/captures/app-web-ordinateur-3-selection.jpg) | ![Télécommande](docs/assets/captures/app-web-telephone-4-telecommande.jpg) |
+| ![Galerie](docs/assets/captures/app-web-desktop-3-selection.jpg) | ![Télécommande](docs/assets/captures/app-web-phone-4-remote.jpg) |
 
-![Politique firmware par paliers](docs/assets/captures/maquette-fw-paliers.jpg)
+![Politique firmware par paliers](docs/assets/captures/mockup-fw-gates.jpg)
 
 Tous les visuels, captures et maquettes : [`docs/assets/captures/`](docs/assets/captures/README.md).
 

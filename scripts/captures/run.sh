@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # ==========================================================================
-# Captures JPEG de l'interface web de l'app, pour la documentation du dépôt.
-# Le vrai code Java de l'app sert une carte SD FACTICE (images synthétiques) ;
-# le boîtier est simulé. Sortie : docs/assets/captures/app-web-*.jpg
-# Prérequis : JDK, Python 3 + Pillow, Node + Playwright (Chromium).
+# JPEG screenshots of the app's web interface, for the repository docs.
+# The app's real Java code serves a FAKE SD card (synthetic images);
+# the camera is simulated. Output: docs/assets/captures/app-web-*.jpg
+# LANG_UI=fr captures the French option (app-web-fr-*.jpg).
+# Prerequisites: JDK, Python 3 + Pillow, Node + Playwright (Chromium).
 # ==========================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

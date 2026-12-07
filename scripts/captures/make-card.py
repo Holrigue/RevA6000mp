@@ -1,4 +1,4 @@
-"""Carte SD factice pour les captures : JPEG synthétiques (aucune vraie photo) en noms 8.3 Sony."""
+"""Fake SD card for the screenshots: synthetic JPEGs (no real photo) with Sony 8.3 names."""
 import sys, math, random
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter

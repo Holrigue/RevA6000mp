@@ -1,36 +1,46 @@
-# Visuels du projet
+# Project visuals
 
-Deux sortes d'images, toujours étiquetées :
-- **Captures** de l'interface web de l'app : le vrai code Java de l'app (`WebServer`, `HtmlUi`, `RemoteJobs`) sert
-  une carte SD **factice** (paysages synthétiques, aucune vraie photo) ; le boîtier est simulé. Régénérer avec
-  `scripts/captures/run.sh`.
-- **Maquettes** de ce qui est prévu (firmware, menu de l'app) : ce ne sont **pas** des captures du boîtier.
-  Sources HTML dans `scripts/captures/maquettes/`, rendu avec `node scripts/captures/capture-maquettes.js docs/assets/captures`.
+Two kinds of images, always labelled:
+- **Screenshots** of the app's web interface: the app's real Java code (`WebServer`, `HtmlUi`, `RemoteJobs`) serves
+  a **fake** SD card (synthetic landscapes, no real photo); the camera is simulated. Regenerate with
+  `scripts/captures/run.sh` (`LANG_UI=fr scripts/captures/run.sh` for the French option).
+- **Mockups** of what is planned (firmware, app menu): these are **not** camera screenshots.
+  HTML sources in `scripts/captures/mockups/`, rendered with `node scripts/captures/capture-mockups.js docs/assets/captures`.
 
-Pas encore de capture de l'écran de la caméra elle-même : elles viendront de l'émulateur `a6000-qemu`.
+No screenshot of the camera's own screen yet: those will come from the `a6000-qemu` emulator.
 
-## App : interface web (téléphone et ordinateur)
+## App: web interface (phone and desktop)
 
-| Écran | Téléphone | Ordinateur |
+English is the default; French is one click away (EN · FR switch, or the browser language).
+
+| Screen | Phone | Desktop |
 |---|---|---|
-| Connexion par PIN (affiché sur le boîtier) | ![](app-web-telephone-1-connexion.jpg) | ![](app-web-ordinateur-1-connexion.jpg) |
-| Galerie RAW + JPEG | ![](app-web-telephone-2-galerie.jpg) | ![](app-web-ordinateur-2-galerie.jpg) |
-| Sélection et téléchargement groupé (ZIP) | ![](app-web-telephone-3-selection.jpg) | ![](app-web-ordinateur-3-selection.jpg) |
-| Télécommande : photo, intervallomètre, focus stacking, bracketing | ![](app-web-telephone-4-telecommande.jpg) | ![](app-web-ordinateur-4-telecommande.jpg) |
-| Série en cours, avec arrêt | ![](app-web-telephone-5-serie-en-cours.jpg) | ![](app-web-ordinateur-5-serie-en-cours.jpg) |
+| PIN login (shown on the camera) | ![](app-web-phone-1-login.jpg) | ![](app-web-desktop-1-login.jpg) |
+| RAW + JPEG gallery | ![](app-web-phone-2-gallery.jpg) | ![](app-web-desktop-2-gallery.jpg) |
+| Selection and bulk download (ZIP) | ![](app-web-phone-3-selection.jpg) | ![](app-web-desktop-3-selection.jpg) |
+| Remote: photo, intervalometer, focus stacking, bracketing | ![](app-web-phone-4-remote.jpg) | ![](app-web-desktop-4-remote.jpg) |
+| Series running, with stop | ![](app-web-phone-5-series-running.jpg) | ![](app-web-desktop-5-series-running.jpg) |
 
-## Monitoring (sur la visée)
-Rendus par les vrais cœurs de monitoring : voir [`../monitor/`](../monitor/).
+### French option
+
+| Screen | Phone | Desktop |
+|---|---|---|
+| Login | ![](app-web-fr-phone-1-login.jpg) | ![](app-web-fr-desktop-1-login.jpg) |
+| Gallery | ![](app-web-fr-phone-2-gallery.jpg) | ![](app-web-fr-desktop-2-gallery.jpg) |
+| Remote | ![](app-web-fr-phone-4-remote.jpg) | ![](app-web-fr-desktop-4-remote.jpg) |
+
+## Monitoring (over the live view)
+Rendered by the real monitoring cores: see [`../monitor/`](../monitor/).
 
 ![](../monitor/00-montage.png)
 
-## Firmware : ce qui est prévu (maquettes)
+## Firmware: what is planned (mockups)
 
-### Politique par paliers G0 → G3
-![](maquette-fw-paliers.jpg)
+### Gated policy G0 → G3
+![](mockup-fw-gates.jpg)
 
-### Paquet G3 « A » proposé : couleurs du menu natif
-![](maquette-fw-couleurs.jpg)
+### Proposed G3 package "A": native menu colors
+![](mockup-fw-colors.jpg)
 
-## Menu de l'app (voie 1) : maquette
-![](maquette-app-menu.jpg)
+## App menu (path 1): mockup
+![](mockup-app-menu.jpg)

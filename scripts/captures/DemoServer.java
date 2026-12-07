@@ -8,15 +8,15 @@ import com.reva6000mp.web.WebServer;
 import java.io.File;
 
 /**
- * Serveur de DÉMONSTRATION pour les captures d'écran du dépôt (scripts/captures/run.sh).
- * Le vrai code de l'app (WebServer, HtmlUi, RemoteJobs) sert une carte factice ; le boîtier est
- * simulé (aucun déclenchement réel). PIN fixe 123456, propre à la démo.
- * Usage : java DemoServer <dossier-carte> <port>
+ * DEMO server for the repository's screenshots (scripts/captures/run.sh).
+ * The app's real code (WebServer, HtmlUi, RemoteJobs) serves a fake card; the camera is
+ * simulated (no real shutter release). Fixed PIN 123456, demo only.
+ * Usage: java DemoServer <card-dir> <port>
  */
 public final class DemoServer {
     public static void main(String[] a) throws Exception {
         StorageRoot root = new StorageRoot(new File(a[0]));
-        WebServer srv = new WebServer(root, "ILCE-6000 (démo)", WebServer.SILENT,
+        WebServer srv = new WebServer(root, "ILCE-6000 (demo)", WebServer.SILENT,
                 AccessControl.withPin("123456", null));
         srv.setRemote(new RemoteJobs(new RemoteJobs.Camera() {
             public Capture capture() {
@@ -30,10 +30,10 @@ public final class DemoServer {
             }
             public ExposureControl exposure() { return null; }
             public String unavailableReason() { return null; }
-            public String currentStep() { return "déclenchement"; }
+            public String currentStep() { return "shutter release"; }
         }));
         int port = srv.start(Integer.parseInt(a[1]));
-        System.out.println("démo sur http://127.0.0.1:" + port);
+        System.out.println("demo on http://127.0.0.1:" + port);
         Thread.currentThread().join();
     }
 }

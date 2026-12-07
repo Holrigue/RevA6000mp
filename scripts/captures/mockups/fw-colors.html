@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+.wrap{display:flex;gap:26px;align-items:flex-start}
+.lcd{width:640px;height:360px;background:var(--g);border-radius:6px;border:10px solid #0c0c0c;display:flex;overflow:hidden}
+.tabs{width:92px;background:#232323;display:flex;flex-direction:column}.tabs div{height:51px;border-bottom:1px solid #303030;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--b)}
+.tabs .on{background:var(--o);color:#1b1b1b;font-weight:700}
+.list{flex:1;padding:10px 12px}.hd{color:var(--o);font-size:13px;font-weight:700;margin:2px 4px 8px;letter-spacing:.05em}
+.it{display:flex;justify-content:space-between;padding:8px 10px;border-radius:4px;font-size:15px;color:#eee6dc}
+.it span:last-child{color:var(--b)}.it.sel{background:var(--o);color:#1b1b1b}.it.sel span:last-child{color:#2c2c2c}
+.it.dis{color:var(--t)}.it.dis span:last-child{color:var(--t)}
+.sw{display:grid;grid-template-columns:44px 1fr;gap:10px 12px;align-items:center;font-size:14px}.sw i{width:44px;height:44px;border-radius:8px;display:block;border:1px solid #444}
+.sw small{color:var(--mut);display:block}
+</style>
+<span class="tag">Mockup — not a camera screenshot</span>
+<h1>Proposed G3 package "A": native menu colors</h1>
+<p class="sub">A single resource file modified (<code>color_cmn.uxc</code>): layout, text and icons unchanged.</p>
+<div class="wrap">
+<div class="lcd"><div class="tabs"><div class="on">Camera</div><div>Movie</div><div>Playback</div><div>Network</div><div>Apps</div><div>Setup</div><div>My Menu</div></div>
+<div class="list"><div class="hd">CAMERA SETTINGS 3/9</div>
+<div class="it"><span>Focus Mode</span><span>AF-C</span></div>
+<div class="it sel"><span>Focus Area</span><span>Flexible Spot M</span></div>
+<div class="it"><span>Lock-on AF</span><span>On</span></div>
+<div class="it"><span>Face Priority AF</span><span>Off</span></div>
+<div class="it dis"><span>AF Illuminator</span><span>—</span></div>
+<div class="it"><span>ISO AUTO Min. SS</span><span>1/60</span></div>
+<div class="it"><span>Metering Mode</span><span>Multi</span></div></div></div>
+<div class="sw">
+<i style="background:#2C2C2C"></i><div>Graphite #2C2C2C<small>menu background</small></div>
+<i style="background:#EE7828"></i><div>Brick orange #EE7828<small>selection, active tab, headings</small></div>
+<i style="background:#C5BAAA"></i><div>Concrete #C5BAAA<small>values, secondary text</small></div>
+<i style="background:#806D61"></i><div>Taupe #806D61<small>disabled items</small></div>
+</div></div>
+<p class="foot">Exact color → element mapping: still to be established in <code>color_cmn.uxc</code> and validated in the simulator (Sony control first) before any flash.</p>

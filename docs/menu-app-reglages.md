@@ -2,7 +2,7 @@
 
 > Inventaire du 2026-12-07 pour la refonte des menus. La maquette validée par l'utilisateur (rail vertical, 7
 > catégories, Fn rapide 6×2) reste privée ; une maquette redessinée est dans
-> [`assets/captures/maquette-app-menu.jpg`](assets/captures/maquette-app-menu.jpg). **Statut : LU dans les références, rien n'est mesuré sur la caméra.** Chaque
+> [`assets/captures/mockup-app-menu.jpg`](assets/captures/mockup-app-menu.jpg). **Statut : LU dans les références, rien n'est mesuré sur la caméra.** Chaque
 > ligne marquée « à mesurer » se confirme sur l'A6000 avec les `getSupported…()` (liste réellement acceptée).
 
 ## 1. Deux couches, deux usages
