@@ -202,7 +202,28 @@ Détails et commandes : [`fw-build.md`](fw-build.md).
 4. En attente, à la demande de l'utilisateur : lecture du Loader3 de sa caméra (`updatershell bootloader`, lecture
    seule) ; kit SWD si besoin.
 
-**Prochaine action :** inventaire des fonctions avec l'utilisateur (point 1).
+### Inventaire des fonctions (fait le 2026-12-07, classement validé par l'utilisateur)
+| Classe | Fonctions |
+|---|---|
+| (a) faites, validées sur la caméra | bracketing, télécommande, intervallomètre |
+| (a) faites, à valider sur la caméra | focus stacking, BULB > 30 s, compteur de déclenchements, FTP/NTP, overlays de monitoring |
+| (a) couvertes par recipe-lab | Picture Profiles, S-Log, pellicules |
+| (b) en RAM | débit vidéo, NR/netteté de l'ISP, AGC audio, loupe de MAP pendant l'enregistrement |
+| (b) ou (c) | seuils thermiques, HDMI propre |
+| (d) impossibles | obturateur silencieux (exigerait Darwin, interdit), 4K, 10 bits, IBIS, tactile |
+
+OpenMemories-Tweak : décision séparée, plus tard.
+
+- **Priorité n° 1 : le débit vidéo.** D'abord par la piste RAM (patch d'`av-cam` en RAM). Un paquet firmware G3
+  seulement si la RAM échoue.
+- **Nouvelle demande forte : refaire l'UX/UI des menus** (jugés alambiqués et démodés). Deux voies, **choix de
+  l'utilisateur en attente** :
+  1. un menu moderne dans l'app PMCA, sans flash, limité aux réglages exposés par Scalar/CameraEx ;
+  2. la refonte du menu natif dans `/usr` (classe c). Beaucoup de rétro-ingénierie ; au mieux un reskin, la
+     structure est difficile à changer.
+- G2 : pas de feu vert à ce jour.
+
+**Prochaine action :** choix de l'utilisateur pour les menus ; démarrer la piste RAM du débit vidéo.
 
 ## Méthode (leçons retenues)
 1. **Témoin d'abord.** Le simulateur n'est jugé fidèle sur un parcours que si le contenu Sony officiel y passe
