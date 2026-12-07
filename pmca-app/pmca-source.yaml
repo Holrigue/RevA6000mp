@@ -2,6 +2,6 @@
 package: com.reva6000mp
 name: RevA6000mp
 author: RevA6000mp contributors
-desc: Mod sécurisé A6000 — serveur web embarqué, outils photo (RAM/PMCA)
+desc: Safe A6000 mod — embedded web server, photo tools (RAM/PMCA)
 homepage: https://github.com/Holrigue/RevA6000mp
-# Déploiement via Sony-PMCA-RE (mode updatershell). Licence GPLv3.
+# Deployment via Sony-PMCA-RE (updatershell mode). GPLv3 licence.
