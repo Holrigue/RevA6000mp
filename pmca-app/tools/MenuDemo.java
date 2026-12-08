@@ -136,10 +136,13 @@ public final class MenuDemo {
         int w = Math.round(MenuRenderer.W * SCALE), h = Math.round(MenuRenderer.H * SCALE);
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
+        // Stand-in for the camera live view behind quick Fn (the renderer leaves that area clear)
+        g.setPaint(new java.awt.GradientPaint(0, 0, new java.awt.Color(0x6B7F8C), w, h, new java.awt.Color(0xD9CBB0)));
+        g.fillRect(0, 0, w, h);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.scale(SCALE, SCALE);
-        com.reva6000mp.menu.FnRenderer.draw(new Awt(g), fn, lang, "ILCE-6000", false);
+        com.reva6000mp.menu.FnRenderer.draw(new Awt(g), fn, lang, "ILCE-6000", false, true);
         g.dispose();
         File f = new File(dir, name + ".png");
         ImageIO.write(img, "png", f);

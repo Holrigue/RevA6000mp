@@ -91,7 +91,7 @@ public final class MenuText {
         m("fn.peaking", "Peaking", "Peaking");
         m("fn.bracket", "Bracket", "Bracketing");
         m("fn.bitrate", "Bitrate", "Débit vidéo");
-        m("fn.liveview", "Live view: not shown by the app yet", "Visée : pas encore affichée par l'app");
+        m("fn.liveview", "Live view off", "Visée arrêtée");
         m("hint.fn.grid", "◀▶▲▼/wheel Tile   OK Change   Fn Close   MENU Quit",
                 "◀▶▲▼/molette Tuile   OK Modifier   Fn Fermer   MENU Quitter");
         m("hint.fn.edit", "◀▶/wheel Value   OK Apply   ▲▼ Cancel", "◀▶/molette Valeur   OK Appliquer   ▲▼ Annuler");

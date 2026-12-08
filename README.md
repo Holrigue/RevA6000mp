@@ -10,59 +10,28 @@ critical NAND partition `nflasha`, to avoid any irreversible *brick*.
 > is first validated in the `a6000-qemu` emulator and stays **100 % reversible**
 > (volatile in RAM, undone by removing the battery).
 
-The app and its web interface default to **English**, with **French** available as an option
-(EN · FR switch on the web pages; the camera screen follows the camera's language).
+## What the app does today
 
-## Preview
+No custom firmware needed: one PlayMemories camera app, installed over USB.
 
-| Web interface (desktop) | Web interface (phone) |
-|---|---|
-| ![Gallery](docs/assets/captures/app-web-desktop-3-selection.jpg) | ![Remote](docs/assets/captures/app-web-phone-4-remote.jpg) |
+- **A new menu on the camera screen.** A vertical rail, a settings list and a value panel, plus "My menu"
+  favourites, on a pure black background. It is driven by the camera buttons and the control wheel and replaces
+  Sony's maze for the settings an app can reach. Settings last while the app is open; on Auto, Sony locks most
+  of them and the app says so.
+- **Quick Fn over the live view.** 12 tiles over the camera image (ISO, EV, AF, white balance, style,
+  bracketing…). The shutter button takes a photo from the app.
+- **Live histogram** *(to measure on the camera)*. Drawn from the camera's own preview analysis, with a clipping
+  warning.
+- **Web remote and gallery from a phone.** PIN login, photo, intervalometer, bracketing and focus stacking. The
+  RAW + JPEG gallery has bulk ZIP download.
+- **Languages.** English by default, French as an option. The camera screen follows the camera's language.
 
-### On the camera screen: new menu and quick Fn (app, built)
+| Camera menu | Quick Fn over the live view | Web remote |
+|:---:|:---:|:---:|
+| <img src="docs/assets/captures/app-menu-1-shooting.jpg" width="300" alt="App menu: rail, list, value panel"> | <img src="docs/assets/captures/app-fn-1-iso.jpg" width="300" alt="Quick Fn: 6 × 2 tiles"> | <img src="docs/assets/captures/app-web-desktop-4-remote.jpg" width="300" alt="Web remote"> |
 
-A modern menu that replaces Sony's maze, **inside the app** with no firmware change. It is driven by the
-camera buttons and the control wheel, on a pure black background. Settings changed here last while the app is open.
-**Tried on a real A6000:** settings are written in P/A/S/M (on Auto, Sony locks most of them and the app says
-"Wrong photo mode"), and the shutter button takes a photo from the app.
-
-![App menu: vertical rail, settings list, value panel](docs/assets/captures/app-menu-1-shooting.jpg)
-
-The **quick Fn** screen has 12 tiles over the camera's **live view** (seen on the A6000). It shares the menu
-values. Orange dots mark the RevA6000mp tiles that are still to come.
-
-![Quick Fn: 6 × 2 tiles, value bar](docs/assets/captures/app-fn-1-iso.jpg)
-
-**Live histogram (to measure on the camera).** The A6000 gives an app no live-view pixels as far as we know, so
-zebras and peaking cannot be computed yet. Sony's own preview analysis carries an R/G/B/Y histogram: if the camera
-sends it, quick Fn draws it over the live view with a clipping warning. The render below uses simulated data.
-
-![Quick Fn with the camera histogram and clipping warning (simulated data)](docs/assets/captures/app-fn-3-histogram.jpg)
-
-| Running in the `a6000-qemu` emulator: menu | Running in the `a6000-qemu` emulator: quick Fn |
-|---|---|
-| ![Menu in the emulator](docs/assets/captures/emu-app-menu.jpg) | ![Quick Fn in the emulator](docs/assets/captures/emu-app-fn.jpg) |
-
-The top images are drawn by the app's real renderer. The bottom ones are screenshots of the app running in the
-emulator, stretched to 16:9 like the camera screen; each one shows a setting written to the emulated camera and
-read back.
-
-### Firmware preview (planned, mockups)
-
-The optional firmware path changes **one thing per package**, with a prepared way back to Sony every time.
-These are drawings of the plan, not camera screenshots.
-
-![Firmware roadmap](docs/assets/captures/mockup-fw-roadmap.jpg)
-
-First visible change, package "A": the native menus keep their layout, text and icons; only the colors change.
-
-![Native menu colors, before and after](docs/assets/captures/mockup-fw-colors.jpg)
-
-How a package reaches a camera (gates G0 → G3):
-
-![Gated firmware policy](docs/assets/captures/mockup-fw-gates.jpg)
-
-All visuals, screenshots and mockups: [`docs/assets/captures/`](docs/assets/captures/README.md).
+<sub>The camera screens are drawn by the app's real renderer (the live view is stood in by a gradient); the web page
+is the app's real code serving a fake card. More (histogram, emulator captures, French, desktop web): [`docs/assets/captures/`](docs/assets/captures/README.md).</sub>
 
 ## Install the app
 
@@ -87,8 +56,16 @@ camera apps. The RAM tools and firmware packages are for the A6000 only.
 | ✅ Validated on the camera | bracketing, remote control (web), intervalometer, camera-screen menu and quick Fn (settings written in P/A/S/M), shutter button in the app, live view at launch |
 | 🔬 Works in tests and the emulator, to validate on the camera | live view back after a photo, live histogram from the camera, focus stacking, BULB > 30 s, shutter count, FTP sync + NTP, monitoring overlays, web gallery / ZIP download / RAW previews, diagnostic page |
 
+## Optional firmware path
+
 Custom firmware packages are a **separate, optional** research path, gated and not distributed with the app
-([`docs/firmware-policy.md`](docs/firmware-policy.md)).
+([`docs/firmware-policy.md`](docs/firmware-policy.md)). Each package makes one change and has a prepared way back
+to Sony. Every real flash needs the owner's explicit go-ahead; nothing has been flashed yet.
+
+<img src="docs/assets/captures/mockup-fw-roadmap.jpg" width="640" alt="Firmware roadmap (mockup)">
+
+<sub>Mockup of the plan, not a camera screenshot. How a package reaches a camera (gates G0 → G3):
+[mockup](docs/assets/captures/mockup-fw-gates.jpg).</sub>
 
 ## Layout
 
