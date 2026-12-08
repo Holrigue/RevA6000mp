@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
     }
 
     private SurfaceHolder liveHolder;
+    private SurfaceView liveSurface;
     private boolean surfaceReady, resumed;
 
     /** Live view wanted while the app is in front and its surface exists (UI thread). */
@@ -242,7 +243,8 @@ public class MainActivity extends Activity {
         text.setBackgroundColor(0x66000000);
         // Live view (2026-12-08): a full-screen SurfaceView behind everything. Remote shots still run on a
         // fresh camera without preview, as RemoteShutter (CameraExCapture stops the live view around them).
-        SurfaceView surface = new SurfaceView(this);
+        final SurfaceView surface = new SurfaceView(this);
+        liveSurface = surface;
         liveHolder = surface.getHolder();
         liveHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
         liveHolder.addCallback(new SurfaceHolder.Callback() {
@@ -315,6 +317,13 @@ public class MainActivity extends Activity {
             }, d);
             cameraGlue.setLiveListener(new CameraExCapture.LiveListener() {
                 public void onLive(boolean on) { if (menuView != null) menuView.setLive(on); }
+            });
+            cameraGlue.setSurfaceRenewer(new CameraExCapture.SurfaceRenewer() {
+                public void renew() {
+                    // GONE destroys the surface (setLiveView(null)); VISIBLE creates a new one (setLiveView again).
+                    liveSurface.setVisibility(View.GONE);
+                    handler.post(new Runnable() { public void run() { liveSurface.setVisibility(View.VISIBLE); } });
+                }
             });
             cameraGlue.probe();                  // CameraEx loaded off the UI thread, with a timeout
             handler.post(new Runnable() { public void run() { updateLiveView(); } });

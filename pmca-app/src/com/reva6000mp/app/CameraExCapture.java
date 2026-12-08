@@ -179,6 +179,32 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     public void setLiveListener(LiveListener l) { liveListener = l; }
 
+    /**
+     * Gives the live view a new screen surface (the activity hides and shows its SurfaceView). After a series has
+     * opened and released its own camera, the old surface no longer takes a preview: startPreview is refused at every
+     * try (a6000-qemu, and the A6000 on 2026-12-08), while a fresh surface works as at launch.
+     */
+    public interface SurfaceRenewer {
+        void renew();
+    }
+
+    private volatile SurfaceRenewer surfaceRenewer;
+
+    public void setSurfaceRenewer(SurfaceRenewer r) { surfaceRenewer = r; }
+
+    /** After a series: live view on a new surface, which calls setLiveView again (UI thread). */
+    private final Runnable liveAfterSeries = new Runnable() {
+        public void run() {
+            SurfaceRenewer r = surfaceRenewer;
+            if (r == null || liveHolder == null || live || session || picturePending) {
+                startLive.run();
+                return;
+            }
+            if (diag != null) diag.info("live view: new surface after the series");
+            r.renew();
+        }
+    };
+
     public boolean live() { return live; }
 
     private void setLive(boolean on) {
@@ -414,7 +440,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         } finally {
             if (sessionListener != null) sessionListener.onSessionEnd();
         }
-        ui.post(startLive);       // does nothing unless the live view is wanted
+        ui.post(liveAfterSeries);   // does nothing unless the live view is wanted
     }
 
     // ---------------------------------------------------------------- ExposureControl
