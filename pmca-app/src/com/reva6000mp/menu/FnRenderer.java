@@ -97,7 +97,7 @@ public final class FnRenderer {
         }
         String status = st.status();
         if (status != null) {
-            int col = "ui.failed".equals(status) ? RED : "ui.applied".equals(status) ? ORANGE : CONCRETE;
+            int col = "ui.failed".equals(status) || "ui.wrongmode".equals(status) ? RED : "ui.applied".equals(status) ? ORANGE : CONCRETE;
             String t = MenuText.t(lang, status) + (st.statusDetail() == null ? "" : " : " + st.statusDetail());
             g.text(MenuRenderer.fit(g, t, 15, vw), vx, BAR_Y + 34, 15, false, col);
             return;

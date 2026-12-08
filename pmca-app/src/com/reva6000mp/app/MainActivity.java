@@ -597,8 +597,9 @@ public class MainActivity extends Activity {
                             synchronized (menu) {
                                 menu.setValue(a.setting.id, v);
                                 // The camera may keep its own value: say so instead of claiming success.
-                                String st = same ? "ui.applied" : "ui.failed";
-                                String detail = same ? null : MenuText.value(lang, a.setting, v.current);
+                                // Kept by the camera: the mode dial (Auto) locks the setting.
+                                String st = same ? "ui.applied" : "ui.wrongmode";
+                                String detail = null;
                                 if (quickFn) fn.setStatus(st, detail); else menu.setStatus(st, detail);
                             }
                         } catch (Throwable t) {

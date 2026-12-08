@@ -50,7 +50,7 @@ public final class MenuState {
     private int cat = 1;            // opens on "Shooting"; "My menu" is above
     private int sel = 0;
     private int pending = -1;       // value index chosen in the panel, not yet applied
-    /** Status of the last write, shown in the panel: null, or "ui.applying"/"ui.applied"/"ui.failed". */
+    /** Status of the last write, shown in the panel: null, or "ui.applying"/"ui.applied"/"ui.failed"/"ui.wrongmode". */
     private String status;
     private String statusDetail;
 

@@ -107,6 +107,9 @@ public final class MenuText {
         m("ui.applying", "Applying…", "Application…");
         m("ui.applied", "Applied", "Appliqué");
         m("ui.failed", "Refused", "Refusé");
+        // The camera kept its own value: on the A6000 this happens when the mode dial is on Auto, which locks
+        // ISO, WB, style, EV, metering, bracketing, HDR and long-exposure NR (measured 2026-12-07).
+        m("ui.wrongmode", "Wrong photo mode", "Mauvais mode photo");
         m("ui.unavailable", "Unavailable", "Indisponible");
         m("ui.on", "On", "Oui");
         m("ui.off", "Off", "Non");
