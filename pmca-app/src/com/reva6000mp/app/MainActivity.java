@@ -495,9 +495,40 @@ public class MainActivity extends Activity {
             if (diag != null) diag.info("photo requested by " + source);
             remote.startShot();
             appendLine("\n" + I18n.t(lang, "cam.ok.requested"));
+            watchPhoto();
         } catch (Throwable t) {
             appendLine("\n" + I18n.t(lang, "cam.ok.refused", t.getMessage()));
         }
+    }
+
+    /**
+     * Shows the outcome of the photo on the camera screen: until now a refusal (drive mode, RAW only)
+     * was only visible on the web page. Follows RemoteJobs' own status (which already ends a series
+     * whose camera became unusable); no deadline of its own.
+     */
+    private void watchPhoto() {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                RemoteJobs.Status st;
+                try {
+                    do {
+                        Thread.sleep(250);
+                        st = remote.status();
+                    } while (st.running());
+                } catch (InterruptedException e) {
+                    return;
+                }
+                if (st.state == RemoteJobs.State.DONE && st.taken > 0) {
+                    appendLine("\n" + I18n.t(lang, "cam.ok.taken"));
+                } else if (st.state == RemoteJobs.State.FAILED || st.state == RemoteJobs.State.DONE) {
+                    String why = st.message != null ? st.message : st.errors.isEmpty() ? "?" : st.errors.get(0);
+                    if (diag != null) diag.info("photo refused: " + why);
+                    appendLine("\n" + I18n.t(lang, "cam.ok.refused", why));
+                }
+            }
+        }, "reva-photo-watch");
+        t.setDaemon(true);
+        t.start();
     }
 
     // ---------------------------------------------------------------- app menu

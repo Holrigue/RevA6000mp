@@ -140,6 +140,7 @@ public final class I18n {
         m("cam.keys", "[◀▶▲] menu   [▼/Fn] quick Fn   [OK/shutter] one photo   [MENU] to quit", "[◀▶▲] menu   [▼/Fn] Fn rapide   [OK/déclencheur] une photo   [MENU] pour quitter");
         m("cam.ok.requested", "Photo requested…", "Photo demandée…");
         m("cam.ok.refused", "Photo refused: %s", "Photo refusée : %s");
+        m("cam.ok.taken", "Photo taken.", "Photo prise.");
         m("cam.port.busy", "Port %s is already in use:\nanother RevA6000mp instance is probably running.\n"
                 + "Turn the camera off and on, then start the app again from the menu.\n\n[MENU] to quit",
                 "Le port %s est déjà utilisé :\nune autre instance de RevA6000mp tourne sans doute.\n"
