@@ -71,6 +71,7 @@ public final class MenuTests {
         run("MenuRenderer: draws every category without error, both languages", new T() { public void go() { testRender(); } });
         run("FnState: 6 × 2 grid, edit, apply, close", new T() { public void go() { testFn(); } });
         run("Control wheel: walks the menu, the values and the Fn tiles", new T() { public void go() { testWheel(); } });
+        run("Kept value: bracket type needs drive mode Bracket", new T() { public void go() { testKept(); } });
         System.out.println(passed + " passed, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }
@@ -269,6 +270,22 @@ public final class MenuTests {
             }
             check(g.calls > 1000, "drawn");
         }
+    }
+
+    static void testKept() {
+        MenuState st = new MenuState(new Catalog());
+        Map<String, SettingIO.Value> v = values();
+        st.setValues(v);
+        Catalog c = new Catalog();
+        check("ui.needbracket".equals(st.keptStatus(c.find("bracket"))), "bracket type with drive single: set Bracket first");
+        check("ui.wrongmode".equals(st.keptStatus(c.find("iso"))), "other settings: wrong photo mode");
+        SettingIO.Value d = v.get("drive");
+        st.setValue("drive", new SettingIO.Value(d.options, d.options.indexOf("bracket"), "bracket", null));
+        check("ui.wrongmode".equals(st.keptStatus(c.find("bracket"))), "bracket type with drive Bracket: wrong photo mode");
+        check(MenuState.isError("ui.needbracket") && !MenuState.isError("ui.applied"), "shown in red");
+        String en = MenuText.t(com.reva6000mp.web.I18n.Lang.EN, "ui.needbracket");
+        String fr = MenuText.t(com.reva6000mp.web.I18n.Lang.FR, "ui.needbracket");
+        check(!"ui.needbracket".equals(en) && !en.equals(fr), "text EN and FR");
     }
 
     static void testWheel() {

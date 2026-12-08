@@ -79,6 +79,14 @@ public final class MenuView extends View {
 
     public boolean fnMode() { return fnMode; }
 
+    /** True while the camera's live view runs behind this view: quick Fn leaves its live-view area clear. */
+    private volatile boolean live;
+
+    public void setLive(boolean on) {
+        live = on;
+        postInvalidate();
+    }
+
     public MenuView(Context ctx, MenuState state, FnState fn, I18n.Lang lang) {
         super(ctx);
         this.state = state;
@@ -115,7 +123,7 @@ public final class MenuView extends View {
         canvas = c;
         try {
             synchronized (state) {
-                if (fnMode) FnRenderer.draw(gfx, fn, lang, topRight, loading);
+                if (fnMode) FnRenderer.draw(gfx, fn, lang, topRight, loading, live);
                 else MenuRenderer.draw(gfx, state, lang, appInfo, topRight, loading);
             }
         } finally {

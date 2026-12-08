@@ -26,6 +26,7 @@ import android.os.Handler;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -36,6 +37,7 @@ import com.reva6000mp.menu.Catalog;
 import com.reva6000mp.menu.FnState;
 import com.reva6000mp.menu.MenuState;
 import com.reva6000mp.menu.MenuText;
+import com.reva6000mp.menu.Setting;
 import com.reva6000mp.menu.SettingIO;
 import com.reva6000mp.photo.RemoteJobs;
 
@@ -81,7 +83,28 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
+        updateLiveView();        // the camera is handed back to the system while the app is paused
         if (diag != null) diag.info("activity paused" + (isFinishing() ? " (finishing)" : " (system taking over?)"));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumedAt = android.os.SystemClock.uptimeMillis();
+        resumed = true;
+        updateLiveView();
+    }
+
+    private SurfaceHolder liveHolder;
+    private SurfaceView liveSurface;
+    private boolean surfaceReady, resumed;
+    /** When the app came to the front (uptime ms): a key pressed before that was meant for the Sony screen. */
+    private long resumedAt;
+
+    /** Live view wanted while the app is in front and its surface exists (UI thread). */
+    private void updateLiveView() {
+        if (cameraGlue != null) cameraGlue.setLiveView(resumed && surfaceReady ? liveHolder : null);
     }
 
     /** Any uncaught crash is written to the card log before the process ends. */
@@ -219,16 +242,28 @@ public class MainActivity extends Activity {
         text.setGravity(Gravity.CENTER);
         text.setTextSize(18);
         text.setPadding(24, 24, 24, 24);
-        // Like RemoteShutter (a6000-fw-decomp, tested on A6000): a 1 px SurfaceView next to the
-        // text; remote shots are taken without showing a preview.
+        // Readable over the live view: a shadow, and the image dimmed behind the text.
+        text.setShadowLayer(3f, 0f, 0f, 0xFF000000);
+        text.setBackgroundColor(0x66000000);
+        // Live view (2026-12-08): a full-screen SurfaceView behind everything. Remote shots still run on a
+        // fresh camera without preview, as RemoteShutter (CameraExCapture stops the live view around them).
+        final SurfaceView surface = new SurfaceView(this);
+        liveSurface = surface;
+        liveHolder = surface.getHolder();
+        liveHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
+        liveHolder.addCallback(new SurfaceHolder.Callback() {
+            public void surfaceCreated(SurfaceHolder h) { surfaceReady = true; updateLiveView(); }
+            public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
+            public void surfaceDestroyed(SurfaceHolder h) { surfaceReady = false; updateLiveView(); }
+        });
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.addView(text, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
-        layout.addView(new SurfaceView(this), new LinearLayout.LayoutParams(1, 1));
         // App menu (path 1, mockup validated on 2026-12-07): drawn over the info screen, hidden at start.
         menuView = new MenuView(this, menu, fn, lang);
         menuView.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
+        root.addView(surface, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
         root.addView(layout, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
         root.addView(menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
         setContentView(root);
@@ -262,6 +297,7 @@ public class MainActivity extends Activity {
             final DiagLog d = new DiagLog(new File(dir, "REVA/reva-log.txt"));
             diag = d;
             installCrashLog(d);
+            if (new File(dir, "REVA/STATE.ON").isFile()) stateFile = new File(dir, "REVA/STATE.TXT");
             d.info("=== starting RevA6000mp " + appVersion() + " (Android " + android.os.Build.VERSION.RELEASE
                     + ", " + android.os.Build.MODEL + ")");
             server = new WebServer(root, "Sony A6000", new WebServer.Logger() {
@@ -284,7 +320,18 @@ public class MainActivity extends Activity {
                     handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // quick Wi-Fi check
                 }
             }, d);
+            cameraGlue.setLiveListener(new CameraExCapture.LiveListener() {
+                public void onLive(boolean on) { if (menuView != null) menuView.setLive(on); dumpState(); }
+            });
+            cameraGlue.setSurfaceRenewer(new CameraExCapture.SurfaceRenewer() {
+                public void renew() {
+                    // GONE destroys the surface (setLiveView(null)); VISIBLE creates a new one (setLiveView again).
+                    liveSurface.setVisibility(View.GONE);
+                    handler.post(new Runnable() { public void run() { liveSurface.setVisibility(View.VISIBLE); } });
+                }
+            });
             cameraGlue.probe();                  // CameraEx loaded off the UI thread, with a timeout
+            handler.post(new Runnable() { public void run() { updateLiveView(); } });
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
             // Inventory of the accepted settings (read-only), copied to the card: REVA/SUPnnnnn.JSN, next to the
@@ -450,11 +497,19 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             public void run() { if (text != null) text.setText(msg); }
         });
+        dumpState();
     }
 
     /** The MENU button quits the app, as announced on screen. */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // A key still held from the Sony screen that launched the app arrives here too (quick Fn opened by
+        // itself about 1 s after start on the A6000, 2026-12-07/08): it was not pressed for the app.
+        if (event.getDownTime() < resumedAt) {
+            if (diag != null && event.getRepeatCount() == 0) diag.info("key ignored: pressed before the app was shown (code "
+                    + keyCode + ", scan " + event.getScanCode() + ", " + (resumedAt - event.getDownTime()) + " ms before)");
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             finish();
             return true;
@@ -473,6 +528,7 @@ public class MainActivity extends Activity {
         // Fn key: opens quick Fn, closes it, or goes from the menu to quick Fn (once per press).
         if (scan == SCAN_FN && menuView != null) {
             if (event.getRepeatCount() == 0) {
+                if (diag != null) diag.info("key Fn (scan " + scan + ")");
                 if (!shown) openMenu(true);
                 else if (menuView.fnMode()) closeMenu();
                 else {
@@ -491,6 +547,7 @@ public class MainActivity extends Activity {
         // camera); OK keeps taking one photo (unchanged).
         if (mk != null && mk != MenuState.Key.OK && mk != MenuState.Key.NEXT && mk != MenuState.Key.PREV
                 && event.getRepeatCount() == 0) {
+            if (diag != null) diag.info("key " + mk + " (code " + keyCode + ", scan " + scan + ")");
             openMenu(mk == MenuState.Key.DOWN);
             return true;
         }
@@ -605,7 +662,10 @@ public class MainActivity extends Activity {
         menuView.setAppInfo(appInfo(), null);
         menuView.setLoading(true);
         menuView.setVisibility(View.VISIBLE);
+        text.setVisibility(View.INVISIBLE);    // not through quick Fn's clear live-view area
         menuView.invalidate();
+        menuShown = true;
+        dumpState();
         menuWorker.execute(new Runnable() {
             public void run() {
                 File f = favsFile();
@@ -632,6 +692,7 @@ public class MainActivity extends Activity {
                     synchronized (menu) { menu.setStatus("ui.failed", String.valueOf(t.getMessage())); }
                 }
                 menuView.setLoading(false);
+                dumpState();
             }
         });
     }
@@ -639,7 +700,10 @@ public class MainActivity extends Activity {
     private void closeMenu() {
         if (diag != null) diag.info("menu: close");
         menuView.setVisibility(View.GONE);
+        text.setVisibility(View.VISIBLE);
         if (cameraGlue != null) cameraGlue.menuClosed();
+        menuShown = false;
+        dumpState();
     }
 
     private void onMenuKey(MenuState.Key k) {
@@ -660,7 +724,7 @@ public class MainActivity extends Activity {
                                 menu.setValue(a.setting.id, v);
                                 // The camera may keep its own value: say so instead of claiming success.
                                 // Kept by the camera: the mode dial (Auto) locks the setting.
-                                String st = same ? "ui.applied" : "ui.wrongmode";
+                                String st = same ? "ui.applied" : menu.keptStatus(a.setting);
                                 String detail = null;
                                 if (quickFn) fn.setStatus(st, detail); else menu.setStatus(st, detail);
                             }
@@ -672,6 +736,7 @@ public class MainActivity extends Activity {
                             }
                         }
                         menuView.postInvalidate();
+                        dumpState();
                     }
                 });
                 break;
@@ -695,6 +760,60 @@ public class MainActivity extends Activity {
                 break;
         }
         menuView.invalidate();
+        dumpState();
+    }
+
+    // ------------------------------------------------------------- state as text (emulator tests)
+    /**
+     * For testing in a6000-qemu without screenshots: what the app shows, as text, in REVA/STATE.TXT. Off unless
+     * the card holds REVA/STATE.ON (nobody creates it on a real camera).
+     */
+    private volatile File stateFile;
+    private volatile boolean menuShown;
+
+    private void dumpState() {
+        final File f = stateFile;
+        if (f == null) return;
+        final StringBuilder b = new StringBuilder();
+        boolean quick = menuShown && menuView != null && menuView.fnMode();
+        b.append("screen: ").append(!menuShown ? "info" : quick ? "fn" : "menu").append('\n');
+        b.append("live: ").append(cameraGlue != null && cameraGlue.live() ? "on" : "off").append('\n');
+        synchronized (menu) {
+            if (quick) {
+                Setting t = fn.tile(fn.selected());
+                b.append("tile: ").append(fn.selected()).append(' ').append(t == null ? "-" : t.id)
+                        .append(" editing=").append(fn.editing()).append(" pending=").append(fn.pending()).append('\n');
+                if (t != null) b.append("value: ").append(valueText(menu.value(t.id))).append('\n');
+                b.append("status: ").append(fn.status()).append(fn.statusDetail() == null ? "" : " (" + fn.statusDetail() + ")").append('\n');
+            } else if (menuShown) {
+                List<Setting> items = menu.items();
+                int sel = menu.selected();
+                Setting it = sel >= 0 && sel < items.size() ? items.get(sel) : null;
+                b.append("focus: ").append(menu.focus()).append(" category: ").append(menu.category()).append(' ')
+                        .append(menu.catalog().category(menu.category()).id).append('\n');
+                b.append("item: ").append(sel).append(' ').append(it == null ? "-" : it.id)
+                        .append(" pending=").append(menu.pending()).append('\n');
+                if (it != null) b.append("value: ").append(valueText(menu.value(it.id))).append('\n');
+                b.append("status: ").append(menu.status()).append(menu.statusDetail() == null ? "" : " (" + menu.statusDetail() + ")").append('\n');
+            }
+        }
+        synchronized (screen) { b.append("info:\n").append(header).append(screen).append(photoLine).append('\n'); }
+        menuWorker.execute(new Runnable() {
+            public void run() {
+                try {
+                    java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+                    try { o.write(b.toString().getBytes("UTF-8")); } finally { o.close(); }
+                } catch (Throwable t) {
+                    Log.w(TAG, "state file", t);
+                }
+            }
+        });
+    }
+
+    private static String valueText(SettingIO.Value v) {
+        if (v == null) return "-";
+        if (v.error != null) return "error: " + v.error;
+        return v.current + " (index " + v.index + (v.options == null ? "" : " of " + v.options.size()) + ")";
     }
 
     /** Values of the Network / Setup lines. */
