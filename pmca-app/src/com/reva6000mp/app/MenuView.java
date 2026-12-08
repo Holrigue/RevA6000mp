@@ -23,6 +23,7 @@ import com.reva6000mp.menu.FnState;
 import com.reva6000mp.menu.Gfx;
 import com.reva6000mp.menu.MenuRenderer;
 import com.reva6000mp.menu.MenuState;
+import com.reva6000mp.monitor.PreviewHistogram;
 import com.reva6000mp.web.I18n;
 
 public final class MenuView extends View {
@@ -87,6 +88,15 @@ public final class MenuView extends View {
         postInvalidate();
     }
 
+    /** The camera's histogram (preview analysis), drawn in quick Fn over the live view; null = none. */
+    private volatile PreviewHistogram hist;
+
+    public void setHistogram(PreviewHistogram h) {
+        if (h == null && hist == null) return;
+        hist = h;
+        if (fnMode) postInvalidate();
+    }
+
     public MenuView(Context ctx, MenuState state, FnState fn, I18n.Lang lang) {
         super(ctx);
         this.state = state;
@@ -123,7 +133,7 @@ public final class MenuView extends View {
         canvas = c;
         try {
             synchronized (state) {
-                if (fnMode) FnRenderer.draw(gfx, fn, lang, topRight, loading, live);
+                if (fnMode) FnRenderer.draw(gfx, fn, lang, topRight, loading, live, hist);
                 else MenuRenderer.draw(gfx, state, lang, appInfo, topRight, loading);
             }
         } finally {

@@ -323,6 +323,9 @@ public class MainActivity extends Activity {
             cameraGlue.setLiveListener(new CameraExCapture.LiveListener() {
                 public void onLive(boolean on) { if (menuView != null) menuView.setLive(on); dumpState(); }
             });
+            cameraGlue.setHistogramListener(new CameraExCapture.HistogramListener() {
+                public void onHistogram(com.reva6000mp.monitor.PreviewHistogram h) { if (menuView != null) menuView.setHistogram(h); }
+            });
             cameraGlue.setSurfaceRenewer(new CameraExCapture.SurfaceRenewer() {
                 public void renew() {
                     // GONE destroys the surface (setLiveView(null)); VISIBLE creates a new one (setLiveView again).

@@ -22,15 +22,22 @@ The app and its web interface default to **English**, with **French** available 
 ### On the camera screen: new menu and quick Fn (app, built)
 
 A modern menu that replaces Sony's maze, **inside the app** with no firmware change. It is driven by the
-camera buttons and the control wheel. Settings changed here last while the app is open. **Tried on a real
-A6000:** settings are written in P/A/S/M (on Auto, Sony locks most of them and the app says "Wrong photo mode").
+camera buttons and the control wheel, on a pure black background. Settings changed here last while the app is open.
+**Tried on a real A6000:** settings are written in P/A/S/M (on Auto, Sony locks most of them and the app says
+"Wrong photo mode"), and the shutter button takes a photo from the app.
 
 ![App menu: vertical rail, settings list, value panel](docs/assets/captures/app-menu-1-shooting.jpg)
 
-The **quick Fn** screen has 12 tiles over the live view. It shares the menu values. Orange dots mark the
-RevA6000mp tiles that are still to come.
+The **quick Fn** screen has 12 tiles over the camera's **live view** (seen on the A6000). It shares the menu
+values. Orange dots mark the RevA6000mp tiles that are still to come.
 
 ![Quick Fn: 6 × 2 tiles, value bar](docs/assets/captures/app-fn-1-iso.jpg)
+
+**Live histogram (to measure on the camera).** The A6000 gives an app no live-view pixels as far as we know, so
+zebras and peaking cannot be computed yet. Sony's own preview analysis carries an R/G/B/Y histogram: if the camera
+sends it, quick Fn draws it over the live view with a clipping warning. The render below uses simulated data.
+
+![Quick Fn with the camera histogram and clipping warning (simulated data)](docs/assets/captures/app-fn-3-histogram.jpg)
 
 | Running in the `a6000-qemu` emulator: menu | Running in the `a6000-qemu` emulator: quick Fn |
 |---|---|
@@ -77,8 +84,8 @@ camera apps. The RAM tools and firmware packages are for the A6000 only.
 
 | Status | Features |
 |---|---|
-| ✅ Validated on the camera | bracketing, remote control (web), intervalometer, camera-screen menu and quick Fn (settings written in P/A/S/M) |
-| 🔬 Works in tests and the emulator, to validate on the camera | focus stacking, BULB > 30 s, shutter count, FTP sync + NTP, monitoring overlays, web gallery / ZIP download / RAW previews, diagnostic page |
+| ✅ Validated on the camera | bracketing, remote control (web), intervalometer, camera-screen menu and quick Fn (settings written in P/A/S/M), shutter button in the app, live view at launch |
+| 🔬 Works in tests and the emulator, to validate on the camera | live view back after a photo, live histogram from the camera, focus stacking, BULB > 30 s, shutter count, FTP sync + NTP, monitoring overlays, web gallery / ZIP download / RAW previews, diagnostic page |
 
 Custom firmware packages are a **separate, optional** research path, gated and not distributed with the app
 ([`docs/firmware-policy.md`](docs/firmware-policy.md)).

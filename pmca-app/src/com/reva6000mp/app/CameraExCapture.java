@@ -37,6 +37,7 @@ import android.view.SurfaceHolder;
 
 import com.reva6000mp.diag.SupportProbe;
 import com.reva6000mp.menu.Setting;
+import com.reva6000mp.monitor.PreviewHistogram;
 import com.reva6000mp.menu.SettingIO;
 import com.reva6000mp.photo.Capture;
 import com.reva6000mp.photo.ExposureControl;
@@ -166,6 +167,19 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     }
 
     private volatile LiveListener liveListener;
+
+    /** Told of each camera histogram (preview analysis), at most every HIST_MIN_MS; null when the live view stops. */
+    public interface HistogramListener {
+        void onHistogram(PreviewHistogram h);
+    }
+
+    private volatile HistogramListener histogramListener;
+    /** Quick Fn redraws at most 5 times a second for the histogram: the camera may send one per frame. */
+    private static final long HIST_MIN_MS = 200;
+    private volatile long histAt;
+    private volatile boolean histLogged;
+
+    public void setHistogramListener(HistogramListener l) { histogramListener = l; }
     /** Surface the app wants the live view on (UI thread); null = no live view (paused, quitting). */
     private volatile SurfaceHolder liveHolder;
     private volatile boolean live;
@@ -280,6 +294,8 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             try {
                 camera.startPreview();
                 setLive(true);
+                if (framesProbed || diag == null) startAnalysis(false);
+                probeFrames();
                 if (diag != null) diag.info("live view on" + (liveTries > 0 ? " at try " + (liveTries + 1) : ""));
             } catch (Throwable t) {
                 if (diag != null && (liveTries == 0 || liveTries % 4 == 3)) diag.info("live view: try " + (liveTries + 1)
@@ -292,6 +308,215 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
             }
         }
     };
+
+    // ------------------------------------------------------------ live view frames (probe)
+    /**
+     * Zebras and focus peaking need the live view's pixels. recipe-lab found that the A6000 hands none to an app
+     * (getPreviewSize fails), without saying whether frames arrive at all. Once per launch, at the first live view,
+     * the three ways Android hands out frames are tried for FRAMES_PROBE_MS (recipe-lab's 4 s), and the log says how
+     * many came and how big, with the CameraEx methods about the preview.
+     */
+    private static final int FRAMES_PROBE_MS = 4000;
+    private boolean framesProbed;
+    private volatile int probeFrames, probeBytes;
+
+    private volatile int probeAnalyses;
+    private volatile String probeAnalysis;
+    private Object analysisCam;
+    private Method analysisSet;
+
+    /**
+     * CameraEx.setPreviewAnalizeListener / AnalizedData (listed by the probe in a6000-qemu): what Sony's preview
+     * analysis hands out, maybe a histogram. Logs the listener's method and AnalizedData's fields, then listens
+     * during the probe and logs the first call's field values.
+     */
+    private void startAnalysis(boolean probe) {
+        if (probe) {
+            probeAnalyses = 0;
+            probeAnalysis = null;
+        }
+        if (analysisSet != null) return;
+        try {
+            Class<?> cx = Class.forName(CAMERA_EX);
+            Class<?> lc = Class.forName(CAMERA_EX + "$PreviewAnalizeListener");
+            Class<?> dc = Class.forName(CAMERA_EX + "$AnalizedData");
+            StringBuilder b = new StringBuilder();
+            for (Method m : lc.getMethods()) {
+                if (m.getDeclaringClass() == lc) b.append(' ').append(m.getName()).append(java.util.Arrays.toString(m.getParameterTypes()));
+            }
+            b.append(" | AnalizedData:");
+            for (java.lang.reflect.Field f : dc.getFields()) {
+                b.append(' ').append(f.getType().getSimpleName()).append(' ').append(f.getName());
+                if (!f.getType().isPrimitive() && !f.getType().isArray() && f.getType() != String.class) {
+                    b.append(" {");
+                    for (java.lang.reflect.Field g : f.getType().getFields()) b.append(' ').append(g.getType().getSimpleName()).append(' ').append(g.getName());
+                    b.append(" }");
+                }
+            }
+            if (probe && diag != null) diag.info("frames probe: PreviewAnalizeListener" + b);
+            Object listener = java.lang.reflect.Proxy.newProxyInstance(lc.getClassLoader(), new Class<?>[] {lc},
+                    new java.lang.reflect.InvocationHandler() {
+                        public Object invoke(Object proxy, Method m, Object[] args) {
+                            if (m.getDeclaringClass() == Object.class) {
+                                if ("hashCode".equals(m.getName())) return System.identityHashCode(proxy);
+                                if ("equals".equals(m.getName())) return proxy == args[0];
+                                return "PreviewAnalizeProbe";
+                            }
+                            if (probeAnalyses++ == 0) probeAnalysis = m.getName() + " " + describe(args, 1);
+                            onAnalysis(args);
+                            return null;
+                        }
+                    });
+            analysisSet = cx.getMethod("setPreviewAnalizeListener", lc);
+            analysisCam = cameraEx;
+            analysisSet.invoke(analysisCam, listener);
+        } catch (Throwable t) {
+            if (diag != null) diag.info((probe ? "frames probe: " : "histogram: ") + "preview analysis not available ("
+                    + cause(t) + ")");
+            analysisSet = null;
+        }
+    }
+
+    /** One preview analysis: AnalizedData.hist (short[] R, G, B, Y) to the histogram listener, throttled. */
+    private void onAnalysis(Object[] args) {
+        HistogramListener l = histogramListener;
+        if (l == null || args == null || args.length == 0 || args[0] == null) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - histAt < HIST_MIN_MS) return;
+        histAt = now;
+        try {
+            Object hist = args[0].getClass().getField("hist").get(args[0]);
+            if (hist == null) return;
+            Class<?> hc = hist.getClass();
+            PreviewHistogram h = PreviewHistogram.of((short[]) hc.getField("R").get(hist), (short[]) hc.getField("G").get(hist),
+                    (short[]) hc.getField("B").get(hist), (short[]) hc.getField("Y").get(hist));
+            if (h != null && !histLogged && diag != null) {
+                histLogged = true;
+                diag.info("histogram: camera histogram shown in quick Fn (" + h.bins + " bins, " + h.total + " pixels)");
+            }
+            l.onHistogram(h);
+        } catch (Throwable t) {
+            if (!histLogged && diag != null) {
+                histLogged = true;
+                diag.info("histogram: AnalizedData not read (" + cause(t) + ")");
+            }
+        }
+    }
+
+    private void stopAnalysis() {
+        HistogramListener l = histogramListener;
+        if (l != null) l.onHistogram(null);
+        if (analysisSet == null) return;
+        try {
+            if (analysisCam == cameraEx) analysisSet.invoke(analysisCam, new Object[] {null});
+        } catch (Throwable t) {
+            if (diag != null) diag.info("histogram: preview analysis listener not removed (" + cause(t) + ")");
+        }
+        analysisSet = null;
+        analysisCam = null;
+    }
+
+    /** The public fields of each argument, arrays shortened: what a callback carried. */
+    private static String describe(Object[] args, int depth) {
+        StringBuilder b = new StringBuilder();
+        if (args == null) return "()";
+        for (Object a : args) {
+            if (a == null) { b.append("[null]"); continue; }
+            b.append('[').append(a.getClass().getSimpleName());
+            for (java.lang.reflect.Field f : a.getClass().getFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    Object v = f.get(a);
+                    String t;
+                    if (v instanceof int[]) {
+                        int[] x = (int[]) v;
+                        t = "int[" + x.length + "]" + java.util.Arrays.toString(java.util.Arrays.copyOf(x, Math.min(8, x.length)));
+                    } else if (v instanceof short[]) {
+                        short[] x = (short[]) v;
+                        long sum = 0;
+                        for (short e : x) sum += e;
+                        t = "short[" + x.length + "] sum " + sum;
+                    } else if (v instanceof byte[]) {
+                        t = "byte[" + ((byte[]) v).length + "]";
+                    } else if (depth > 0 && v != null && !(v instanceof Number) && !(v instanceof String) && !(v instanceof Boolean)
+                            && v.getClass().getFields().length > 0) {
+                        t = describe(new Object[] {v}, depth - 1);
+                    } else {
+                        t = String.valueOf(v);
+                    }
+                    b.append(' ').append(f.getName()).append('=').append(t);
+                } catch (Throwable t) {
+                    b.append(' ').append(f.getName()).append("=?");
+                }
+            }
+            b.append(']');
+        }
+        return b.toString();
+    }
+
+    private void probeFrames() {
+        if (framesProbed || camera == null || diag == null) return;
+        framesProbed = true;
+        final Camera cam = camera;
+        String size, format;
+        try {
+            Camera.Size z = cam.getParameters().getPreviewSize();
+            size = z == null ? "null" : z.width + "x" + z.height;
+        } catch (Throwable t) {
+            size = "refused (" + cause(t) + ")";
+        }
+        try {
+            format = String.valueOf(cam.getParameters().getPreviewFormat());
+        } catch (Throwable t) {
+            format = "refused (" + cause(t) + ")";
+        }
+        diag.info("frames probe: preview size " + size + ", format " + format);
+        try {
+            StringBuilder b = new StringBuilder();
+            for (Method m : Class.forName(CAMERA_EX).getMethods()) {
+                String n = m.getName();
+                if (n.matches("(?i).*(preview|analiz|analyz|histogram|frame|buffer).*")) b.append(' ').append(n);
+            }
+            for (Class<?> c : Class.forName(CAMERA_EX).getClasses()) {
+                String n = c.getSimpleName();
+                if (n.matches("(?i).*(preview|analiz|analyz|histogram|frame).*")) b.append(" class:").append(n);
+            }
+            diag.info("frames probe: CameraEx methods:" + b);
+        } catch (Throwable t) {
+            diag.info("frames probe: CameraEx not listed (" + cause(t) + ")");
+        }
+        startAnalysis(true);
+        probeFrames = 0;
+        probeBytes = 0;
+        Camera.PreviewCallback cb = new Camera.PreviewCallback() {
+            public void onPreviewFrame(byte[] data, Camera c) {
+                probeFrames++;
+                if (data != null) {
+                    probeBytes = data.length;
+                    try { c.addCallbackBuffer(data); } catch (Throwable t) { }
+                }
+            }
+        };
+        try { cam.setPreviewCallback(cb); } catch (Throwable t) { diag.info("frames probe: setPreviewCallback refused: " + cause(t)); }
+        try { cam.setOneShotPreviewCallback(cb); } catch (Throwable t) { diag.info("frames probe: setOneShotPreviewCallback refused: " + cause(t)); }
+        try {
+            cam.addCallbackBuffer(new byte[1920 * 1080 * 2]);
+            cam.setPreviewCallbackWithBuffer(cb);
+        } catch (Throwable t) {
+            diag.info("frames probe: setPreviewCallbackWithBuffer refused: " + cause(t));
+        }
+        ui.postDelayed(new Runnable() {
+            public void run() {
+                if (diag != null) diag.info("frames probe: " + probeFrames + " frame(s) in " + FRAMES_PROBE_MS + " ms"
+                        + (probeFrames > 0 ? ", " + probeBytes + " bytes each" : ""));
+                if (diag != null) diag.info("frames probe: " + probeAnalyses + " preview analysis call(s)"
+                        + (probeAnalysis != null ? ", first: " + probeAnalysis : ""));
+                if (camera == cam) {
+                    try { cam.setPreviewCallback(null); } catch (Throwable t) { }
+                }
+            }
+        }, FRAMES_PROBE_MS);
+    }
 
     /** Before a series: the camera is handed back so the series opens a fresh one, as before the live view. */
     private void stopLiveForSeries() throws Exception {
@@ -677,6 +902,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     private void releaseCamera() {
         ui.removeCallbacks(liveRetry);
+        stopAnalysis();
         setLive(false);
         try {
             if (camera != null) camera.stopPreview();

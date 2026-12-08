@@ -4,7 +4,7 @@
 > **what is measured** (with its source), **what is assumed**, the next action. Do not copy here the technical
 > details that live in the reference docs: point to them.
 
-Last update: 2026-12-07.
+Last update: 2026-12-08.
 
 ## Current goal
 First custom firmware, through the gated policy ([`firmware-policy.md`](firmware-policy.md)).
@@ -302,7 +302,19 @@ OpenMemories-Tweak: a separate decision, later.
   Details: [`app-menu-settings.md`](app-menu-settings.md) §6.
 - **Shutter button in the app (2026-12-08, tried on the real A6000).** Half-press leaves the menu, full press
   takes one photo (refused with a short reason in RAW only or burst). Fixed: a refused photo no longer leaves the
-  camera session open. No live view in the app yet.
+  camera session open.
+- **Live view in the app (2026-12-08, merged).** The camera image shows behind the info screen and quick Fn. On
+  the real A6000 (080e530) it appears at launch and the photo is taken, but it did not come back after the photo;
+  the fix (a fresh surface after each series) works in a6000-qemu and is **not yet tried on the camera**. Quick Fn
+  no longer opens by itself at launch (key held from the launcher ignored, to confirm on the camera). Bracket type:
+  the camera keeps it unless the drive mode is Bracketing; the app now says so.
+- **Pure black menu background (2026-12-08, owner's choice).** Graphite now only marks what stands out (selected
+  row, tiles, pills, value box, dividers).
+- **Zebras, peaking, histogram (2026-12-08).** CameraEx has no zebra or peaking setting: the camera's own ones are
+  out of an app's reach. App-side zebras and peaking need live-view pixels, which the A6000 may not give (probe in
+  the app: logs frames and Sony's preview analysis at the first live view). Sony's analysis
+  (`setPreviewAnalizeListener`) carries an R/G/B/Y histogram: quick Fn draws it over the live view with a clipping
+  warning **if the camera sends it**. a6000-qemu sends nothing (no sensor): to measure on the camera.
 
 **Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
 [`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with

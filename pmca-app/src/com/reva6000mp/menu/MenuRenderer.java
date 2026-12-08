@@ -17,9 +17,10 @@ import com.reva6000mp.web.I18n;
 public final class MenuRenderer {
     public static final float W = 854, H = 480;
 
-    // Palette (mockup of 2026-12-07)
+    // Palette (mockup of 2026-12-07). Backgrounds pure black (owner's choice, 2026-12-08: easier to read);
+    // graphite is kept for what stands out: the selected row, tiles, pills, value box and dividers.
+    static final int BLACK = 0xFF000000;
     static final int GRAPHITE = 0xFF2C2C2C;
-    static final int GRAPHITE_DARK = 0xFF1F1F1F;
     static final int GRAPHITE_LIGHT = 0xFF3A3836;
     static final int ORANGE = 0xFFEE7828;
     static final int CONCRETE = 0xFFC5BAAA;
@@ -43,7 +44,7 @@ public final class MenuRenderer {
     public static void draw(Gfx g, MenuState st, I18n.Lang lang, Map<String, String> appInfo, String topRight,
                             boolean loading) {
         g = Legible.of(g);
-        g.fillRect(0, 0, W, H, GRAPHITE);
+        g.fillRect(0, 0, W, H, BLACK);
         topBar(g, st, lang, topRight);
         rail(g, st, lang);
         list(g, st, lang, appInfo, loading);
@@ -52,9 +53,9 @@ public final class MenuRenderer {
     }
 
     private static void topBar(Gfx g, MenuState st, I18n.Lang lang, String topRight) {
-        g.fillRect(0, 0, W, TOP, GRAPHITE_DARK);
+        g.fillRect(0, 0, W, TOP, BLACK);
         g.fillRound(14, 9, 26, 26, 5, ORANGE);
-        g.text("M", 19.5f, 29, 18, true, GRAPHITE_DARK);
+        g.text("M", 19.5f, 29, 18, true, BLACK);
         String name = MenuText.category(lang, st.catalog().category(st.category()).id);
         g.text(name.toUpperCase(), 52, 30, 19, true, TEXT);
         if (topRight != null) {
@@ -65,7 +66,8 @@ public final class MenuRenderer {
     }
 
     private static void rail(Gfx g, MenuState st, I18n.Lang lang) {
-        g.fillRect(0, TOP, RAIL_W, BOTTOM - TOP, GRAPHITE_DARK);
+        g.fillRect(0, TOP, RAIL_W, BOTTOM - TOP, BLACK);
+        g.fillRect(RAIL_W - 1, TOP + 8, 1, BOTTOM - TOP - 16, GRAPHITE);
         Catalog c = st.catalog();
         float h = (BOTTOM - TOP - 16) / c.size();
         for (int i = 0; i < c.size(); i++) {
@@ -141,7 +143,8 @@ public final class MenuRenderer {
     }
 
     private static void panel(Gfx g, MenuState st, I18n.Lang lang, Map<String, String> appInfo, boolean loading) {
-        g.fillRound(PANEL_X, TOP + 8, PANEL_W, BOTTOM - TOP - 16, 10, GRAPHITE_DARK);
+        g.fillRound(PANEL_X, TOP + 8, PANEL_W, BOTTOM - TOP - 16, 10, BLACK);
+        g.strokeRound(PANEL_X, TOP + 8, PANEL_W, BOTTOM - TOP - 16, 10, 1, GRAPHITE_LIGHT);
         Setting s = st.focus() == MenuState.Focus.RAIL ? null : st.current();
         float x = PANEL_X + 18, w = PANEL_W - 36;
         if (s == null) {
@@ -199,7 +202,7 @@ public final class MenuRenderer {
                 if (sel) g.fillRound(px, py, pw, ph, ph / 2, ORANGE);
                 else g.fillRound(px, py, pw, ph, ph / 2, GRAPHITE_LIGHT);
                 if (cur && !sel) g.strokeRound(px, py, pw, ph, ph / 2, 2, ORANGE);
-                g.text(l, px + 11, py + 20, 14, sel || cur, sel ? GRAPHITE_DARK : cur ? TEXT : CONCRETE);
+                g.text(l, px + 11, py + 20, 14, sel || cur, sel ? BLACK : cur ? TEXT : CONCRETE);
                 px += pw + gap;
             }
             return py + ph;
@@ -225,7 +228,7 @@ public final class MenuRenderer {
         float y = BOTTOM - 62;
         g.fillRound(x, y, w, 34, 8, on ? ORANGE : GRAPHITE);
         if (!on) g.strokeRound(x, y, w, 34, 8, 1, TAUPE);
-        g.text(fit(g, t, 14, w - 24), x + 12, y + 23, 14, on, on ? GRAPHITE_DARK : CONCRETE);
+        g.text(fit(g, t, 14, w - 24), x + 12, y + 23, 14, on, on ? BLACK : CONCRETE);
     }
 
     static String note(I18n.Lang lang, Setting s) {
@@ -239,7 +242,8 @@ public final class MenuRenderer {
     }
 
     private static void hints(Gfx g, MenuState st, I18n.Lang lang) {
-        g.fillRect(0, BOTTOM, W, H - BOTTOM, GRAPHITE_DARK);
+        g.fillRect(0, BOTTOM, W, H - BOTTOM, BLACK);
+        g.fillRect(0, BOTTOM, W, 1, GRAPHITE);
         String k;
         switch (st.focus()) {
             case RAIL: k = "hint.rail"; break;

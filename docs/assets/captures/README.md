@@ -49,6 +49,7 @@ the app is open. Details: [`../../app-menu-settings.md`](../../app-menu-settings
 | My menu (favourites) | ![](app-menu-4-my-menu.jpg) |
 | Quick Fn: editing ISO | ![](app-fn-1-iso.jpg) |
 | Quick Fn: RevA6000mp tiles still to come | ![](app-fn-2-coming-next.jpg) |
+| Quick Fn over the live view, camera histogram with clipping warning (simulated data, live view drawn as a gradient) | ![](app-fn-3-histogram.jpg) |
 
 French option (follows the camera language):
 
@@ -57,7 +58,7 @@ French option (follows the camera language):
 | ![](app-menu-fr-1-shooting.jpg) | ![](app-fn-fr-1-iso.jpg) |
 
 In the `a6000-qemu` emulator, each with a setting written to the emulated camera and read back. The 640 × 480
-capture is stretched to 16:9:
+capture is stretched to 16:9. These were captured before the switch to a pure black background (2026-12-08):
 
 | Menu: self-timer set to 2 s | Quick Fn: white balance set to Shade |
 |---|---|
