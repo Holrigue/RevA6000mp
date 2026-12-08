@@ -295,6 +295,11 @@ OpenMemories-Tweak: a separate decision, later.
   (no firmware change): rail menu, value panel, "My menu", quick Fn 6 × 2. Layer A only. Tried in the emulator
   (settings read, written and read back, MENU quits); **not tried on the camera**. Details and what to measure:
   [`app-menu-settings.md`](app-menu-settings.md) §6.
+- **App menu tried on the real A6000 (2026-12-07, owner's go-ahead for each install).** Fills the 16:9 screen;
+  text made larger and sharper; control wheel and Fn key read by scan code (Sony keys arrive with key code 0).
+  Settings are written and read back on **M**; on Auto the camera keeps ISO, WB, style, EV, metering, bracket,
+  HDR and long-exposure NR, and the app now says "Wrong photo mode". Turning the mode dial closes the app.
+  Details: [`app-menu-settings.md`](app-menu-settings.md) §6.
 
 **Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
 [`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with

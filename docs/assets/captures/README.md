@@ -12,7 +12,8 @@ Four kinds of images, always labelled:
 - **Mockups** of what is planned (firmware): these are **not** camera screenshots.
   HTML sources in `scripts/captures/mockups/`, rendered with `node scripts/captures/capture-mockups.js docs/assets/captures`.
 
-No photo of a real camera screen yet: the menu has not been tried on the camera.
+No photo of a real camera screen yet. The menu has been tried on a real A6000 (2026-12-07); these images still
+come from the renderer and the emulator.
 
 ## App: web interface (phone and desktop)
 
@@ -37,7 +38,8 @@ English is the default; French is one click away (EN · FR switch, or the browse
 ## App: camera-screen menu and quick Fn (built 2026-12-07)
 
 The validated mockup, inside the app with no firmware change. Camera buttons: ◀▶▲ open the menu and ▼ opens
-quick Fn. Settings are runtime parameters that last while the app is open. Details: [`../../app-menu-settings.md`](../../app-menu-settings.md) §6.
+quick Fn (so does the Fn key); the control wheel walks the menu. Settings are runtime parameters that last while
+the app is open. Details: [`../../app-menu-settings.md`](../../app-menu-settings.md) §6.
 
 | Screen | Render (16:9) |
 |---|---|
