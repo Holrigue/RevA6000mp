@@ -111,10 +111,10 @@ public final class MenuDemo {
                 OK = MenuState.Key.OK;
         shot(dir, "menu-1-rail", lang);
         shot(dir, "menu-2-liste", lang, R);
-        shot(dir, "menu-3-style-edit", lang, R, D, D, D, OK, R, R);
+        shot(dir, "menu-3-style-edit", lang, R, D, D, D, D, OK, R, R);
         shot(dir, "menu-4-iso-carrousel", lang, D, R, OK, R, R, R, R, R, R, R);
         shot(dir, "menu-5-mesure", lang, D, R, D, D, OK, R);
-        shot(dir, "menu-6-format-lecture-seule", lang, R, D, D, D, D, D, D, D, D, D, D, OK);
+        shot(dir, "menu-6-format-lecture-seule", lang, R, D, D, D, D, D, D, D, D, D, D, D, OK);
         shot(dir, "menu-7-mon-menu", lang, D, R, OK, D, OK, L, D, R, OK, D, OK, L, U, U, U, R);
         shot(dir, "menu-8-video", lang, D, D, D, R, D);
         shot(dir, "menu-9-reseau", lang, D, D, D, D, R);
