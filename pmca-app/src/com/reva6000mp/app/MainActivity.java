@@ -26,6 +26,7 @@ import android.os.Handler;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -81,7 +82,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
+        updateLiveView();        // the camera is handed back to the system while the app is paused
         if (diag != null) diag.info("activity paused" + (isFinishing() ? " (finishing)" : " (system taking over?)"));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        updateLiveView();
+    }
+
+    private SurfaceHolder liveHolder;
+    private boolean surfaceReady, resumed;
+
+    /** Live view wanted while the app is in front and its surface exists (UI thread). */
+    private void updateLiveView() {
+        if (cameraGlue != null) cameraGlue.setLiveView(resumed && surfaceReady ? liveHolder : null);
     }
 
     /** Any uncaught crash is written to the card log before the process ends. */
@@ -219,16 +237,27 @@ public class MainActivity extends Activity {
         text.setGravity(Gravity.CENTER);
         text.setTextSize(18);
         text.setPadding(24, 24, 24, 24);
-        // Like RemoteShutter (a6000-fw-decomp, tested on A6000): a 1 px SurfaceView next to the
-        // text; remote shots are taken without showing a preview.
+        // Readable over the live view: a shadow, and the image dimmed behind the text.
+        text.setShadowLayer(3f, 0f, 0f, 0xFF000000);
+        text.setBackgroundColor(0x66000000);
+        // Live view (2026-12-08): a full-screen SurfaceView behind everything. Remote shots still run on a
+        // fresh camera without preview, as RemoteShutter (CameraExCapture stops the live view around them).
+        SurfaceView surface = new SurfaceView(this);
+        liveHolder = surface.getHolder();
+        liveHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
+        liveHolder.addCallback(new SurfaceHolder.Callback() {
+            public void surfaceCreated(SurfaceHolder h) { surfaceReady = true; updateLiveView(); }
+            public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
+            public void surfaceDestroyed(SurfaceHolder h) { surfaceReady = false; updateLiveView(); }
+        });
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.addView(text, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
-        layout.addView(new SurfaceView(this), new LinearLayout.LayoutParams(1, 1));
         // App menu (path 1, mockup validated on 2026-12-07): drawn over the info screen, hidden at start.
         menuView = new MenuView(this, menu, fn, lang);
         menuView.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
+        root.addView(surface, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
         root.addView(layout, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
         root.addView(menuView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
         setContentView(root);
@@ -284,7 +313,11 @@ public class MainActivity extends Activity {
                     handler.post(new Runnable() { public void run() { noIpTicks = 14; } });   // quick Wi-Fi check
                 }
             }, d);
+            cameraGlue.setLiveListener(new CameraExCapture.LiveListener() {
+                public void onLive(boolean on) { if (menuView != null) menuView.setLive(on); }
+            });
             cameraGlue.probe();                  // CameraEx loaded off the UI thread, with a timeout
+            handler.post(new Runnable() { public void run() { updateLiveView(); } });
             remote = new RemoteJobs(cameraGlue);
             server.setRemote(remote);
             // Inventory of the accepted settings (read-only), copied to the card: REVA/SUPnnnnn.JSN, next to the

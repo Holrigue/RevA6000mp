@@ -33,6 +33,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.util.Pair;
+import android.view.SurfaceHolder;
 
 import com.reva6000mp.diag.SupportProbe;
 import com.reva6000mp.menu.Setting;
@@ -92,7 +93,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     private static final long IDLE_RELEASE_MS = 15000;
     private final Runnable idleRelease = new Runnable() {
         public void run() {
-            if (!session && !picturePending && cameraEx != null) {
+            if (!session && !picturePending && cameraEx != null && !live) {
                 step("release (idle)");
                 releaseCamera();
             }
@@ -129,6 +130,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                     cx.getMethod("open", int.class, Class.forName(CAMERA_EX + "$OpenOptions"));
                     cx.getMethod("getNormalCamera");
                     unavailable = null;
+                    ui.post(startLive);
                     // Does not prove the camera works: in a6000-qemu the class loads despite
                     // "Could not load classes associated with CameraEx". The timeout on the photo
                     // coming back (and on the UI thread) covers this case on the first shot.
@@ -156,6 +158,111 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         }, "reva-camera-probe-wd").start();
     }
 
+    // ---------------------------------------------------------------- Live view
+
+    /** Told when the live view starts or stops (to draw the quick Fn screen over it). */
+    public interface LiveListener {
+        void onLive(boolean on);
+    }
+
+    private volatile LiveListener liveListener;
+    /** Surface the app wants the live view on (UI thread); null = no live view (paused, quitting). */
+    private volatile SurfaceHolder liveHolder;
+    private volatile boolean live;
+    /**
+     * Just (re)opened, the A6000 refuses startPreview ("startPreview failed") for a moment: asked again until it
+     * takes, as recipe-lab does on the same camera (24 tries, 250 ms apart).
+     */
+    private static final int LIVE_TRIES = 24;
+    private static final long LIVE_RETRY_MS = 250;
+    private int liveTries;
+
+    public void setLiveListener(LiveListener l) { liveListener = l; }
+
+    public boolean live() { return live; }
+
+    private void setLive(boolean on) {
+        if (live == on) return;
+        live = on;
+        LiveListener l = liveListener;
+        if (l != null) l.onLive(on);
+    }
+
+    /**
+     * Shows the camera's live view on this surface, or stops it (null) and hands the camera back. A series
+     * (photo, intervalometer…) still starts on a fresh camera without preview, exactly as validated: the live
+     * view stops before it and comes back after it.
+     */
+    public void setLiveView(final SurfaceHolder h) {
+        ui.post(new Runnable() {
+            public void run() {
+                liveHolder = h;
+                if (h != null) {
+                    startLive.run();
+                } else {
+                    ui.removeCallbacks(liveRetry);
+                    if (!session && !picturePending) {
+                        if (cameraEx != null) step("release (live view off)");
+                        releaseCamera();
+                    }
+                }
+            }
+        });
+    }
+
+    private final Runnable startLive = new Runnable() {
+        public void run() {
+            ui.removeCallbacks(liveRetry);
+            if (liveHolder == null || live || session || picturePending || unavailable != null) return;
+            try {
+                if (cameraEx == null) {
+                    Class<?> cx = Class.forName(CAMERA_EX);
+                    Method open = cx.getMethod("open", int.class, Class.forName(CAMERA_EX + "$OpenOptions"));
+                    cameraEx = open.invoke(null, 0, null);
+                    camera = (Camera) cx.getMethod("getNormalCamera").invoke(cameraEx);
+                }
+                camera.setPreviewDisplay(liveHolder);
+            } catch (Throwable t) {
+                if (diag != null) diag.warn("live view: camera not ready (" + cause(t) + ")");
+                releaseCamera();
+                return;
+            }
+            liveTries = 0;
+            liveRetry.run();
+        }
+    };
+
+    private final Runnable liveRetry = new Runnable() {
+        public void run() {
+            if (liveHolder == null || camera == null || session || picturePending) return;
+            try {
+                camera.startPreview();
+                setLive(true);
+                if (diag != null) diag.info("live view on" + (liveTries > 0 ? " after " + liveTries * LIVE_RETRY_MS + " ms" : ""));
+            } catch (Throwable t) {
+                if (++liveTries < LIVE_TRIES) {
+                    ui.postDelayed(this, LIVE_RETRY_MS);
+                    return;
+                }
+                if (diag != null) diag.warn("live view did not start in " + LIVE_TRIES * LIVE_RETRY_MS + " ms: " + cause(t));
+            }
+        }
+    };
+
+    /** Before a series: the camera is handed back so the series opens a fresh one, as before the live view. */
+    private void stopLiveForSeries() throws Exception {
+        onUi(new Callable<Void>() {
+            public Void call() {
+                ui.removeCallbacks(liveRetry);
+                if (live || (liveHolder != null && cameraEx != null)) {
+                    step("live view stopped for the series");
+                    releaseCamera();
+                }
+                return null;
+            }
+        });
+    }
+
     // ---------------------------------------------------------------- Capture
 
     public void open() throws Exception {
@@ -163,6 +270,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         session = true;
         ui.removeCallbacks(idleRelease);
         try {
+            stopLiveForSeries();
             step("ouverture");
             ensureOpen();
             step("ouverte");
@@ -288,6 +396,7 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         } finally {
             if (sessionListener != null) sessionListener.onSessionEnd();
         }
+        ui.post(startLive);       // does nothing unless the live view is wanted
     }
 
     // ---------------------------------------------------------------- ExposureControl
@@ -523,6 +632,13 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     }
 
     private void releaseCamera() {
+        ui.removeCallbacks(liveRetry);
+        setLive(false);
+        try {
+            if (camera != null) camera.stopPreview();
+        } catch (Throwable t) {
+            Log.w(TAG, "stopPreview", t);
+        }
         try {
             if (cameraEx != null) cameraEx.getClass().getMethod("release").invoke(cameraEx);
         } catch (Throwable t) {

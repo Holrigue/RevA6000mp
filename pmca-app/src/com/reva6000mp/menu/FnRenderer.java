@@ -33,16 +33,24 @@ public final class FnRenderer {
     private FnRenderer() {}
 
     public static void draw(Gfx g, FnState st, I18n.Lang lang, String topRight, boolean loading) {
+        draw(g, st, lang, topRight, loading, false);
+    }
+
+    /** @param live the camera's live view runs behind: its area is left clear (only the thirds grid). */
+    public static void draw(Gfx g, FnState st, I18n.Lang lang, String topRight, boolean loading, boolean live) {
         g = Legible.of(g);
         MenuState m = st.menu();
-        // Live-view placeholder with a thirds grid
-        g.fillRect(0, 0, W, H, 0xFF151515);
+        // Live-view area with a thirds grid: the camera image behind it, or a placeholder
+        if (live) g.fillRect(0, BAR_Y, W, H - BAR_Y, 0xFF151515);
+        else g.fillRect(0, 0, W, H, 0xFF151515);
         for (int i = 1; i <= 2; i++) {
-            g.fillRect(W * i / 3, TOP, 1, BAR_Y - TOP, 0x40C5BAAA);
-            g.fillRect(0, TOP + (BAR_Y - TOP) * i / 3, W, 1, 0x40C5BAAA);
+            g.fillRect(W * i / 3, TOP, 1, BAR_Y - TOP, live ? 0x80F2EEE8 : 0x40C5BAAA);
+            g.fillRect(0, TOP + (BAR_Y - TOP) * i / 3, W, 1, live ? 0x80F2EEE8 : 0x40C5BAAA);
         }
-        String lv = MenuText.t(lang, loading ? "ui.loading" : "fn.liveview");
-        g.text(lv, (W - g.textWidth(lv, 14, false)) / 2, TOP + (BAR_Y - TOP) / 2 + 5, 14, false, TAUPE);
+        if (!live || loading) {
+            String lv = MenuText.t(lang, loading ? "ui.loading" : "fn.liveview");
+            g.text(lv, (W - g.textWidth(lv, 14, false)) / 2, TOP + (BAR_Y - TOP) / 2 + 5, 14, false, TAUPE);
+        }
 
         // Top bar
         g.fillRect(0, 0, W, TOP, 0xCC1F1F1F);
