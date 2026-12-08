@@ -638,6 +638,7 @@ public class MainActivity extends Activity {
         menuView.setAppInfo(appInfo(), null);
         menuView.setLoading(true);
         menuView.setVisibility(View.VISIBLE);
+        text.setVisibility(View.INVISIBLE);    // not through quick Fn's clear live-view area
         menuView.invalidate();
         menuWorker.execute(new Runnable() {
             public void run() {
@@ -672,6 +673,7 @@ public class MainActivity extends Activity {
     private void closeMenu() {
         if (diag != null) diag.info("menu: close");
         menuView.setVisibility(View.GONE);
+        text.setVisibility(View.VISIBLE);
         if (cameraGlue != null) cameraGlue.menuClosed();
     }
 
