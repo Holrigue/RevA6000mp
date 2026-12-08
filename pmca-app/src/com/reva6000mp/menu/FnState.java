@@ -6,6 +6,7 @@
  *
  * Keys: grid: ◀▶▲▼ move, OK opens the value bar, ▲ on the top row closes the screen;
  *       value bar: ◀▶ value, OK apply, ▲ or ▼ cancel.
+ *       control wheel: walks the tiles in order (grid), or the values (value bar).
  */
 package com.reva6000mp.menu;
 
@@ -57,6 +58,14 @@ public final class FnState {
     }
 
     public MenuState.Action key(MenuState.Key k) {
+        if (k == MenuState.Key.NEXT || k == MenuState.Key.PREV) {    // control wheel
+            boolean next = k == MenuState.Key.NEXT;
+            if (editing) return edit(next ? MenuState.Key.RIGHT : MenuState.Key.LEFT);
+            int to = sel + (next ? 1 : -1);
+            if (to < 0 || to >= TILES.length) return MenuState.Action.NONE;
+            sel = to; status = null;
+            return MenuState.Action.REDRAW;
+        }
         return editing ? edit(k) : grid(k);
     }
 

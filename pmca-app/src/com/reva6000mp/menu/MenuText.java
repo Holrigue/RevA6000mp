@@ -92,9 +92,9 @@ public final class MenuText {
         m("fn.bracket", "Bracket", "Bracketing");
         m("fn.bitrate", "Bitrate", "Débit vidéo");
         m("fn.liveview", "Live view: not shown by the app yet", "Visée : pas encore affichée par l'app");
-        m("hint.fn.grid", "◀▶▲▼ Tile   OK Change   ▲ (top row) Close   MENU Quit",
-                "◀▶▲▼ Tuile   OK Modifier   ▲ (rangée du haut) Fermer   MENU Quitter");
-        m("hint.fn.edit", "◀▶ Value   OK Apply   ▲▼ Cancel", "◀▶ Valeur   OK Appliquer   ▲▼ Annuler");
+        m("hint.fn.grid", "◀▶▲▼/wheel Tile   OK Change   Fn Close   MENU Quit",
+                "◀▶▲▼/molette Tuile   OK Modifier   Fn Fermer   MENU Quitter");
+        m("hint.fn.edit", "◀▶/wheel Value   OK Apply   ▲▼ Cancel", "◀▶/molette Valeur   OK Appliquer   ▲▼ Annuler");
         m("ui.app.language", "Follows the camera language.", "Suit la langue de la caméra.");
         m("ui.session", "Active while the app is open.", "Actif tant que l'app est ouverte.");
         m("ui.empty.mine", "Empty. Open a setting, go down to ★ and press OK.",
@@ -111,10 +111,11 @@ public final class MenuText {
         m("ui.on", "On", "Oui");
         m("ui.off", "Off", "Non");
         m("ui.auto", "AUTO", "AUTO");
-        m("hint.rail", "▲▼ Category   ▶ Open   ◀ Back   MENU Quit", "▲▼ Catégorie   ▶ Ouvrir   ◀ Retour   MENU Quitter");
-        m("hint.list", "▲▼ Setting   ▶/OK Change   ◀ Categories   MENU Quit",
-                "▲▼ Réglage   ▶/OK Modifier   ◀ Catégories   MENU Quitter");
-        m("hint.edit", "◀▶ Value   OK Apply   ▲ Cancel   ▼ ★", "◀▶ Valeur   OK Appliquer   ▲ Annuler   ▼ ★");
+        m("hint.rail", "▲▼/wheel Category   ▶ Open   ◀ Back   MENU Quit",
+                "▲▼/molette Catégorie   ▶ Ouvrir   ◀ Retour   MENU Quitter");
+        m("hint.list", "▲▼/wheel Setting   ▶/OK Change   ◀ Categories   MENU Quit",
+                "▲▼/molette Réglage   ▶/OK Modifier   ◀ Catégories   MENU Quitter");
+        m("hint.edit", "◀▶/wheel Value   OK Apply   ▲ Cancel   ▼ ★", "◀▶/molette Valeur   OK Appliquer   ▲ Annuler   ▼ ★");
         m("hint.fav", "OK Toggle ★   ▲/◀ Back", "OK Basculer ★   ▲/◀ Retour");
         m("hint.info", "◀ Back   MENU Quit", "◀ Retour   MENU Quitter");
         // Camera values

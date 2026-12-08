@@ -2,8 +2,9 @@
  * RevA6000mp — app menu (path 1), Android glue. GPLv3. See LICENSE.
  *
  * Draws com.reva6000mp.menu.MenuRenderer on the camera screen. The menu is laid out in a 16:9 logical
- * space (854 × 480); the A6000 shows the 640 × 480 app surface stretched to its 16:9 screen, so the canvas
- * is simply scaled to the view: x squeezed by 0.75 here, stretched back by the screen. Depends on
+ * space (854 × 480); the A6000 shows the 640 × 480 app surface stretched to its 16:9 screen, so x is squeezed
+ * by 0.75 here and stretched back by the screen. Coordinates are converted to device pixels one by one (no
+ * canvas scale): text is drawn at its real pixel size with textScaleX, which keeps it sharp. Depends on
  * android.*: checked in a6000-qemu (screendump), then on the camera.
  */
 package com.reva6000mp.app;
@@ -37,30 +38,33 @@ public final class MenuView extends View {
     private final RectF rect = new RectF();
     private Canvas canvas;
 
+    /** Logical (854 × 480) → device pixels; set in onDraw. */
+    private float sx = 1, sy = 1;
+
     private final Gfx gfx = new Gfx() {
         public void fillRect(float x, float y, float w, float h, int c) {
             fill.setColor(c);
-            canvas.drawRect(x, y, x + w, y + h, fill);
+            canvas.drawRect(x * sx, y * sy, (x + w) * sx, (y + h) * sy, fill);
         }
         public void fillRound(float x, float y, float w, float h, float r, int c) {
             fill.setColor(c);
-            rect.set(x, y, x + w, y + h);
-            canvas.drawRoundRect(rect, r, r, fill);
+            rect.set(x * sx, y * sy, (x + w) * sx, (y + h) * sy);
+            canvas.drawRoundRect(rect, r * sx, r * sy, fill);
         }
         public void strokeRound(float x, float y, float w, float h, float r, float sw, int c) {
             stroke.setColor(c);
-            stroke.setStrokeWidth(sw);
-            rect.set(x, y, x + w, y + h);
-            canvas.drawRoundRect(rect, r, r, stroke);
+            stroke.setStrokeWidth(Math.max(1f, sw * sy));
+            rect.set(x * sx, y * sy, (x + w) * sx, (y + h) * sy);
+            canvas.drawRoundRect(rect, r * sx, r * sy, stroke);
         }
         public void text(String s, float x, float y, float size, boolean bold, int c) {
             setText(size, bold);
             text.setColor(c);
-            canvas.drawText(s, x, y, text);
+            canvas.drawText(s, x * sx, y * sy, text);
         }
         public float textWidth(String s, float size, boolean bold) {
             setText(size, bold);
-            return text.measureText(s);
+            return text.measureText(s) / sx;
         }
     };
 
@@ -84,8 +88,10 @@ public final class MenuView extends View {
         setFocusable(false);
     }
 
+    /** Glyphs at the device's vertical size, squeezed by textScaleX: hinted at the screen's resolution. */
     private void setText(float size, boolean bold) {
-        text.setTextSize(size);
+        text.setTextSize(size * sy);
+        text.setTextScaleX(sx / sy);
         text.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
     }
 
@@ -104,8 +110,8 @@ public final class MenuView extends View {
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
-        c.save();
-        c.scale(w / MenuRenderer.W, h / MenuRenderer.H);
+        sx = w / MenuRenderer.W;
+        sy = h / MenuRenderer.H;
         canvas = c;
         try {
             synchronized (state) {
@@ -114,7 +120,6 @@ public final class MenuView extends View {
             }
         } finally {
             canvas = null;
-            c.restore();
         }
     }
 }
