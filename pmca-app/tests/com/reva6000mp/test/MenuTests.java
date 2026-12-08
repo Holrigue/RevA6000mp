@@ -70,6 +70,7 @@ public final class MenuTests {
         run("MenuText: values, EV, shutter", new T() { public void go() { testText(); } });
         run("MenuRenderer: draws every category without error, both languages", new T() { public void go() { testRender(); } });
         run("FnState: 6 × 2 grid, edit, apply, close", new T() { public void go() { testFn(); } });
+        run("Control wheel: walks the menu, the values and the Fn tiles", new T() { public void go() { testWheel(); } });
         System.out.println(passed + " passed, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }
@@ -268,6 +269,39 @@ public final class MenuTests {
             }
             check(g.calls > 1000, "drawn");
         }
+    }
+
+    static void testWheel() {
+        MenuState st = new MenuState(new Catalog());
+        st.setValues(values());
+        st.key(Key.NEXT);
+        check(st.focus() == MenuState.Focus.RAIL && st.category() == 2, "wheel walks the rail");
+        st.key(Key.PREV);
+        check(st.category() == 1, "and back");
+        st.key(Key.RIGHT);
+        st.key(Key.NEXT);
+        check(st.focus() == MenuState.Focus.LIST && st.selected() == 1, "wheel walks the list");
+        st.key(Key.PREV);
+        st.key(Key.OK);
+        st.key(Key.NEXT);
+        check(st.focus() == MenuState.Focus.EDIT && st.pending() == 1, "wheel walks the values");
+        MenuState.Action a = st.key(Key.OK);
+        check(a.type == MenuState.Action.Type.APPLY && "burst".equals(a.value), "and OK applies");
+        st.key(Key.OK); st.key(Key.DOWN);
+        check(st.focus() == MenuState.Focus.FAV && st.key(Key.NEXT).type == MenuState.Action.Type.NONE
+                && st.focus() == MenuState.Focus.FAV, "no effect on the ★ button");
+        com.reva6000mp.menu.FnState fn = new com.reva6000mp.menu.FnState(st);
+        fn.key(Key.NEXT);
+        check("ev".equals(fn.current().id), "Fn: next tile");
+        fn.key(Key.NEXT); fn.key(Key.NEXT);
+        check("wb".equals(fn.current().id), "Fn: on to the second row");
+        for (int i = 0; i < 20; i++) fn.key(Key.NEXT);
+        check("bitrate".equals(fn.current().id) && fn.key(Key.NEXT).type == MenuState.Action.Type.NONE, "Fn: stops at the last tile");
+        for (int i = 0; i < 20; i++) fn.key(Key.PREV);
+        check("drive".equals(fn.current().id), "Fn: back to the first tile");
+        fn.key(Key.OK);
+        fn.key(Key.NEXT);
+        check(fn.editing() && fn.pending() == 1, "Fn: wheel walks the values");
     }
 
     static void testFn() {

@@ -22,7 +22,8 @@ The app and its web interface default to **English**, with **French** available 
 ### On the camera screen: new menu and quick Fn (app, built)
 
 A modern menu that replaces Sony's maze, **inside the app** with no firmware change. It is driven by the
-camera buttons. Settings changed here last while the app is open.
+camera buttons and the control wheel. Settings changed here last while the app is open. **Tried on a real
+A6000:** settings are written in P/A/S/M (on Auto, Sony locks most of them and the app says "Wrong photo mode").
 
 ![App menu: vertical rail, settings list, value panel](docs/assets/captures/app-menu-1-shooting.jpg)
 
@@ -37,7 +38,7 @@ RevA6000mp tiles that are still to come.
 
 The top images are drawn by the app's real renderer. The bottom ones are screenshots of the app running in the
 emulator, stretched to 16:9 like the camera screen; each one shows a setting written to the emulated camera and
-read back. **Not tried on a real camera yet.**
+read back.
 
 ### Firmware preview (planned, mockups)
 
@@ -76,7 +77,7 @@ camera apps. The RAM tools and firmware packages are for the A6000 only.
 
 | Status | Features |
 |---|---|
-| ✅ Validated on the camera | bracketing, remote control (web), intervalometer |
+| ✅ Validated on the camera | bracketing, remote control (web), intervalometer, camera-screen menu and quick Fn (settings written in P/A/S/M) |
 | 🔬 Works in tests and the emulator, to validate on the camera | focus stacking, BULB > 30 s, shutter count, FTP sync + NTP, monitoring overlays, web gallery / ZIP download / RAW previews, diagnostic page |
 
 Custom firmware packages are a **separate, optional** research path, gated and not distributed with the app

@@ -33,6 +33,7 @@ public final class FnRenderer {
     private FnRenderer() {}
 
     public static void draw(Gfx g, FnState st, I18n.Lang lang, String topRight, boolean loading) {
+        g = Legible.of(g);
         MenuState m = st.menu();
         // Live-view placeholder with a thirds grid
         g.fillRect(0, 0, W, H, 0xFF151515);
@@ -56,7 +57,7 @@ public final class FnRenderer {
         tiles(g, st, lang, loading);
 
         g.fillRect(0, HINT_Y - 4, W, H - HINT_Y + 4, GRAPHITE_DARK);
-        g.text(MenuText.t(lang, st.editing() ? "hint.fn.edit" : "hint.fn.grid"), 16, H - 8, 13, false, CONCRETE);
+        g.text(MenuRenderer.fit(g, MenuText.t(lang, st.editing() ? "hint.fn.edit" : "hint.fn.grid"), 13, W - 32), 16, H - 8, 13, false, CONCRETE);
     }
 
     private static String isoText(MenuState m, I18n.Lang lang) {
@@ -96,7 +97,7 @@ public final class FnRenderer {
         }
         String status = st.status();
         if (status != null) {
-            int col = "ui.failed".equals(status) ? RED : "ui.applied".equals(status) ? ORANGE : CONCRETE;
+            int col = "ui.failed".equals(status) || "ui.wrongmode".equals(status) ? RED : "ui.applied".equals(status) ? ORANGE : CONCRETE;
             String t = MenuText.t(lang, status) + (st.statusDetail() == null ? "" : " : " + st.statusDetail());
             g.text(MenuRenderer.fit(g, t, 15, vw), vx, BAR_Y + 34, 15, false, col);
             return;

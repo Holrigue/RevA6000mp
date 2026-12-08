@@ -443,15 +443,30 @@ public class MainActivity extends Activity {
             finish();
             return true;
         }
-        MenuState.Key mk = menuKey(keyCode);
-        if (menuView != null && menuView.getVisibility() == View.VISIBLE) {
+        int scan = event.getScanCode();
+        MenuState.Key mk = menuKey(keyCode, scan);
+        boolean shown = menuView != null && menuView.getVisibility() == View.VISIBLE;
+        // Fn key: opens quick Fn, closes it, or goes from the menu to quick Fn (once per press).
+        if (scan == SCAN_FN && menuView != null) {
+            if (event.getRepeatCount() == 0) {
+                if (!shown) openMenu(true);
+                else if (menuView.fnMode()) closeMenu();
+                else {
+                    synchronized (menu) { fn.reset(); }
+                    menuView.setFnMode(true);
+                }
+            }
+            return true;
+        }
+        if (shown) {
             if (mk != null) onMenuKey(mk);
-            else if (diag != null) diag.info("menu: key not used, code " + keyCode);   // learn the Sony keys
+            else if (diag != null) diag.info("menu: key not used, code " + keyCode + ", scan " + scan);   // learn the Sony keys
             return true;
         }
         // ▼ opens the quick Fn screen, ◀▶▲ the menu (until the real Fn key code is measured on the
         // camera); OK keeps taking one photo (unchanged).
-        if (mk != null && mk != MenuState.Key.OK && event.getRepeatCount() == 0) {
+        if (mk != null && mk != MenuState.Key.OK && mk != MenuState.Key.NEXT && mk != MenuState.Key.PREV
+                && event.getRepeatCount() == 0) {
             openMenu(mk == MenuState.Key.DOWN);
             return true;
         }
@@ -487,7 +502,14 @@ public class MainActivity extends Activity {
                 }
             });
 
-    private static MenuState.Key menuKey(int keyCode) {
+    // Scan codes of com.sony.scalar.sysutil.ScalarInput (the Sony keys arrive with key code 0, measured on
+    // the A6000 on 2026-12-07). Rotary pairs: clockwise, then counter-clockwise.
+    static final int SCAN_UP = 103, SCAN_DOWN = 108, SCAN_LEFT = 105, SCAN_RIGHT = 106, SCAN_ENTER = 232;
+    static final int SCAN_FN = 520;
+    static final int SCAN_WHEEL_CW = 522, SCAN_WHEEL_CCW = 523, SCAN_DIAL_CW = 525, SCAN_DIAL_CCW = 526,
+            SCAN_DIAL2_CW = 528, SCAN_DIAL2_CCW = 529, SCAN_DIAL3_CW = 635, SCAN_DIAL3_CCW = 634;
+
+    private static MenuState.Key menuKey(int keyCode, int scan) {
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP: return MenuState.Key.UP;
             case KeyEvent.KEYCODE_DPAD_DOWN: return MenuState.Key.DOWN;
@@ -495,6 +517,17 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_RIGHT: return MenuState.Key.RIGHT;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER: return MenuState.Key.OK;
+            default: break;
+        }
+        switch (scan) {
+            case SCAN_UP: return MenuState.Key.UP;
+            case SCAN_DOWN: return MenuState.Key.DOWN;
+            case SCAN_LEFT: return MenuState.Key.LEFT;
+            case SCAN_RIGHT: return MenuState.Key.RIGHT;
+            case SCAN_ENTER: return MenuState.Key.OK;
+            // Any wheel or dial walks the menu: clockwise = next (down, or the next value).
+            case SCAN_WHEEL_CW: case SCAN_DIAL_CW: case SCAN_DIAL2_CW: case SCAN_DIAL3_CW: return MenuState.Key.NEXT;
+            case SCAN_WHEEL_CCW: case SCAN_DIAL_CCW: case SCAN_DIAL2_CCW: case SCAN_DIAL3_CCW: return MenuState.Key.PREV;
             default: return null;
         }
     }
@@ -564,8 +597,9 @@ public class MainActivity extends Activity {
                             synchronized (menu) {
                                 menu.setValue(a.setting.id, v);
                                 // The camera may keep its own value: say so instead of claiming success.
-                                String st = same ? "ui.applied" : "ui.failed";
-                                String detail = same ? null : MenuText.value(lang, a.setting, v.current);
+                                // Kept by the camera: the mode dial (Auto) locks the setting.
+                                String st = same ? "ui.applied" : "ui.wrongmode";
+                                String detail = null;
                                 if (quickFn) fn.setStatus(st, detail); else menu.setStatus(st, detail);
                             }
                         } catch (Throwable t) {

@@ -86,26 +86,43 @@ To revisit elsewhere in the app, **not fixed so far**:
 - `IspInjector` (`reva_gamma_orig.bin`…) is not wired anywhere for now.
 
 ## 6. App menu and quick Fn (built on 2026-12-07)
-- **Where.** In the app, from the info screen: ◀▶▲ open the menu, ▼ opens the quick Fn screen (until the real
-  Fn key code is measured on the camera: unknown keys are written to the log as `menu: key not used, code N`).
-  OK still takes one photo, MENU still quits.
+- **Where.** In the app, from the info screen: ◀▶▲ open the menu; ▼ or the Fn key opens the quick Fn screen
+  (Fn again closes it). The control wheel walks the rail, the list, the values and the Fn tiles. OK still takes
+  one photo, MENU still quits. Keys the app does not use are written to the log as
+  `menu: key not used, code N, scan S`.
 - **Menu.** Vertical rail with 7 categories, list of settings, value panel (pills, or a carousel for long
   lists), ★ to add a setting to "My menu" (saved in `REVA/FAVS.CFG`, 8.3 name).
 - **Quick Fn.** 6 × 2 tiles over the live-view area, sharing the menu values. Zebras, peaking and bitrate are
   shown as coming next; the live view is a placeholder (the app does not show the sensor image yet).
 - **Reads and writes.** Layer A only, by reflection (`menu/SettingIO`): a read only calls the setting's getters;
   a write calls its setter, then `setParameters`, then reads the value back. The panel says "Applied" only if
-  the value read back matches. Writes are refused during a remote series. Values are lost when the app quits
+  the value read back matches; if the camera kept its own value, it says **"Wrong photo mode"** (see below).
+  Writes are refused during a remote series. Values are lost when the app quits
   (seen in the emulator).
 - **Read-only on purpose.** File format (RAW only + a shot from an app reboots the A6000), image size, shutter
   speed.
 - **Screen.** The app surface is 640 × 480 and the A6000 stretches it to its 16:9 screen (inferred from the
   emulator captures, where Sony's own menu looks squeezed the same way). The menu is drawn in a logical
-  854 × 480 space squeezed in x. **To check on the camera first.**
+  854 × 480 space; coordinates are converted to device pixels one by one and text is drawn at its real pixel
+  size with `textScaleX`, which keeps it sharp. Small text is raised by 2 px (`menu/Legible`). Confirmed on the
+  camera: the menu fills the 16:9 screen.
 - **Code.** `pmca-app/src/com/reva6000mp/menu/` (pure Java, tested by `MenuTests`), `app/MenuView`,
   `CameraExCapture.menuRead/menuWrite`. Previews: `pmca-app/tools/render-menu.sh [folder] [fr|en]`.
 - **Emulator (2026-12-07).** 23 then 24 settings read in about 1 s (6 s when the camera opens first); self-timer,
   ISO and WB written and read back; My menu saved; MENU quits. A few keys sent in quick bursts through QMP were
   lost, cause unknown; one at a time, every key went through.
-- **To measure on the camera.** Screen stretch; open = one shutter click (seen on 2026-12-03 for one-off opens);
-  values accepted; key codes of Fn, the wheel and the other buttons.
+- **On the real A6000 (2026-12-07, owner's camera, firmware 3.21).**
+  - The menu fills the 16:9 screen. The first build's text was hard to read: fixed as above, "much better".
+  - The Sony keys arrive with Android key code **0**: the app reads `KeyEvent.getScanCode()` (codes of
+    `com.sony.scalar.sysutil.ScalarInput`). The control wheel works with the WHEEL/DIAL codes (522/523,
+    525/526 …), Fn is 520. Also seen in the log: AEL = 532, mode dial = 572.
+  - **The mode dial decides what can be written.** On Auto (iAuto / Superior Auto) the camera keeps its own ISO,
+    white balance, creative style, exposure compensation, metering, bracket type, HDR and long-exposure NR: the
+    write is read back unchanged, and the app shows "Wrong photo mode". On **M**, opened after the dial was set,
+    every one of them was written and read back. Drive, burst speed, contrast, aspect ratio, AF mode and AF area
+    are accepted on Auto too. In M, exposure compensation acts only with ISO on Auto (Sony's rule).
+  - **Turning the mode dial while the app is open closes the app** (log: `activity paused (system taking
+    over?)`): set the dial first, then open the app.
+  - Same behaviour in the emulator with `-M mode-dial=1` (iAuto): EV and metering refused, "Wrong photo mode"
+    shown.
+  - Still to measure: whether opening the app makes one shutter click (seen on 2026-12-03 for one-off opens).

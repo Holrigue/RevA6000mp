@@ -5,7 +5,9 @@
  * value panel. Holds no camera object: a key gives back an {@link Action} that the activity carries out
  * (write a value, close the menu). Pure Java, tested off-camera.
  *
- * Keys: ▲▼◀▶ and OK. MENU stays with the activity (it quits the app, as before).
+ * Keys: ▲▼◀▶ and OK, plus the control wheel (NEXT clockwise, PREV counter-clockwise). MENU stays with
+ * the activity (it quits the app, as before).
+ *  - wheel: walks the rail and the list like ▼▲, and the values like ▶◀; does nothing on the ★ button;
  *  - rail : ▲▼ category, ▶ or OK open the list, ◀ closes the menu;
  *  - list : ▲▼ setting, ▶ or OK open the panel, ◀ back to the rail;
  *  - panel: ◀▶ value, OK apply, ▲ cancel, ▼ go to the ★ button (favourite);
@@ -22,7 +24,7 @@ import java.util.HashMap;
 
 public final class MenuState {
     public enum Focus { RAIL, LIST, EDIT, FAV }
-    public enum Key { UP, DOWN, LEFT, RIGHT, OK }
+    public enum Key { UP, DOWN, LEFT, RIGHT, OK, NEXT, PREV }
 
     /** What the activity has to do after a key. */
     public static final class Action {
@@ -48,7 +50,7 @@ public final class MenuState {
     private int cat = 1;            // opens on "Shooting"; "My menu" is above
     private int sel = 0;
     private int pending = -1;       // value index chosen in the panel, not yet applied
-    /** Status of the last write, shown in the panel: null, or "ui.applying"/"ui.applied"/"ui.failed". */
+    /** Status of the last write, shown in the panel: null, or "ui.applying"/"ui.applied"/"ui.failed"/"ui.wrongmode". */
     private String status;
     private String statusDetail;
 
@@ -121,6 +123,12 @@ public final class MenuState {
     // ------------------------------------------------------------------ keys
 
     public Action key(Key k) {
+        if (k == Key.NEXT || k == Key.PREV) {           // control wheel
+            boolean next = k == Key.NEXT;
+            if (focus == Focus.FAV) return Action.NONE;
+            if (focus == Focus.EDIT) k = next ? Key.RIGHT : Key.LEFT;
+            else k = next ? Key.DOWN : Key.UP;
+        }
         switch (focus) {
             case RAIL: return rail(k);
             case LIST: return list(k);

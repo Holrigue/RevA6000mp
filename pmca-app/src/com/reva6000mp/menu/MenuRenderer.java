@@ -42,6 +42,7 @@ public final class MenuRenderer {
      */
     public static void draw(Gfx g, MenuState st, I18n.Lang lang, Map<String, String> appInfo, String topRight,
                             boolean loading) {
+        g = Legible.of(g);
         g.fillRect(0, 0, W, H, GRAPHITE);
         topBar(g, st, lang, topRight);
         rail(g, st, lang);
@@ -167,7 +168,7 @@ public final class MenuRenderer {
         favButton(g, st, lang, s, x, w);
         String status = st.status();
         if (status != null) {
-            int col = "ui.failed".equals(status) ? RED : "ui.applied".equals(status) ? ORANGE : CONCRETE;
+            int col = "ui.failed".equals(status) || "ui.wrongmode".equals(status) ? RED : "ui.applied".equals(status) ? ORANGE : CONCRETE;
             String t = MenuText.t(lang, status) + (st.statusDetail() == null ? "" : " : " + st.statusDetail());
             wrap(g, t, x, BOTTOM - 96, w, 13, false, col, 17);
         }
@@ -246,7 +247,7 @@ public final class MenuRenderer {
             case EDIT: k = "hint.edit"; break;
             default: k = "hint.fav";
         }
-        g.text(MenuText.t(lang, k), 16, H - 10, 14, false, CONCRETE);
+        g.text(fit(g, MenuText.t(lang, k), 14, W - 32), 16, H - 10, 14, false, CONCRETE);
     }
 
     // ------------------------------------------------------------------ text helpers
