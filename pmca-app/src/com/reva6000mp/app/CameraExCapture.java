@@ -213,7 +213,12 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     private final Runnable startLive = new Runnable() {
         public void run() {
             ui.removeCallbacks(liveRetry);
-            if (liveHolder == null || live || session || picturePending || unavailable != null) return;
+            if (liveHolder == null || live) return;
+            if (session || picturePending || unavailable != null) {
+                if (diag != null) diag.info("live view waits (" + (session ? "series" : picturePending ? "photo pending"
+                        : unavailable) + ")");
+                return;
+            }
             try {
                 if (cameraEx == null) {
                     Class<?> cx = Class.forName(CAMERA_EX);
@@ -234,7 +239,11 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
 
     private final Runnable liveRetry = new Runnable() {
         public void run() {
-            if (liveHolder == null || camera == null || session || picturePending) return;
+            if (liveHolder == null || camera == null || session || picturePending) {
+                if (diag != null) diag.info("live view: start abandoned (" + (liveHolder == null ? "not wanted"
+                        : camera == null ? "camera released" : "series") + ")");
+                return;
+            }
             try {
                 camera.startPreview();
                 setLive(true);
