@@ -122,6 +122,7 @@ public final class MenuDemo {
         fn(dir, "fn-2-iso-edition", lang, OK, R, R, R, R);
         fn(dir, "fn-3-zebras", lang, D, L, L, L, L, L, R, R);
         fn(dir, "fn-4-bb-applique", lang, D, L, L, L, OK, R, OK);
+        fnHist(dir, "fn-5-histogramme", lang);
     }
 
     static void fn(File dir, String name, I18n.Lang lang, MenuState.Key... keys) throws Exception {
@@ -140,6 +141,40 @@ public final class MenuDemo {
         g.scale(SCALE, SCALE);
         com.reva6000mp.menu.FnRenderer.draw(new Awt(g), fn, lang, "ILCE-6000", false);
         g.dispose();
+        File f = new File(dir, name + ".png");
+        ImageIO.write(img, "png", f);
+        System.out.println(f);
+    }
+
+    /**
+     * Quick Fn over the live view with the camera's histogram (simulated: a bright scene that clips). The live view
+     * is drawn as a grey gradient: the renderer leaves it clear.
+     */
+    static void fnHist(File dir, String name, I18n.Lang lang) throws Exception {
+        MenuState st = new MenuState(new Catalog());
+        st.setValues(emulatorValues());
+        com.reva6000mp.menu.FnState fn = new com.reva6000mp.menu.FnState(st);
+        short[] r = new short[256], g = new short[256], b = new short[256], y = new short[256];
+        for (int i = 0; i < 256; i++) {
+            double x = i / 255.0;
+            y[i] = (short) (2000 * Math.exp(-Math.pow((x - 0.62) / 0.18, 2)) + 150);
+            r[i] = (short) (2000 * Math.exp(-Math.pow((x - 0.70) / 0.17, 2)) + 120);
+            g[i] = (short) (2000 * Math.exp(-Math.pow((x - 0.60) / 0.18, 2)) + 120);
+            b[i] = (short) (2000 * Math.exp(-Math.pow((x - 0.48) / 0.20, 2)) + 120);
+        }
+        y[255] = 6000;
+        r[255] = 9000;
+        com.reva6000mp.monitor.PreviewHistogram h = com.reva6000mp.monitor.PreviewHistogram.of(r, g, b, y);
+        int w = Math.round(MenuRenderer.W * SCALE), hh = Math.round(MenuRenderer.H * SCALE);
+        BufferedImage img = new BufferedImage(w, hh, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g2 = img.createGraphics();
+        g2.setPaint(new java.awt.GradientPaint(0, 0, new java.awt.Color(0x6B7F8C), w, hh, new java.awt.Color(0xD9CBB0)));
+        g2.fillRect(0, 0, w, hh);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.scale(SCALE, SCALE);
+        com.reva6000mp.menu.FnRenderer.draw(new Awt(g2), fn, lang, "ILCE-6000", false, true, h);
+        g2.dispose();
         File f = new File(dir, name + ".png");
         ImageIO.write(img, "png", f);
         System.out.println(f);

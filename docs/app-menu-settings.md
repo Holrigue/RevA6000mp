@@ -94,8 +94,14 @@ To revisit elsewhere in the app, **not fixed so far**:
   `menu: key not used, code N, scan S`.
 - **Menu.** Vertical rail with 7 categories, list of settings, value panel (pills, or a carousel for long
   lists), ★ to add a setting to "My menu" (saved in `REVA/FAVS.CFG`, 8.3 name).
-- **Quick Fn.** 6 × 2 tiles over the live-view area, sharing the menu values. Zebras, peaking and bitrate are
-  shown as coming next; the live view is a placeholder (the app does not show the sensor image yet).
+- **Quick Fn.** 6 × 2 tiles over the live view, sharing the menu values. Zebras, peaking and bitrate are
+  shown as coming next. If the camera's preview analysis sends its histogram (`AnalizedData.hist`, `short[]` R, G,
+  B, Y), a small histogram sits in the top-right corner of the live view: luminance filled, R, G, B as lines, a red
+  edge and percentage once 1 % of the pixels clip (last bin) or are crushed (first bin), "RGB ▲" if only a color
+  channel clips. Redrawn at most 5 times a second. Nothing is drawn while the camera sends nothing (a6000-qemu).
+  The log says `histogram: camera histogram shown in quick Fn (N bins, N pixels)` the first time.
+- **Colors.** Pure black backgrounds (owner's choice, 2026-12-08, easier to read on the camera screen); graphite
+  marks what stands out (selected row, tiles, pills, value box, dividers); brick orange for focus and values.
 - **Reads and writes.** Layer A only, by reflection (`menu/SettingIO`): a read only calls the setting's getters;
   a write calls its setter, then `setParameters`, then reads the value back. The panel says "Applied" only if
   the value read back matches; if the camera kept its own value, it says **"Wrong photo mode"** (see below).

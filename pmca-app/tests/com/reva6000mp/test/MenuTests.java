@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.reva6000mp.menu.Catalog;
+import com.reva6000mp.menu.FnRenderer;
+import com.reva6000mp.menu.FnState;
 import com.reva6000mp.menu.Gfx;
 import com.reva6000mp.menu.MenuRenderer;
 import com.reva6000mp.menu.MenuState;
@@ -72,6 +74,7 @@ public final class MenuTests {
         run("FnState: 6 × 2 grid, edit, apply, close", new T() { public void go() { testFn(); } });
         run("Control wheel: walks the menu, the values and the Fn tiles", new T() { public void go() { testWheel(); } });
         run("Kept value: bracket type needs drive mode Bracket", new T() { public void go() { testKept(); } });
+        run("PreviewHistogram: camera histogram, clipping, Fn drawing", new T() { public void go() { testPreviewHistogram(); } });
         System.out.println(passed + " passed, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }
@@ -270,6 +273,38 @@ public final class MenuTests {
             }
             check(g.calls > 1000, "drawn");
         }
+    }
+
+    /** Simulated AnalizedData.hist (short[] R, G, B, Y): the real bin count comes from the A6000. */
+    static void testPreviewHistogram() {
+        check(com.reva6000mp.monitor.PreviewHistogram.of(null, null, null, null) == null, "no Y: none");
+        check(com.reva6000mp.monitor.PreviewHistogram.of(null, null, null, new short[64]) == null, "empty Y: none");
+        short[] y = new short[256], r = new short[256];
+        for (int i = 0; i < 256; i++) { y[i] = 100; r[i] = 100; }
+        y[255] = (short) 40000;                            // over 32767: counts are unsigned
+        r[255] = 0;
+        com.reva6000mp.monitor.PreviewHistogram h = com.reva6000mp.monitor.PreviewHistogram.of(r, new short[10], null, y);
+        check(h != null && h.bins == 256 && h.total == 255 * 100 + 40000, "unsigned total");
+        check(h.g == null && h.b == null && h.r != null, "channels of another length left out");
+        check(Math.abs(h.highlights() - 40000.0 / h.total) < 1e-9 && h.shadows() < 0.01, "highlights in the last bin");
+        check(!h.channelClips(), "red does not clip");
+        float[] c = h.columns(h.y, 64);
+        check(c.length == 64 && c[63] == 1f && c[0] > 0 && c[0] < 1, "columns against the fullest");
+        short[] small = {500, 0, 0, 10};                   // a short histogram also works
+        com.reva6000mp.monitor.PreviewHistogram s = com.reva6000mp.monitor.PreviewHistogram.of(small, small, small, small);
+        check(s != null && s.shadows() > 0.9 && s.channelClips(), "4 bins, shadows crushed, RGB clips");
+        check("3.4 %".equals(FnRenderer.pct(0.034)) && "61 %".equals(FnRenderer.pct(0.61)) && "1 %".equals(FnRenderer.pct(0.01)), "percentages");
+        MenuState st = new MenuState(new Catalog());
+        st.setValues(values());
+        FnState fn = new FnState(st);
+        CountGfx g0 = new CountGfx(), g1 = new CountGfx(), g2 = new CountGfx();
+        FnRenderer.draw(g0, fn, I18n.Lang.FR, null, false, true, null);
+        FnRenderer.draw(g1, fn, I18n.Lang.FR, null, false, true, h);
+        FnRenderer.draw(g2, fn, I18n.Lang.FR, null, false, false, h);
+        check(g1.calls > g0.calls + 64, "drawn over the live view");
+        CountGfx g3 = new CountGfx();
+        FnRenderer.draw(g3, fn, I18n.Lang.FR, null, false, false, null);
+        check(g2.calls == g3.calls, "not drawn without live view");
     }
 
     static void testKept() {

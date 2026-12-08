@@ -11,11 +11,12 @@ package com.reva6000mp.menu;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.reva6000mp.monitor.PreviewHistogram;
 import com.reva6000mp.web.I18n;
 
+import static com.reva6000mp.menu.MenuRenderer.BLACK;
 import static com.reva6000mp.menu.MenuRenderer.CONCRETE;
 import static com.reva6000mp.menu.MenuRenderer.GRAPHITE;
-import static com.reva6000mp.menu.MenuRenderer.GRAPHITE_DARK;
 import static com.reva6000mp.menu.MenuRenderer.GRAPHITE_LIGHT;
 import static com.reva6000mp.menu.MenuRenderer.H;
 import static com.reva6000mp.menu.MenuRenderer.ORANGE;
@@ -36,13 +37,21 @@ public final class FnRenderer {
         draw(g, st, lang, topRight, loading, false);
     }
 
-    /** @param live the camera's live view runs behind: its area is left clear (only the thirds grid). */
     public static void draw(Gfx g, FnState st, I18n.Lang lang, String topRight, boolean loading, boolean live) {
+        draw(g, st, lang, topRight, loading, live, null);
+    }
+
+    /**
+     * @param live the camera's live view runs behind: its area is left clear (only the thirds grid).
+     * @param hist the camera's own histogram (preview analysis), drawn in the live-view area's corner; null = none.
+     */
+    public static void draw(Gfx g, FnState st, I18n.Lang lang, String topRight, boolean loading, boolean live,
+            PreviewHistogram hist) {
         g = Legible.of(g);
         MenuState m = st.menu();
         // Live-view area with a thirds grid: the camera image behind it, or a placeholder
-        if (live) g.fillRect(0, BAR_Y, W, H - BAR_Y, 0xFF151515);
-        else g.fillRect(0, 0, W, H, 0xFF151515);
+        if (live) g.fillRect(0, BAR_Y, W, H - BAR_Y, BLACK);
+        else g.fillRect(0, 0, W, H, BLACK);
         for (int i = 1; i <= 2; i++) {
             g.fillRect(W * i / 3, TOP, 1, BAR_Y - TOP, live ? 0x80F2EEE8 : 0x40C5BAAA);
             g.fillRect(0, TOP + (BAR_Y - TOP) * i / 3, W, 1, live ? 0x80F2EEE8 : 0x40C5BAAA);
@@ -52,10 +61,12 @@ public final class FnRenderer {
             g.text(lv, (W - g.textWidth(lv, 14, false)) / 2, TOP + (BAR_Y - TOP) / 2 + 5, 14, false, TAUPE);
         }
 
+        if (live && !loading && hist != null) histogram(g, hist);
+
         // Top bar
-        g.fillRect(0, 0, W, TOP, 0xCC1F1F1F);
+        g.fillRect(0, 0, W, TOP, 0xCC000000);
         g.fillRound(14, 8, 34, 24, 5, ORANGE);
-        g.text("Fn", 19, 26, 16, true, GRAPHITE_DARK);
+        g.text("Fn", 19, 26, 16, true, BLACK);
         g.text(MenuText.t(lang, "fn.title"), 58, 27, 17, true, TEXT);
         String iso = isoText(m, lang);
         String right = (topRight == null ? "" : topRight + "   ") + iso;
@@ -64,8 +75,56 @@ public final class FnRenderer {
         bar(g, st, lang);
         tiles(g, st, lang, loading);
 
-        g.fillRect(0, HINT_Y - 4, W, H - HINT_Y + 4, GRAPHITE_DARK);
+        g.fillRect(0, HINT_Y - 4, W, H - HINT_Y + 4, BLACK);
         g.text(MenuRenderer.fit(g, MenuText.t(lang, st.editing() ? "hint.fn.edit" : "hint.fn.grid"), 13, W - 32), 16, H - 8, 13, false, CONCRETE);
+    }
+
+    static final float HIST_W = 176, HIST_H = 84;
+    private static final int HIST_COLS = 64;
+
+    /**
+     * Camera histogram in the live-view area's top-right corner: luminance filled, R, G and B as thin lines, a red
+     * edge and percentage where highlights clip (last bin) or shadows are crushed (first bin), past CLIP_WARN.
+     */
+    static void histogram(Gfx g, PreviewHistogram h) {
+        float x = W - SIDE - HIST_W, y = TOP + 10, pad = 6;
+        float iw = HIST_W - 2 * pad, ih = HIST_H - 2 * pad - 14;
+        g.fillRound(x, y, HIST_W, HIST_H, 6, 0xB0000000);
+        int cols = Math.min(HIST_COLS, h.bins);
+        float cw = iw / cols, base = y + pad + ih;
+        float[] lum = h.columns(h.y, cols);
+        for (int i = 0; i < cols; i++) {
+            float bh = lum[i] * ih;
+            if (bh > 0) g.fillRect(x + pad + i * cw, base - bh, cw, bh, 0xB0F2EEE8);
+        }
+        int[][] ch = {h.r, h.g, h.b};
+        int[] col = {0xE0FF5A4E, 0xE05EDB6A, 0xE05A9CFF};
+        for (int k = 0; k < 3; k++) {
+            float[] c = h.columns(ch[k], cols);
+            if (c == null) continue;
+            for (int i = 0; i < cols; i++) g.fillRect(x + pad + i * cw, base - c[i] * ih - 1, cw, 1.5f, col[k]);
+        }
+        g.fillRect(x + pad, base, iw, 1, 0x80C5BAAA);
+        boolean hi = h.highlights() >= PreviewHistogram.CLIP_WARN, lo = h.shadows() >= PreviewHistogram.CLIP_WARN;
+        if (hi || h.channelClips()) g.fillRect(x + pad + iw - 3, y + pad, 3, ih, RED);
+        if (lo) g.fillRect(x + pad, y + pad, 3, ih, RED);
+        float ty = y + HIST_H - pad;
+        if (lo) g.text("\u25BC " + pct(h.shadows()), x + pad, ty, 11, true, RED);
+        if (hi) {
+            String t = "\u25B2 " + pct(h.highlights());
+            g.text(t, x + pad + iw - g.textWidth(t, 11, true), ty, 11, true, RED);
+        } else if (h.channelClips()) {
+            String t = "RGB \u25B2";
+            g.text(t, x + pad + iw - g.textWidth(t, 11, true), ty, 11, true, RED);
+        }
+    }
+
+    /** Percentage for the clipping warning: one decimal under 10 % (0.034 gives "3.4 %"), none above. */
+    public static String pct(double f) {
+        double p = f * 100;
+        if (p >= 10) return Math.round(p) + " %";
+        long t = Math.round(p * 10);
+        return (t / 10) + (t % 10 == 0 ? "" : "." + (t % 10)) + " %";
     }
 
     private static String isoText(MenuState m, I18n.Lang lang) {
@@ -78,7 +137,7 @@ public final class FnRenderer {
     private static void bar(Gfx g, FnState st, I18n.Lang lang) {
         MenuState m = st.menu();
         Setting s = st.current();
-        g.fillRect(0, BAR_Y, W, BAR_H, 0xE61F1F1F);
+        g.fillRect(0, BAR_Y, W, BAR_H, 0xE6000000);
         g.fillRect(0, BAR_Y, W, 2, ORANGE);
         float x = SIDE + 6;
         g.text(MenuText.setting(lang, s), x, BAR_Y + 34, 17, true, TEXT);
@@ -117,14 +176,14 @@ public final class FnRenderer {
 
     private static void tiles(Gfx g, FnState st, I18n.Lang lang, boolean loading) {
         MenuState m = st.menu();
-        g.fillRect(0, GRID_Y - GAP, W, HINT_Y - GRID_Y + GAP, GRAPHITE);
+        g.fillRect(0, GRID_Y - GAP, W, HINT_Y - GRID_Y + GAP, BLACK);
         float tw = (W - 2 * SIDE - (FnState.COLS - 1) * GAP) / FnState.COLS;
         for (int i = 0; i < FnState.TILES.length; i++) {
             int col = i % FnState.COLS, row = i / FnState.COLS;
             float x = SIDE + col * (tw + GAP), y = GRID_Y + row * (TILE_H + GAP);
             boolean on = i == st.selected();
             Setting s = st.tile(i);
-            g.fillRound(x, y, tw, TILE_H, 8, on ? GRAPHITE_LIGHT : GRAPHITE_DARK);
+            g.fillRound(x, y, tw, TILE_H, 8, on ? GRAPHITE_LIGHT : GRAPHITE);
             if (on) g.strokeRound(x, y, tw, TILE_H, 8, 2, ORANGE);
             if (FnState.reva(s.id)) g.fillRound(x + tw - 14, y + 8, 7, 7, 3.5f, ORANGE);
             g.text(MenuRenderer.fit(g, MenuText.t(lang, "fn." + s.id), 12, tw - 22), x + 9, y + 21, 12, false, on ? TEXT : CONCRETE);
