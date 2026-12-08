@@ -428,9 +428,25 @@ public class MainActivity extends Activity {
         render();
     }
 
+    /** Short, translated reason for the two refusals a user can fix on the camera; others as they are. */
+    private String photoReason(String why) {
+        if (why == null) return "?";
+        if (why.contains("\"RAW\" only")) return I18n.t(lang, "cam.ok.raw");
+        if (why.contains("drive mode")) return I18n.t(lang, "cam.ok.drive");
+        return why;
+    }
+
+    /** Outcome of the last photo: replaces the previous one (the info screen does not scroll). */
+    private String photoLine = "";
+
+    private void setPhotoLine(String line) {
+        synchronized (screen) { photoLine = line; }
+        render();
+    }
+
     private void render() {
         final String msg;
-        synchronized (screen) { msg = header + screen.toString(); }
+        synchronized (screen) { msg = header + screen.toString() + photoLine; }
         runOnUiThread(new Runnable() {
             public void run() { if (text != null) text.setText(msg); }
         });
@@ -494,10 +510,10 @@ public class MainActivity extends Activity {
         try {
             if (diag != null) diag.info("photo requested by " + source);
             remote.startShot();
-            appendLine("\n" + I18n.t(lang, "cam.ok.requested"));
+            setPhotoLine("\n" + I18n.t(lang, "cam.ok.requested"));
             watchPhoto();
         } catch (Throwable t) {
-            appendLine("\n" + I18n.t(lang, "cam.ok.refused", t.getMessage()));
+            setPhotoLine("\n" + I18n.t(lang, "cam.ok.refused", photoReason(t.getMessage())));
         }
     }
 
@@ -519,11 +535,11 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (st.state == RemoteJobs.State.DONE && st.taken > 0) {
-                    appendLine("\n" + I18n.t(lang, "cam.ok.taken"));
+                    setPhotoLine("\n" + I18n.t(lang, "cam.ok.taken"));
                 } else if (st.state == RemoteJobs.State.FAILED || st.state == RemoteJobs.State.DONE) {
                     String why = st.message != null ? st.message : st.errors.isEmpty() ? "?" : st.errors.get(0);
                     if (diag != null) diag.info("photo refused: " + why);
-                    appendLine("\n" + I18n.t(lang, "cam.ok.refused", why));
+                    setPhotoLine("\n" + I18n.t(lang, "cam.ok.refused", photoReason(why)));
                 }
             }
         }, "reva-photo-watch");
