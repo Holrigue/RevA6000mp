@@ -300,6 +300,9 @@ OpenMemories-Tweak: a separate decision, later.
   Settings are written and read back on **M**; on Auto the camera keeps ISO, WB, style, EV, metering, bracket,
   HDR and long-exposure NR, and the app now says "Wrong photo mode". Turning the mode dial closes the app.
   Details: [`app-menu-settings.md`](app-menu-settings.md) §6.
+- **Shutter button in the app (2026-12-08, tried on the real A6000).** Half-press leaves the menu, full press
+  takes one photo (refused with a short reason in RAW only or burst). Fixed: a refused photo no longer leaves the
+  camera session open. No live view in the app yet.
 
 **Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
 [`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with

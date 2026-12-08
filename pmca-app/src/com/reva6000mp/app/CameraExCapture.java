@@ -162,11 +162,20 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
         if (sessionListener != null) sessionListener.onSessionStart();
         session = true;
         ui.removeCallbacks(idleRelease);
-        step("ouverture");
-        ensureOpen();
-        step("ouverte");
-        checkDriveMode();
-        checkQuality();
+        try {
+            step("ouverture");
+            ensureOpen();
+            step("ouverte");
+            checkDriveMode();
+            checkQuality();
+        } catch (Exception e) {
+            // A refused series (drive mode, RAW only) must end the session it started: the jobs call
+            // open() before their try/finally, so close() would never run. Seen in a6000-qemu on
+            // 2026-12-07: after a refused photo the menu kept saying "a remote series is running"
+            // and auto power-off stayed disabled.
+            close();
+            throw e;
+        }
     }
 
     /**

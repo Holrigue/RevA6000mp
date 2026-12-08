@@ -428,9 +428,25 @@ public class MainActivity extends Activity {
         render();
     }
 
+    /** Short, translated reason for the two refusals a user can fix on the camera; others as they are. */
+    private String photoReason(String why) {
+        if (why == null) return "?";
+        if (why.contains("\"RAW\" only")) return I18n.t(lang, "cam.ok.raw");
+        if (why.contains("drive mode")) return I18n.t(lang, "cam.ok.drive");
+        return why;
+    }
+
+    /** Outcome of the last photo: replaces the previous one (the info screen does not scroll). */
+    private String photoLine = "";
+
+    private void setPhotoLine(String line) {
+        synchronized (screen) { photoLine = line; }
+        render();
+    }
+
     private void render() {
         final String msg;
-        synchronized (screen) { msg = header + screen.toString(); }
+        synchronized (screen) { msg = header + screen.toString() + photoLine; }
         runOnUiThread(new Runnable() {
             public void run() { if (text != null) text.setText(msg); }
         });
@@ -446,6 +462,14 @@ public class MainActivity extends Activity {
         int scan = event.getScanCode();
         MenuState.Key mk = menuKey(keyCode, scan);
         boolean shown = menuView != null && menuView.getVisibility() == View.VISIBLE;
+        // Shutter button, as on Sony's own screens: half-press leaves the menu / quick Fn; full press also
+        // takes one photo (same path as OK; RemoteJobs/CameraExCapture refuse RAW-only quality, which makes
+        // the A6000 reboot, and any drive mode other than single shooting).
+        if (scan == SCAN_S1 || scan == SCAN_S2) {
+            if (shown) closeMenu();
+            if (scan == SCAN_S2 && event.getRepeatCount() == 0) onePhoto("the shutter button");
+            return true;
+        }
         // Fn key: opens quick Fn, closes it, or goes from the menu to quick Fn (once per press).
         if (scan == SCAN_FN && menuView != null) {
             if (event.getRepeatCount() == 0) {
@@ -474,16 +498,53 @@ public class MainActivity extends Activity {
         // web request during the shot, like RemoteShutter's SHUTTER button).
         if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
                 && event.getRepeatCount() == 0 && remote != null) {
-            try {
-                if (diag != null) diag.info("photo requested by the OK key");
-                remote.startShot();
-                appendLine("\n" + I18n.t(lang, "cam.ok.requested"));
-            } catch (Throwable t) {
-                appendLine("\n" + I18n.t(lang, "cam.ok.refused", t.getMessage()));
-            }
+            onePhoto("the OK key");
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    /** One photo through RemoteJobs (refused with a message: RAW only, drive mode, series running). */
+    private void onePhoto(String source) {
+        if (remote == null) return;
+        try {
+            if (diag != null) diag.info("photo requested by " + source);
+            remote.startShot();
+            setPhotoLine("\n" + I18n.t(lang, "cam.ok.requested"));
+            watchPhoto();
+        } catch (Throwable t) {
+            setPhotoLine("\n" + I18n.t(lang, "cam.ok.refused", photoReason(t.getMessage())));
+        }
+    }
+
+    /**
+     * Shows the outcome of the photo on the camera screen: until now a refusal (drive mode, RAW only)
+     * was only visible on the web page. Follows RemoteJobs' own status (which already ends a series
+     * whose camera became unusable); no deadline of its own.
+     */
+    private void watchPhoto() {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                RemoteJobs.Status st;
+                try {
+                    do {
+                        Thread.sleep(250);
+                        st = remote.status();
+                    } while (st.running());
+                } catch (InterruptedException e) {
+                    return;
+                }
+                if (st.state == RemoteJobs.State.DONE && st.taken > 0) {
+                    setPhotoLine("\n" + I18n.t(lang, "cam.ok.taken"));
+                } else if (st.state == RemoteJobs.State.FAILED || st.state == RemoteJobs.State.DONE) {
+                    String why = st.message != null ? st.message : st.errors.isEmpty() ? "?" : st.errors.get(0);
+                    if (diag != null) diag.info("photo refused: " + why);
+                    setPhotoLine("\n" + I18n.t(lang, "cam.ok.refused", photoReason(why)));
+                }
+            }
+        }, "reva-photo-watch");
+        t.setDaemon(true);
+        t.start();
     }
 
     // ---------------------------------------------------------------- app menu
@@ -506,6 +567,7 @@ public class MainActivity extends Activity {
     // the A6000 on 2026-12-07). Rotary pairs: clockwise, then counter-clockwise.
     static final int SCAN_UP = 103, SCAN_DOWN = 108, SCAN_LEFT = 105, SCAN_RIGHT = 106, SCAN_ENTER = 232;
     static final int SCAN_FN = 520;
+    static final int SCAN_S1 = 516, SCAN_S2 = 518;   // shutter half-press, full press
     static final int SCAN_WHEEL_CW = 522, SCAN_WHEEL_CCW = 523, SCAN_DIAL_CW = 525, SCAN_DIAL_CCW = 526,
             SCAN_DIAL2_CW = 528, SCAN_DIAL2_CCW = 529, SCAN_DIAL3_CW = 635, SCAN_DIAL3_CCW = 634;
 

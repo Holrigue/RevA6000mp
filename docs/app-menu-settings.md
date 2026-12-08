@@ -88,7 +88,9 @@ To revisit elsewhere in the app, **not fixed so far**:
 ## 6. App menu and quick Fn (built on 2026-12-07)
 - **Where.** In the app, from the info screen: ◀▶▲ open the menu; ▼ or the Fn key opens the quick Fn screen
   (Fn again closes it). The control wheel walks the rail, the list, the values and the Fn tiles. OK still takes
-  one photo, MENU still quits. Keys the app does not use are written to the log as
+  one photo, and so does the **shutter button**: half-press leaves the menu / quick Fn, full press also takes one
+  photo; the outcome ("Photo taken." / "Photo refused: <reason>") replaces the previous one on the info screen.
+  MENU still quits. Keys the app does not use are written to the log as
   `menu: key not used, code N, scan S`.
 - **Menu.** Vertical rail with 7 categories, list of settings, value panel (pills, or a carousel for long
   lists), ★ to add a setting to "My menu" (saved in `REVA/FAVS.CFG`, 8.3 name).
@@ -115,7 +117,14 @@ To revisit elsewhere in the app, **not fixed so far**:
   - The menu fills the 16:9 screen. The first build's text was hard to read: fixed as above, "much better".
   - The Sony keys arrive with Android key code **0**: the app reads `KeyEvent.getScanCode()` (codes of
     `com.sony.scalar.sysutil.ScalarInput`). The control wheel works with the WHEEL/DIAL codes (522/523,
-    525/526 …), Fn is 520. Also seen in the log: AEL = 532, mode dial = 572.
+    525/526 …), Fn is 520. Also seen in the log: AEL = 532, mode dial = 572, shutter = 516 (half), 517, 518 (full), sent
+    within 0.1 s of each other.
+  - **Shutter button (2026-12-08):** two photos taken from the app with the shutter button (JPEG, single
+    shooting): release + reopen + takePicture as RemoteShutter, photo back in 2 to 6 s, camera released, auto
+    power-off restored. A photo refused at open (burst, RAW only) used to leave the session open (menu writes
+    refused, auto power-off disabled): fixed in `CameraExCapture.open()`.
+  - Open questions: quick Fn opens by itself about 1 s after the app starts or resumes; the bracket type is
+    read back unchanged even in M; the app is paused ("system taking over") a few seconds after each photo.
   - **The mode dial decides what can be written.** On Auto (iAuto / Superior Auto) the camera keeps its own ISO,
     white balance, creative style, exposure compensation, metering, bracket type, HDR and long-exposure NR: the
     write is read back unchanged, and the app shows "Wrong photo mode". On **M**, opened after the dial was set,
