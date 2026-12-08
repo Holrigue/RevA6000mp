@@ -446,6 +446,14 @@ public class MainActivity extends Activity {
         int scan = event.getScanCode();
         MenuState.Key mk = menuKey(keyCode, scan);
         boolean shown = menuView != null && menuView.getVisibility() == View.VISIBLE;
+        // Shutter button, as on Sony's own screens: half-press leaves the menu / quick Fn; full press also
+        // takes one photo (same path as OK; RemoteJobs/CameraExCapture refuse RAW-only quality, which makes
+        // the A6000 reboot, and any drive mode other than single shooting).
+        if (scan == SCAN_S1 || scan == SCAN_S2) {
+            if (shown) closeMenu();
+            if (scan == SCAN_S2 && event.getRepeatCount() == 0) onePhoto("the shutter button");
+            return true;
+        }
         // Fn key: opens quick Fn, closes it, or goes from the menu to quick Fn (once per press).
         if (scan == SCAN_FN && menuView != null) {
             if (event.getRepeatCount() == 0) {
@@ -474,16 +482,22 @@ public class MainActivity extends Activity {
         // web request during the shot, like RemoteShutter's SHUTTER button).
         if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
                 && event.getRepeatCount() == 0 && remote != null) {
-            try {
-                if (diag != null) diag.info("photo requested by the OK key");
-                remote.startShot();
-                appendLine("\n" + I18n.t(lang, "cam.ok.requested"));
-            } catch (Throwable t) {
-                appendLine("\n" + I18n.t(lang, "cam.ok.refused", t.getMessage()));
-            }
+            onePhoto("the OK key");
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    /** One photo through RemoteJobs (refused with a message: RAW only, drive mode, series running). */
+    private void onePhoto(String source) {
+        if (remote == null) return;
+        try {
+            if (diag != null) diag.info("photo requested by " + source);
+            remote.startShot();
+            appendLine("\n" + I18n.t(lang, "cam.ok.requested"));
+        } catch (Throwable t) {
+            appendLine("\n" + I18n.t(lang, "cam.ok.refused", t.getMessage()));
+        }
     }
 
     // ---------------------------------------------------------------- app menu
@@ -506,6 +520,7 @@ public class MainActivity extends Activity {
     // the A6000 on 2026-12-07). Rotary pairs: clockwise, then counter-clockwise.
     static final int SCAN_UP = 103, SCAN_DOWN = 108, SCAN_LEFT = 105, SCAN_RIGHT = 106, SCAN_ENTER = 232;
     static final int SCAN_FN = 520;
+    static final int SCAN_S1 = 516, SCAN_S2 = 518;   // shutter half-press, full press
     static final int SCAN_WHEEL_CW = 522, SCAN_WHEEL_CCW = 523, SCAN_DIAL_CW = 525, SCAN_DIAL_CCW = 526,
             SCAN_DIAL2_CW = 528, SCAN_DIAL2_CCW = 529, SCAN_DIAL3_CW = 635, SCAN_DIAL3_CCW = 634;
 
