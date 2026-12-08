@@ -213,20 +213,26 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
     private final Runnable startLive = new Runnable() {
         public void run() {
             ui.removeCallbacks(liveRetry);
-            if (liveHolder == null || live) return;
+            if (liveHolder == null || live) {
+                if (diag != null && liveHolder == null && cameraEx == null && !session) diag.info("live view: not started (no screen surface)");
+                return;
+            }
             if (session || picturePending || unavailable != null) {
                 if (diag != null) diag.info("live view waits (" + (session ? "series" : picturePending ? "photo pending"
                         : unavailable) + ")");
                 return;
             }
+            long t0 = System.currentTimeMillis();
             try {
                 if (cameraEx == null) {
+                    if (diag != null) diag.info("live view: opening the camera");
                     Class<?> cx = Class.forName(CAMERA_EX);
                     Method open = cx.getMethod("open", int.class, Class.forName(CAMERA_EX + "$OpenOptions"));
                     cameraEx = open.invoke(null, 0, null);
                     camera = (Camera) cx.getMethod("getNormalCamera").invoke(cameraEx);
                 }
                 camera.setPreviewDisplay(liveHolder);
+                if (diag != null) diag.info("live view: camera ready in " + (System.currentTimeMillis() - t0) + " ms");
             } catch (Throwable t) {
                 if (diag != null) diag.warn("live view: camera not ready (" + cause(t) + ")");
                 releaseCamera();
@@ -244,11 +250,14 @@ public final class CameraExCapture implements Capture, ExposureControl, RemoteJo
                         : camera == null ? "camera released" : "series") + ")");
                 return;
             }
+            long t1 = System.currentTimeMillis();
             try {
                 camera.startPreview();
                 setLive(true);
-                if (diag != null) diag.info("live view on" + (liveTries > 0 ? " after " + liveTries * LIVE_RETRY_MS + " ms" : ""));
+                if (diag != null) diag.info("live view on" + (liveTries > 0 ? " at try " + (liveTries + 1) : ""));
             } catch (Throwable t) {
+                if (diag != null && (liveTries == 0 || liveTries % 4 == 3)) diag.info("live view: try " + (liveTries + 1)
+                        + " refused after " + (System.currentTimeMillis() - t1) + " ms (" + cause(t) + ")");
                 if (++liveTries < LIVE_TRIES) {
                     ui.postDelayed(this, LIVE_RETRY_MS);
                     return;
