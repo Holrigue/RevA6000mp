@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumedAt = android.os.SystemClock.uptimeMillis();
         resumed = true;
         updateLiveView();
     }
@@ -98,6 +99,8 @@ public class MainActivity extends Activity {
     private SurfaceHolder liveHolder;
     private SurfaceView liveSurface;
     private boolean surfaceReady, resumed;
+    /** When the app came to the front (uptime ms): a key pressed before that was meant for the Sony screen. */
+    private long resumedAt;
 
     /** Live view wanted while the app is in front and its surface exists (UI thread). */
     private void updateLiveView() {
@@ -500,6 +503,13 @@ public class MainActivity extends Activity {
     /** The MENU button quits the app, as announced on screen. */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // A key still held from the Sony screen that launched the app arrives here too (quick Fn opened by
+        // itself about 1 s after start on the A6000, 2026-12-07/08): it was not pressed for the app.
+        if (event.getDownTime() < resumedAt) {
+            if (diag != null && event.getRepeatCount() == 0) diag.info("key ignored: pressed before the app was shown (code "
+                    + keyCode + ", scan " + event.getScanCode() + ", " + (resumedAt - event.getDownTime()) + " ms before)");
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             finish();
             return true;
@@ -518,6 +528,7 @@ public class MainActivity extends Activity {
         // Fn key: opens quick Fn, closes it, or goes from the menu to quick Fn (once per press).
         if (scan == SCAN_FN && menuView != null) {
             if (event.getRepeatCount() == 0) {
+                if (diag != null) diag.info("key Fn (scan " + scan + ")");
                 if (!shown) openMenu(true);
                 else if (menuView.fnMode()) closeMenu();
                 else {
@@ -536,6 +547,7 @@ public class MainActivity extends Activity {
         // camera); OK keeps taking one photo (unchanged).
         if (mk != null && mk != MenuState.Key.OK && mk != MenuState.Key.NEXT && mk != MenuState.Key.PREV
                 && event.getRepeatCount() == 0) {
+            if (diag != null) diag.info("key " + mk + " (code " + keyCode + ", scan " + scan + ")");
             openMenu(mk == MenuState.Key.DOWN);
             return true;
         }
