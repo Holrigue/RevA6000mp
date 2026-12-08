@@ -19,6 +19,26 @@ The app and its web interface default to **English**, with **French** available 
 |---|---|
 | ![Gallery](docs/assets/captures/app-web-desktop-3-selection.jpg) | ![Remote](docs/assets/captures/app-web-phone-4-remote.jpg) |
 
+### On the camera screen: new menu and quick Fn (app, built)
+
+A modern menu that replaces Sony's maze, **inside the app** with no firmware change. It is driven by the
+camera buttons. Settings changed here last while the app is open.
+
+![App menu: vertical rail, settings list, value panel](docs/assets/captures/app-menu-1-shooting.jpg)
+
+The **quick Fn** screen has 12 tiles over the live view. It shares the menu values. Orange dots mark the
+RevA6000mp tiles that are still to come.
+
+![Quick Fn: 6 × 2 tiles, value bar](docs/assets/captures/app-fn-1-iso.jpg)
+
+| Running in the `a6000-qemu` emulator: menu | Running in the `a6000-qemu` emulator: quick Fn |
+|---|---|
+| ![Menu in the emulator](docs/assets/captures/emu-app-menu.jpg) | ![Quick Fn in the emulator](docs/assets/captures/emu-app-fn.jpg) |
+
+The top images are drawn by the app's real renderer. The bottom ones are screenshots of the app running in the
+emulator, stretched to 16:9 like the camera screen; each one shows a setting written to the emulated camera and
+read back. **Not tried on a real camera yet.**
+
 ### Firmware preview (planned, mockups)
 
 The optional firmware path changes **one thing per package**, with a prepared way back to Sony every time.
