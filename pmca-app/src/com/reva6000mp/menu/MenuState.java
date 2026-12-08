@@ -50,7 +50,10 @@ public final class MenuState {
     private int cat = 1;            // opens on "Shooting"; "My menu" is above
     private int sel = 0;
     private int pending = -1;       // value index chosen in the panel, not yet applied
-    /** Status of the last write, shown in the panel: null, or "ui.applying"/"ui.applied"/"ui.failed"/"ui.wrongmode". */
+    /**
+     * Status of the last write, shown in the panel: null, or "ui.applying"/"ui.applied"/"ui.failed"/"ui.wrongmode"/
+     * "ui.needbracket".
+     */
     private String status;
     private String statusDetail;
 
@@ -61,6 +64,24 @@ public final class MenuState {
     // ------------------------------------------------------------------ reading
 
     public Focus focus() { return focus; }
+
+    /**
+     * Why the camera kept its own value after a write. The bracket type is only taken while the drive mode is
+     * "bracket": otherwise the camera reads back "exposure" (A6000 in M, 2026-12-07; a6000-qemu, 2026-12-08). Any
+     * other setting: the mode dial (Auto) locks it.
+     */
+    public String keptStatus(Setting s) {
+        if (s != null && "bracket".equals(s.id)) {
+            SettingIO.Value d = values.get("drive");
+            if (d == null || !"bracket".equals(String.valueOf(d.current))) return "ui.needbracket";
+        }
+        return "ui.wrongmode";
+    }
+
+    /** A status shown in red: the write failed or the camera kept its own value. */
+    public static boolean isError(String status) {
+        return "ui.failed".equals(status) || "ui.wrongmode".equals(status) || "ui.needbracket".equals(status);
+    }
     public int category() { return cat; }
     public int selected() { return sel; }
     public int pending() { return pending; }

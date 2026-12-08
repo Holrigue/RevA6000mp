@@ -168,7 +168,7 @@ public final class MenuRenderer {
         favButton(g, st, lang, s, x, w);
         String status = st.status();
         if (status != null) {
-            int col = "ui.failed".equals(status) || "ui.wrongmode".equals(status) ? RED : "ui.applied".equals(status) ? ORANGE : CONCRETE;
+            int col = MenuState.isError(status) ? RED : "ui.applied".equals(status) ? ORANGE : CONCRETE;
             String t = MenuText.t(lang, status) + (st.statusDetail() == null ? "" : " : " + st.statusDetail());
             wrap(g, t, x, BOTTOM - 96, w, 13, false, col, 17);
         }

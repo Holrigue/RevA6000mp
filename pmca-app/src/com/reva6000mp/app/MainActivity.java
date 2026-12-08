@@ -724,7 +724,7 @@ public class MainActivity extends Activity {
                                 menu.setValue(a.setting.id, v);
                                 // The camera may keep its own value: say so instead of claiming success.
                                 // Kept by the camera: the mode dial (Auto) locks the setting.
-                                String st = same ? "ui.applied" : "ui.wrongmode";
+                                String st = same ? "ui.applied" : menu.keptStatus(a.setting);
                                 String detail = null;
                                 if (quickFn) fn.setStatus(st, detail); else menu.setStatus(st, detail);
                             }

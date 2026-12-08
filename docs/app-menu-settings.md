@@ -123,8 +123,12 @@ To revisit elsewhere in the app, **not fixed so far**:
     shooting): release + reopen + takePicture as RemoteShutter, photo back in 2 to 6 s, camera released, auto
     power-off restored. A photo refused at open (burst, RAW only) used to leave the session open (menu writes
     refused, auto power-off disabled): fixed in `CameraExCapture.open()`.
-  - Open questions: quick Fn opens by itself about 1 s after the app starts or resumes; the bracket type is
-    read back unchanged even in M; the app is paused ("system taking over") a few seconds after each photo.
+  - **The bracket type needs drive mode Bracketing.** With any other drive mode the camera reads back
+    "exposure" whatever was written (A6000 in M, 2026-12-07; same in a6000-qemu, 2026-12-08, where white balance
+    was taken once the drive mode was Bracketing). The app now says "Set Drive mode to Bracketing first".
+  - Open questions: quick Fn opens by itself about 1 s after the app starts (10 launches out of 11 on
+    2026-12-07/08); the app now ignores a key pressed before it was shown and logs the key that opens a menu, to
+    check on the camera. The app is paused ("system taking over") a few seconds after each photo.
   - **The mode dial decides what can be written.** On Auto (iAuto / Superior Auto) the camera keeps its own ISO,
     white balance, creative style, exposure compensation, metering, bracket type, HDR and long-exposure NR: the
     write is read back unchanged, and the app shows "Wrong photo mode". On **M**, opened after the dial was set,
