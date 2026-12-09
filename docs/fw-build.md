@@ -246,6 +246,22 @@ The fix markers inserted into the machine's C source (`RevA6000mp:02-devinfo-par
 `RevA6000mp:03-timer-sans-derive`) keep their original spelling: copies already patched on the user's PC are
 recognised as such, and are never patched twice.
 
+### Simulator fix 04: wait for the original system before installing (2026-12-08)
+Before installing, the dump's own 3.21 system resumes its WBI and shows its date dialog (`rtc-lost=on`). The USB gadget
+only starts once that dialog is cancelled. `completa.instala_usb` cancels it blindly (down, OK) after `g1sim`'s fixed
+60 s. On 2026-12-08, a watchdog during that resume (31.9 s, the known `watchdog_avant_installation` defect, also seen
+on the control) forced a second, slower resume. The keys came before the dialog, which stayed up; pmca-console
+reported "No devices found", and the step failed with "pmca-console did not start SWITCH_MODE". The canary had not
+even been transferred.
+
+Fix, in `g1sim.py` only (the machine and the packages are untouched):
+- the 60 s are kept; the screen is then watched every 8 s (like `reach_ui`) until the date dialog or the shooting
+  screen shows, for at most `PRE_INSTALL_MAX_MIN` = 5 min (`avant-installation.png`, `avant_installation` in
+  `g1.json`);
+- a step lost before installation for that reason (system not ready in time, or the date dialog still up when
+  pmca-console gave up) is **inconclusive** and rerun, like a blocked shutdown: it is the camera's current Sony system,
+  identical for every package. Every success criterion is unchanged.
+
 ## Tests
 - `scripts/fw-build/sim/test_timer_no_drift.py`: fix 03. It compiles the original and the fixed version with stubs,
   then checks the drift (reproduced, then zero), counter stop/restart, idempotence and refusals. It runs in CI.
@@ -266,11 +282,12 @@ recognised as such, and are never patched twice.
   read-back → policy). It also checks that the return reuses the official tar byte for byte, and tests the refusal of
   an invalid `/usr` image, of a modified Darwin and of an already passed version. It needs a6000-fw-decomp,
   pycryptodomex and pyyaml; otherwise it is skipped.
-- `scripts/fw-build/test_g1sim.py`: 14 cases of the installation logic, on a fake machine:
+- `scripts/fw-build/test_g1sim.py`: 22 cases of the installation logic, on a fake machine:
   - the updater comes back, or never comes back (bounded failure);
   - the updater refuses the MUMIN state (immediate failure), without confusion with the stage-1 partitions;
   - bis step: descriptor stuck (one reset, then bounded failure), failure marker;
   - QEMU stopped, `0x1063` three times, back to normal mode, interrupted write, no SWITCH_MODE;
-  - watchdog and factor 13 patterns.
+  - watchdog and factor 13 patterns;
+  - fix 04: bounded wait for the original system before installing, and the inconclusive classification.
 
   It runs in CI.

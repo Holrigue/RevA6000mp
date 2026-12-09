@@ -252,8 +252,9 @@ def cmd_g1(a) -> int:
                                "charge_hote": res.get("charge_hote")})
             if not res.get("non_concluant"):   # inconclusive implies "not ok"
                 break
-            print(f"{name}: INCONCLUSIVE (warm shutdown hang, known simulator defect), rerun "
-                  f"{k + 1}/{RELANCES_MAX}" if k < RELANCES_MAX else f"{name}: shutdown hung on every trial")
+            print(f"{name}: INCONCLUSIVE (simulator: warm shutdown hang, or original system not ready before "
+                  f"the installation), rerun "
+                  f"{k + 1}/{RELANCES_MAX}" if k < RELANCES_MAX else f"{name}: inconclusive on every trial")
         ok = rc == 0 and bool(res.get("ok"))
         steps.append({"etape": name, "role": role, "version": man[role]["version"], "ok": ok, "rc": rc,
                       "installe": res.get("installe"), "sans_wbi": man[role].get("sans_wbi"),

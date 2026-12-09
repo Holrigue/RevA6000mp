@@ -316,6 +316,16 @@ OpenMemories-Tweak: a separate decision, later.
   (`setPreviewAnalizeListener`) carries an R/G/B/Y histogram: quick Fn draws it over the live view with a clipping
   warning **if the camera sends it**. a6000-qemu sends nothing (no sensor): to measure on the camera.
 
+- **G1 rerun of the 3.30 / 3.31 pair (2026-12-08, owner's request, emulator only).** First rerun: the Sony control
+  passed, then the canary step failed **before installing** (`pmca-console did not start SWITCH_MODE`). A watchdog
+  during the resume of the dump's own 3.21 system (31.9 s, known simulator defect) forced a second resume. The blind
+  "cancel date dialog" keys came too early, so the USB gadget never started; the canary was not even transferred.
+  Simulator fix 04 ([`fw-build.md`](fw-build.md)): wait for the dialog before installing, bounded; such a loss is
+  inconclusive and rerun. Second rerun with fix 04 (host otherwise idle, QEMU on 3 cores): **G1 OK on all three
+  steps**: control 3.31, canary 3.30 (cold first boot, UI twice, no watchdog), return 3.31. No watchdog before
+  installation that time, so fix 04's wait was not needed (0 s); it is still unmeasured on the failing case.
+  Nothing flashed.
+
 **Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
 [`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with
 control → static audit.
