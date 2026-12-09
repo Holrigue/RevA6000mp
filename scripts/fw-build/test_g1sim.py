@@ -232,6 +232,51 @@ def test_non_concluant_only_for_blocked_power_off():
     assert G.host_load() is None or len(G.host_load()) == 3
 
 
+def test_non_concluant_original_system_not_ready():
+    """Fix 04: the original 3.21 system not ready before installation (simulator) = inconclusive, rerun."""
+    lost = {"installe": False, "avant_installation": {"simulateur": True}, "anomalies": {"watchdog": []}}
+    assert G.non_concluant(lost, ["pmca-console did not start SWITCH_MODE"])
+    assert not G.non_concluant(lost | {"avant_installation": {"ecran": "dialogue"}}, ["e"]), "no flag: failure"
+
+
+def test_wait_before_install():
+    """Watches the screen after the 60 s: black while the resume goes on, then the date dialog; bounded."""
+    G.time.sleep = lambda s: None   # noqa: E731
+
+    class S:
+        def __init__(self, screens):
+            self.screens, self.n = list(screens), 0
+
+        def vivo(self):
+            return True
+
+        def captura(self, png):
+            self.n += 1
+            return self.screens[min(self.n, len(self.screens)) - 1]
+
+    class C:
+        @staticmethod
+        def dialogo(png):
+            return png == "dialog"
+    real = G.screen_state
+    G.screen_state = lambda c, png: ("dialogue", -1) if c.dialogo(png) else ("noir", 0)   # noqa: E731
+    try:
+        info: dict = {}
+        assert G.wait_before_install(C, S(["black", "black", "dialog"]), Path("."), info)
+        assert info["ecran"] == "dialogue"
+        clock = iter(range(0, 10 ** 6, 60))
+        real_time = G.time.time
+        G.time.time = lambda: next(clock)   # noqa: E731
+        try:
+            info = {}
+            assert not G.wait_before_install(C, S(["black"]), Path("."), info), "bounded"
+            assert info["ecran"] == "noir"
+        finally:
+            G.time.time = real_time
+    finally:
+        G.screen_state = real
+
+
 def test_prepare_nand_chain_copies_emulated_nand():
     """Return chained on the experimental's emulated NAND: copy, no re-provisioning (overflow of 2026-12-06)."""
     class C:

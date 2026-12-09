@@ -182,6 +182,30 @@ def reach_ui(C, s, work: Path, name: str, minutes: float, info: dict | None = No
     return False
 
 
+# Simulator fix 04 (2026-12-08). Before the installation, the dump's own 3.21 system resumes and shows its date
+# dialog (rtc-lost=on); instala_usb cancels it blindly (down, OK) after the fixed 60 s, and the USB gadget only starts
+# once it is gone. On 2026-12-08 a watchdog during that resume (simulator defect, already seen on the control) made a
+# second resume: the keys came before the dialog, which stayed, and pmca-console never saw the camera. The 60 s are
+# kept; then the screen is watched (every 8 s, as reach_ui) until the dialog or the shooting screen shows, at most
+# PRE_INSTALL_MAX_MIN. A step lost this way (original system not ready, or a dialog still up when pmca-console gave
+# up) is INCONCLUSIVE: it is the camera's current Sony system, identical for every package, not the package.
+PRE_INSTALL_MAX_MIN = 5
+
+
+def wait_before_install(C, s, work: Path, info: dict) -> bool:
+    """True once the original system shows its date dialog (or directly the shooting screen)."""
+    t0 = time.time()
+    fin = t0 + PRE_INSTALL_MAX_MIN * 60
+    while time.time() < fin and s.vivo():
+        png = s.captura(work / "avant-installation.png")
+        etat, _ = screen_state(C, png)
+        info["ecran"], info["attente_s"] = etat, round(time.time() - t0)
+        if etat in ("dialogue", "interface"):
+            return True
+        time.sleep(8)
+    return False
+
+
 CYCLE_OK, SANS_EXTINCTION, SANS_RALLUMAGE = "ok", "sans_extinction", "sans_rallumage"
 
 
@@ -217,6 +241,8 @@ def non_concluant(res: dict, erreurs: list) -> bool:
     only anomaly is the warm shutdown that does not complete. This hang is intermittent and also hits official Sony
     content (the control): fwbuild.py g1 then reruns the step (RELANCES_MAX times at most). A package that blocked
     the shutdown every time therefore stays a failure."""
+    if (res.get("avant_installation") or {}).get("simulateur"):
+        return True
     d2 = res.get("demarrage_2") or {}
     return (bool(res.get("installe")) and bool((res.get("demarrage_1") or {}).get("interface"))
             and d2.get("cycle") == SANS_EXTINCTION and len(erreurs) == 1
@@ -354,14 +380,23 @@ def run(dat: Path, work: Path, dump: Path | None, minutes: float, updater_wait: 
     res["charge_hote"] = {"debut": host_load()}
     try:
         time.sleep(60)                           # WBI resume up to the shooting screen
+        avant: dict = {}
+        res["avant_installation"] = avant
         try:
+            if not wait_before_install(C, s, work, avant):
+                avant["simulateur"] = True
+                raise G1Error(f"simulator: the original 3.21 system showed neither its date dialog nor the shooting "
+                              f"screen {PRE_INSTALL_MAX_MIN} min after the 60 s (avant-installation.png)")
             install(C, s, dat, port, work, updater_wait, res["evenements"])
             res["installe"] = True
             res["charge_hote"]["installation"] = host_load()
         except G1Error as e:
             res["installe"], res["erreur"] = False, str(e)
             try:
-                s.captura(work / "g1-blocage.png")
+                png = s.captura(work / "g1-blocage.png")
+                if "did not start SWITCH_MODE" in str(e) and screen_state(C, png)[0] == "dialogue":
+                    avant["simulateur"] = True     # the date dialog was never cancelled: USB gadget never started
+                    res["erreur"] += " ; simulator: date dialog still up, USB gadget not started (g1-blocage.png)"
             except Exception:  # noqa: BLE001
                 pass
         if res["installe"]:
