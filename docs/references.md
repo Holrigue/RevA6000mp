@@ -12,6 +12,7 @@ and tools. Status checked on 2026-11-30 (all cloned successfully).
 | `ma1co/OpenMemories-Tweak` | — | `Backup.bin` unlocking: video limit, NTSC/PAL, languages, Wi-Fi + Telnet + ADB. |
 | `ma1co/OpenMemories-Framework` | — | Framework + Java wrappers for the Scalar APIs `com.sony.scalar.*`. |
 | `ma1co/openmemories-ci` | — | Automated QEMU emulation scripts for Sony firmwares. |
+| `ma1co/OpenMemories-Platform` | `master` | (MIT) `shell_exec_async`: the OSAL message that runs a command as root; reused in `pmca-app/jni/revamp.c` for the mod loader. Pulled as recipe-lab's `jni/platform` submodule. |
 | `voxivoid/a6000-qemu` | `main` | **Main test bench.** A6000 FW 3.21 system emulator (web LCD, shell, USB, RAM injection). |
 | `voxivoid/recipe-lab-sony-pmca` | `main` | **Architecture template for the PMCA app.** Film recipes, QR, root helper. |
 | `CliffVale/sony-a6000-firmware-research` | `main` | FW 3.21 decryption, `nflasha` dump. |

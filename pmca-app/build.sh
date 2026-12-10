@@ -2,8 +2,9 @@
 # ==========================================================================
 # RevA6000mp — pmca-app/build.sh
 # Builds RevA6000mp.apk (Java-only path, no Gradle), inspired by the build.sh
-# of recipe-lab-sony-pmca. The web server is pure Java: no native lib
-# (ndk-build) is needed for this version.
+# of recipe-lab-sony-pmca. The app itself is pure Java; only the SD-card mod
+# loader has native parts, built when ANDROID_NDK points to an android-ndk-r16b
+# (jni/build-native.sh), skipped otherwise.
 #
 # Toolchain (overridable through environment variables):
 #   JAVA_HOME     JDK (javac + keytool)
@@ -111,6 +112,16 @@ fi
 echo "[4/5] APK assembly (unaligned, unsigned)"
 cp "$OUT/apk/resources.ap_" "$OUT/apk/unaligned.apk"
 ( cd "$OUT/dex" && "$BT/aapt" add "$OUT/apk/unaligned.apk" classes.dex >/dev/null )
+# Mod loader (docs/mod-loader.md): its native parts need the NDK r16b. Without ANDROID_NDK the APK is built without
+# them and the loader reports "native part missing" instead of running.
+if [ -n "${ANDROID_NDK:-}" ]; then
+  echo "      native: librevamp.so (JNI root shell) + librevamod.so (mod helper)"
+  mkdir -p "$OUT/apklib/lib/armeabi"
+  "$ROOT/jni/build-native.sh" "$OUT/apklib/lib/armeabi" >/dev/null
+  ( cd "$OUT/apklib" && "$BT/aapt" add "$OUT/apk/unaligned.apk" lib/armeabi/librevamp.so lib/armeabi/librevamod.so >/dev/null )
+else
+  echo "      native: skipped (ANDROID_NDK not set) -> no mod loader in this APK"
+fi
 
 echo "[5/5] zipalign + signing"
 "$BT/zipalign" -f 4 "$OUT/apk/unaligned.apk" "$OUT/apk/RevA6000mp.apk"
