@@ -1,8 +1,14 @@
-# Mod loader from the SD card — design (step 1)
+# Mod loader from the SD card
 
-Status: 🟡 design only, nothing implemented. Decided 2026-12-08 (Gabriel): load mods from the card
-at every start-up, in RAM, through the RevA6000mp app, instead of flashing (G2 stays prepared but
-optional).
+Status: 🟡 step 2 done **in `a6000-qemu` only** (2026-12-10); nothing run on a real camera yet.
+Decided 2026-12-08 (Gabriel): load mods from the card at every start-up, in RAM, through the
+RevA6000mp app, instead of flashing (G2 stays prepared but optional).
+
+Code: `pmca-app/jni/revamod/revamod.c` (root helper), `pmca-app/jni/revamp.c` (JNI root shell),
+`pmca-app/jni/build-native.sh`, `com.reva6000mp.mods.ModPlan` (card reading + `plan.bin`, tested
+in `ModTests`), `com.reva6000mp.app.ModLoader` / `ModBootReceiver` (Android glue). Building the
+native parts needs the **Android NDK r16b** (`ANDROID_NDK=… pmca-app/build.sh`); without it the APK
+is built as before, with no mod loader.
 
 ## Why this shape
 
@@ -37,10 +43,15 @@ REVA/MODS/
   DISABLE              (optional, any content) → the loader does nothing at all
   ORDER.TXT            (optional) one mod folder per line; default = alphabetical
   LOADER.LOG           written by the app/helper, one block per start-up
+  _WORK/               the loader's work files (body, plan.bin, the helper's log); not a mod
   <mod>/MOD.TXT        manifest (below)
   <mod>/PATCH.TXT      declarative patches (below)
   <mod>/*.bin          optional data blobs referenced by PATCH.TXT (≤ 64 KiB each)
 ```
+
+Folder names: the camera mounts the card with 8.3 short names (`20-gamma-hold` is seen as
+`20-GAM~1`). Use **short upper-case names** (`20-GAMMA`) so `ORDER.TXT` and the log match what
+you see on a computer.
 
 `MOD.TXT` (key=value, ASCII):
 
@@ -51,7 +62,7 @@ model=ILCE-6000
 firmware=3.21
 kind=ping | patch
 title=Root ping
-reapply=0          # seconds of keep-alive loop, 0 = apply once
+reapply=0          # keep-alive loop: not implemented yet, any value but 0 is refused
 ```
 
 `PATCH.TXT`, one line per write, applied in order, all-or-nothing:
@@ -68,7 +79,7 @@ mmio      0xF3215300   -                                            file:gamma.b
 **No scripts, no executables on the card.** The helper only understands `ping` and declarative
 writes. A mod cannot ask for a shell command; this keeps "what a card can do" small and auditable.
 
-## Guards (all must pass, else `RESULT REFUSE <why>` and nothing is written)
+## Guards (all must pass, else the mod is refused, `MOD <id> REFUSE <why>`, and none of its bytes is written)
 
 1. **Body**: `MOD.TXT` model and firmware equal the camera's (`model.name` property and firmware
    read by the app, written to `body` like recipe-lab). First supported row: ILCE-6000 3.21.
@@ -80,12 +91,17 @@ writes. A mod cannot ask for a shell command; this keeps "what a card can do" sm
 3. **Expect bytes**: for `ddr`, the 32 bytes at the address must equal `expect` (stock) or the
    mod's own result (already applied). Any third state → refuse the **whole** mod.
 4. **Size caps**: ≤ 64 writes per mod, ≤ 64 KiB per blob, ≤ 16 mods.
-5. **Journal**: before writing, the helper saves the original bytes to an `undo.bin` in the app's
-   private work dir (RAM disk), so `off` can restore without a reboot. The card never holds the
-   undo (it can be swapped).
+5. **Journal**: before each `ddr` write, the helper saves the original 32 bytes to
+   `/android/revamod/undo.bin`, so `off` can restore without a reboot (only where our bytes are
+   still there). That path is on the chroot's root, a **tmpfs**: the journal disappears at
+   power-off together with the RAM writes. Not on the card (it can be swapped), and **not in the
+   app's data dir nor in `/tmp`: on the A6000 both are vfat on flash** (`/android/data` =
+   `nflasha17`, `/tmp` = `nflasha10`, seen in the emulator's `/proc/mounts`). `mmio` writes are
+   not journalled: the camera writes its own tables back at its next event.
 6. **One patcher at a time**: if `RECIPLAB/ISP/look.txt` exists (a recipe-lab picture profile is
-   active), any mod touching the gamma/matrix setters or ISP tables is refused
-   (`REFUSE recipe-lab active`). Two patchers fighting over the same setters is a known trap.
+   active), any mod touching the ISP tables or overlapping recipe-lab's two setters is refused by
+   the app; the helper refuses `mmio` writes on its own when a setter is patched by someone else
+   (not by a write in our journal). Two patchers fighting over the same setters is a known trap.
 
 ## Bypass (start without mods)
 
@@ -93,7 +109,8 @@ In order of reliability:
 
 1. **Take the card out** (or start without it): no `REVA/MODS`, nothing loads. Always works.
 2. `REVA/MODS/DISABLE` file.
-3. Menu entries *Mods → Off now* (helper `off`: restore from the journal) and *Disable at start*.
+3. Menu entries *Mods → Off now* (helper `off`: restore from the journal) and *Disable at start*:
+   **not wired yet** (the helper's `off` works, see the validation below).
 4. *Key held at start-up* (e.g. AEL, scan code 532): **to verify**. The receiver runs without an
    activity; reading a held key from there is not proven. Not relied on for safety.
 
@@ -101,12 +118,15 @@ And always: battery out = stock camera.
 
 ## Start-up sequence
 
-1. `BootCompleted` → receiver (skip if the app is in front: static flag).
+1. `BootCompleted` → receiver. One run per process (static flag): opening the app also runs the
+   loader once if no boot run happened in that process, and the event Sony re-sends when the app
+   opens is then ignored.
 2. The app reads `REVA/MODS`, parses manifests in Java (pure, unit-tested), drops mods for other
-   bodies, writes a compact `plan.bin` + `body` to its work dir, deletes `stop`/`log`.
-3. `NativeShell.exec("/android<lib>/librevamod.so apply /android<dir>")`.
-4. The helper re-checks everything itself (it never trusts the Java side), applies, and writes
-   `log` ending with `RESULT OK n=<mods>` / `REFUSE …` / `ERR …`.
+   bodies, writes `plan.bin` + `body` to `REVA/MODS/_WORK`.
+3. `NativeShell.exec("/android<lib>/librevamod.so apply /android/mnt/sdcard/REVA/MODS/_WORK")`.
+4. The helper re-checks everything itself (it never trusts the Java side), applies mod by mod
+   (each mod checked whole before any of its bytes is written), and writes `log`: one
+   `MOD <id> OK | ALREADY | REFUSE <why>` line per mod, then `RESULT OK` / `REFUSE …` / `ERR …`.
 5. The app appends the outcome to `REVA/MODS/LOADER.LOG`. If the log never appears (shell busy,
    e.g. recipe-lab's 2-minute boot loop), resend like recipe-lab (`RESEND_POLLS`, `RESENDS`).
 
@@ -123,13 +143,37 @@ not. A mod sets `reapply=` if it needs the recipe-lab-style keep-alive loop.
   patches, not an image look or a bitrate.
 - `am start` in the emulator does not give the real camera hand-off: start the app from the menu.
 
+## Validation in `a6000-qemu` (2026-12-10)
+
+Emulated card with test mods: `ping`; `gammahold` (`ddr +0x626414`, `bx lr` on the gamma setter,
+recipe-lab's own patch); `gammaword` (`mmio 0xF3215300`, two words; the emulator's `0xF0000000`
+region is a register file that reads back what is written, there is no ISP behind it); `wrong`
+(32 wrong expected bytes); `outside` (`mmio` past the gamma block).
+
+- ScalarA's `BootCompleted` **does reach the receiver in the emulator** (~30 s guest time after
+  power-on), and the loader runs through Sony's root shell: `REVAMOD 1 apply uid=0`.
+- `ping` OK, `gammahold` OK, `gammaword` OK (read back), `wrong` → `REFUSE ddr bytes differ`
+  with nothing written. The app refuses `outside` (`mmio outside the allowed ISP blocks`) before
+  the helper sees it.
+- `probe` finds av-cam at `0x83541000` (the row's base), System RAM `80000000-bfffffff`.
+- Applying again: `MOD gammahold ALREADY`, nothing rewritten. `off`: `RESTORED 1`, the
+  anchor reads stock again, journal empty.
+- Cold-boot runs with nothing but `ping`, with `bx lr` only, with `mmio` only, and with both,
+  then the app opened from the menu: no fault, card still mounted, ~90 s guest time watched for
+  the combined case.
+- ⚠️ Seen once, **not reproduced**: right after a PMCA reinstall (the camera restarts) the app was
+  opened while root-shell writes were made to the card; ~20 s later Sony's `im.elf`
+  (Appframework) aborted itself (`SIGABRT`, console in `Exception>`) and the card was lost
+  (`Transport endpoint is not connected`). The same mods from a cold boot never did it. Keep an
+  eye on it; on the camera, never open the app during an installation.
+- Emulator time runs slower than the wall clock (about 1 guest second for 3 to 4 real ones):
+  wait on `/proc/uptime`, not on `sleep`.
+
 ## Plan
 
-1. ✅ (this doc) Study and design.
-2. ⬜ Loader + `ping` mod in `a6000-qemu`: JNI lib, helper (`ping`, `probe`, `apply`, `off`),
-   receiver, Java manifest parser with tests; check that the emulator sends `BootCompleted`.
-   Expected: `RESULT PONG uid=0` in `LOADER.LOG`, and a `REFUSE` for a mod with a wrong body or
-   wrong bytes.
+1. ✅ Study and design.
+2. ✅ Loader + helper (`ping`, `probe`, `apply`, `off`) + receiver + Java parser with tests,
+   validated in `a6000-qemu` (above).
 3. ⬜ First harmless RAM mod, emulator first, then the real camera **with Gabriel's go-ahead**.
 4. ⬜ Picture-profile and video-bitrate mods (bitrate only if a RAM rate-control table exists,
    see roadmap 3.1).

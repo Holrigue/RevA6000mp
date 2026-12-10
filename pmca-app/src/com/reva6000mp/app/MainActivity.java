@@ -238,6 +238,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // SD-card mods (docs/mod-loader.md): marks the app open so the re-sent boot event is ignored, and runs the
+        // loader once if no boot run happened in this process. Background thread; no-op without REVA/MODS.
+        ModBootReceiver.appOpened(this);
         text = new TextView(this);
         text.setGravity(Gravity.CENTER);
         text.setTextSize(18);
