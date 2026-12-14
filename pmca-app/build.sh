@@ -112,13 +112,17 @@ fi
 echo "[4/5] APK assembly (unaligned, unsigned)"
 cp "$OUT/apk/resources.ap_" "$OUT/apk/unaligned.apk"
 ( cd "$OUT/dex" && "$BT/aapt" add "$OUT/apk/unaligned.apk" classes.dex >/dev/null )
-# Mod loader (docs/mod-loader.md): its native parts need the NDK r16b. Without ANDROID_NDK the APK is built without
-# them and the loader reports "native part missing" instead of running.
-if [ -n "${ANDROID_NDK:-}" ]; then
+# Mod loader (docs/mod-loader.md): its native parts need the NDK r16b (its gcc and android-14 platform; recent NDKs
+# have neither). Without it the APK is built without them and the loader reports "native part missing" instead of
+# running. Hosts that set ANDROID_NDK to a recent NDK (GitHub runners: r27) are skipped, not failed.
+NDK_GCC="${ANDROID_NDK:-}/toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-gcc"
+if [ -n "${ANDROID_NDK:-}" ] && [ -x "$NDK_GCC" ] && [ -d "$ANDROID_NDK/platforms/android-14" ]; then
   echo "      native: librevamp.so (JNI root shell) + librevamod.so (mod helper)"
   mkdir -p "$OUT/apklib/lib/armeabi"
   "$ROOT/jni/build-native.sh" "$OUT/apklib/lib/armeabi" >/dev/null
   ( cd "$OUT/apklib" && "$BT/aapt" add "$OUT/apk/unaligned.apk" lib/armeabi/librevamp.so lib/armeabi/librevamod.so >/dev/null )
+elif [ -n "${ANDROID_NDK:-}" ]; then
+  echo "      native: skipped (ANDROID_NDK=$ANDROID_NDK is not an r16b with gcc) -> no mod loader in this APK"
 else
   echo "      native: skipped (ANDROID_NDK not set) -> no mod loader in this APK"
 fi
