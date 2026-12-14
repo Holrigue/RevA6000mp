@@ -18,6 +18,11 @@ and tools. Status checked on 2026-11-30 (all cloned successfully).
 | `CliffVale/sony-a6000-firmware-research` | `main` | FW 3.21 decryption, `nflasha` dump. |
 | `RafalB82/sony-a6000-re` | `master` | Partitioning, CRC32, DSP registers, lens control. |
 | `nicolvus/a6000-fw-decomp` | `main` | FW decompilation (silent shutter). **Offsets for RAM only — never flash.** |
+| `Kagander/a6000-Mods` | `main` | (MIT) On-camera RAM mods for 3.21: Setup-menu rows, ISP looks; `/proc/<pid>/mem` installer with rollback; source of our NEON rule. Read 2026-12-14. |
+| `nathan-real/sony-a6000-open-gate` | `main` | (MIT) RAM-only `av-cam` patches (3:2 video), `av-cam` addresses and tools; source of the warm-shutdown guard and of the liveness/timed-restore practice. Read 2026-12-14. |
+| `vasilylun/SonyA6000-MinSS-mod` | `main` | (**no licence**: ideas only) Min.SS through a kernel module that patches `av-cam` code with `stop_machine` + cache maintenance; boot re-apply after WBI. Read 2026-12-14. |
+| `boraeresici/Darkroom01-superapp` | `main` | (GPL-3.0) All-in-one PMCA app (recipes, time-lapse, focus stack); nothing tested on a camera yet. Ideas for the app only. |
+| `DavidPisces/Relay` | `main` | (GPL-3.0) Phone app pulling JPEGs from the A6000 over Wi-Fi (DLNA). Not used. |
 
 ## Key technical facts already extracted from these references
 

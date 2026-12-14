@@ -76,6 +76,18 @@ Statuses: ⬜ to do · 🟡 in progress · ✅ done · ⛔ blocked/not feasible.
   [`reverse-engineering-notes/encoder/encoder-notes.md`](../reverse-engineering-notes/encoder/encoder-notes.md).
 - ⬜ To investigate in `a6000-qemu`: is there a **rate-control table in RAM**? If not,
   3.1 leaves the safe scope (user decision required). ISP NR/sharpness: through ISP registers (RAM, OK).
+- ⚠️ The "AVCHD ~28 Mbps max" above is contradicted by a third-party measurement: open-gate recorded
+  a 1920×1080 29.97p clip at about 48 Mb/s on a stock-mode A6000 3.21 (XAVC S). To re-check on our
+  camera before setting a target.
+- **Method (2026-12-14)**, via the mod loader ([`mod-loader.md`](mod-loader.md), plan step 4):
+  1. read only: which of the three AVC encoder programs (`sa_avce_performance` / `quality` /
+     `performance_plus`, RafalB82 doc 06) the camera loads, and where `av-cam` sets the rate
+     (open-gate's addresses and tools as a starting point);
+  2. one small RAM change at a time, measured on a short clip against a stock clip (`ffprobe`),
+     with a liveness check and a timed restore; a code hook may need the kernel-module path
+     (cache maintenance, as MinSS does);
+  3. a G3 firmware package only if no RAM path exists.
+  Nobody has published a bitrate change on a Sony body yet (Panasonic: PTool).
 
 ### 3.2 Silent electronic shutter ⛔ (not feasible within the safe scope)
 - 🔎 **RE finding**: it is **not** a BIONZ RAM patch — it is **2 bytes of the Darwin MCU

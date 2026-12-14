@@ -342,10 +342,17 @@ Decided by the user on 2026-12-08, ahead of G2. Design and details: [`mod-loader
   not reproduced cold.
 - CI: the GitHub runner's NDK (r27) has no gcc, so `build.sh` skips the native part there (#20); the native
   libraries are built locally with NDK r16b.
+- **Safety additions (2026-12-14)**, after reading five other A6000 projects (see
+  [`mod-loader.md`](mod-loader.md), "Lessons"): guard 7, `apply` refuses when `Backup.bin` property `0x510023`
+  (warm shutdown) is 1 or unreadable; guard 8, the native build refuses NEON; the power switch only suspends to
+  RAM (mods survive it, a battery pull resets).
 - **Step 3 (next): first harmless mod on the real camera**, after the emulator, on the user's go-ahead. The
   "Mods" menu in the app is not wired yet.
+- **Step 4: video bitrate** (priority no. 1), method in [`roadmap.md`](roadmap.md) 3.1: read-only search in
+  `av-cam` first (encoder program used, where the rate is set), then one RAM change at a time measured on a clip.
 
-**Next action:** mod loader step 3 on the real camera (user's go-ahead), then wire the "Mods" menu. G2 waits for
+**Next action:** mod loader step 3 on the real camera (user's go-ahead); in parallel, the read-only bitrate
+search in `av-cam` (step 4). G2 waits for
 the user's choice (a)/(b) above. G3 package A (3.32 + its return) after G2.
 
 ## Method (lessons kept)

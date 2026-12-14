@@ -5,12 +5,14 @@
  * card) to two kinds of memory, and nothing else:
  *   ddr   bytes inside av-cam's code image (DDR, through /dev/mem), each write guarded by the 32 bytes expected there;
  *   mmio  words inside named ISP blocks (the gamma table and the colour matrix), through an mmap of /dev/mem.
- * It never opens a flash device. A power cycle gives the stock camera back; `off` undoes the ddr writes before that.
+ * It never opens a flash device for writing. Taking the battery out gives the stock camera back (the power switch only
+ * suspends to RAM: the writes survive it); `off` undoes the ddr writes before that.
  *
  *   revamod ping   <dir>   "RESULT PONG uid=<n>": is the root shell there?
  *   revamod probe  <dir>   read only: the body row, where av-cam sits, the state of its two anchors
  *   revamod apply  <dir>   apply <dir>/plan.bin; journal the original ddr bytes in /android/revamod (tmpfs)
  *   revamod off    <dir>   restore every journalled ddr write that still holds our bytes
+ *   revamod warm   <dir>   read only: Backup.bin property 0x510023 (see warm_setting)
  *
  * The app starts it through the platform's shell_exec_async: it runs as root, outside the Android chroot, so every
  * path it gets carries the /android prefix. <dir>/body holds "model\nfirmware\n". The log (<dir>/log) always ends
@@ -210,7 +212,7 @@ static int in_ram(ul pa, ul n)
 static long g_mem = -1;
 static int mem_seek(ul pa)
 {
-    long off;
+    long long off;
     if (g_mem < 0 && (g_mem = sc(SYS_open, (long)"/dev/mem", O_RDWR, 0, 0, 0)) < 0) fail("open /dev/mem");
     return sc(SYS_llseek, g_mem, 0, (long)pa, (long)&off, 0) >= 0;
 }
@@ -262,6 +264,79 @@ static void need_body(void)
     read_ram();
     g_base = find_base();
     if (!g_base) finish("REFUSE sig", 2);
+}
+
+/* ---- warm-shutdown guard: Backup.bin property 0x510023 ----
+ * After nathan-real/sony-a6000-open-gate (SAFETY.md rule 4, MIT): static analysis there says the value 1 selects a
+ * "warm" shutdown that writes a RAM image to flash, which could make a RAM mod outlive a battery pull. Their tools read
+ * the property before every write and refuse on 1; here `apply` refuses on 1 and when the file cannot be read cleanly.
+ * Read only (O_RDONLY). Format after Sony-PMCA-RE pmca/backup (header 0x100 bytes, byte-sum checksum at 0x20 over
+ * dataOffset + dataSize bytes, skipping the checksum itself; revisions BK2 and BK4). */
+#define BACKUP_PATH "/setting/Backup.bin"
+#define PROP_WARM 0x510023UL
+#define BK_MAX (16UL << 20)
+static ul rd32(const u8 *p);
+static long g_bk = -1;
+static ul rd16(const u8 *p) { return p[0] | (ul)p[1] << 8; }
+static int bk_at(ul off, void *b, ul n)
+{
+    long long o;
+    if (sc(SYS_llseek, g_bk, 0, (long)off, (long)&o, 0) < 0) return 0;
+    return sc(SYS_read, g_bk, (long)b, n, 0, 0) == (long)n;
+}
+static const char *g_warm_why;
+/* value of the property's first byte (0..255), or -1 with g_warm_why set */
+static int warm_read(void)
+{
+    u8 h[0x100], e[6], v[4];
+    if ((g_bk = sc(SYS_open, (long)BACKUP_PATH, 0 /*O_RDONLY*/, 0, 0, 0)) < 0) { g_warm_why = "no Backup.bin"; return -1; }
+    if (!bk_at(0, h, sizeof h)) { g_warm_why = "Backup.bin short"; return -1; }
+    if (h[0xc] != 'B' || h[0xd] != 'K' || h[0xf] != 0) { g_warm_why = "Backup.bin not BK"; return -1; }
+    int rev = h[0xe] - '0';
+    if (rev != 2 && rev != 4) { g_warm_why = "Backup.bin revision"; return -1; }
+    ul nsub = rd32(h + 0x10), nprop = rd32(h + 0x14), doff = rd32(h + 0x18), dsize = rd32(h + 0x1c), want = rd32(h + 0x20);
+    ul total = doff + dsize;
+    if (doff < sizeof h || dsize > BK_MAX || total > BK_MAX) { g_warm_why = "Backup.bin sizes"; return -1; }
+    /* checksum: byte sum of [0, total) without bytes 0x20..0x23 */
+    static u8 buf[4096]; ul sum = 0, at = 0;
+    while (at < total) {
+        ul n = total - at < sizeof buf ? total - at : sizeof buf;
+        if (!bk_at(at, buf, n)) { g_warm_why = "Backup.bin read"; return -1; }
+        for (ul i = 0; i < n; i++) if (at + i < 0x20 || at + i > 0x23) sum += buf[i];
+        at += n;
+    }
+    if (sum != want) { g_warm_why = "Backup.bin checksum"; return -1; }
+    ul esz = rev >= 4 ? 6 : 5, ptab = sizeof h + nsub * 6, sub = PROP_WARM >> 16, idx = PROP_WARM & 0xffff;
+    if (ptab + nprop * esz > doff || sub >= nsub) { g_warm_why = "Backup.bin tables"; return -1; }
+    if (!bk_at(sizeof h + sub * 6, e, 6)) { g_warm_why = "Backup.bin read"; return -1; }
+    ul np = rd16(e), first = rd32(e + 2);
+    if (first + np > nprop || idx >= np) { g_warm_why = "Backup.bin no such property"; return -1; }
+    if (!bk_at(ptab + (first + idx) * esz, e, esz)) { g_warm_why = "Backup.bin read"; return -1; }
+    ul ptr = rd32(e + esz - 4);
+    if (ptr == 0xffffffffUL) { g_warm_why = "Backup.bin property unset"; return -1; }
+    ul size = ptr >> 24, max, off = ptr & 0xffffff;
+    if (off < doff) { g_warm_why = "Backup.bin offset"; return -1; }
+    if (size == 0xff) { if (!bk_at(off, v, 2)) { g_warm_why = "Backup.bin read"; return -1; } size = max = rd16(v); off += 2; }
+    else if (size == 0) { if (!bk_at(off, v, 4)) { g_warm_why = "Backup.bin read"; return -1; } size = rd16(v); max = rd16(v + 2); off += 4; }
+    else max = size;
+    if (!size || size > max || off + max > total) { g_warm_why = "Backup.bin property size"; return -1; }
+    if (!bk_at(off, v, 1)) { g_warm_why = "Backup.bin read"; return -1; }
+    return v[0];
+}
+static int warm_setting(void)
+{
+    int v = warm_read();
+    if (g_bk >= 0) { sc(SYS_close, g_bk, 0, 0, 0, 0); g_bk = -1; }
+    out("WARM ");
+    if (v < 0) { out("? "); out(g_warm_why); } else outd(v);
+    out("\n");
+    return v;
+}
+static void need_cold_shutdown(void)
+{
+    int v = warm_setting();
+    if (v < 0) finish("REFUSE backup unreadable", 2);
+    if (v == 1) finish("REFUSE warm shutdown set", 2);
 }
 
 /* ---- ISP blocks: mmap of the page that holds them ---- */
@@ -380,6 +455,7 @@ static void cmd_apply(void)
     if (!cstr_eq(g_plan + 8, 24, g_model) || !cstr_eq(g_plan + 32, 16, g_fw)) finish("REFUSE plan for another body", 2);
     ul nmods = rd32(g_plan + 48), at = 52;
     if (nmods > MAX_MODS) fail("too many mods");
+    need_cold_shutdown();                               /* before any write */
     load_undo();
     int applied = 0, refused = 0, already = 0;
     for (ul m = 0; m < nmods; m++) {
@@ -469,12 +545,13 @@ static void cmd_probe(void)
         outhex(b, 8); out("\n");
     }
     out("JOURNAL "); outd(g_nundo); out("\n");
+    warm_setting();
     finish("PROBE ok", 0);
 }
 
 void cmain(int argc, char **argv)
 {
-    if (argc < 3) { out("usage: revamod ping|probe|apply|off <dir>\n"); sc(SYS_exit, 64, 0, 0, 0, 0); }
+    if (argc < 3) { out("usage: revamod ping|probe|apply|off|warm <dir>\n"); sc(SYS_exit, 64, 0, 0, 0, 0); }
     const char *op = argv[1];
     g_dir = argv[2];
     long fd = sc(SYS_open, (long)path("log"), O_WRONLY | O_CREAT | O_TRUNC, 0666, 0, 0);
@@ -482,6 +559,7 @@ void cmain(int argc, char **argv)
     out("REVAMOD 1 "); out(op); out(" uid="); outd(sc(SYS_getuid32, 0, 0, 0, 0, 0)); out("\n");
     if (streq(op, "ping")) { out("RESULT PONG uid="); outd(sc(SYS_getuid32, 0, 0, 0, 0, 0)); out("\n"); sc(SYS_exit, 0, 0, 0, 0, 0); }
     if (streq(op, "off")) cmd_off();                 /* the journal holds absolute PAs: no body lookup needed */
+    if (streq(op, "warm")) { int v = warm_setting(); finish(v < 0 ? "WARM unreadable" : "WARM ok", 0); }
     need_body();
     if (streq(op, "probe")) cmd_probe();
     if (streq(op, "apply")) cmd_apply();
