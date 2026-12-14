@@ -23,6 +23,21 @@ mkdir -p "$OUTLIB"
   -o "$OUTLIB/librevamp.so" revamp.c -L"$TMP" -losal_uipc -lc
 "$TC/arm-linux-androideabi-strip" --strip-unneeded "$OUTLIB/librevamp.so"
 
-"$CC" -std=gnu11 -march=armv7-a -marm -O2 -Wall -Werror -nostdlib -static -ffreestanding -fno-builtin -fno-pic \
+# -mfloat-abi=soft: no VFP/NEON code at all (see the NEON check below)
+"$CC" -std=gnu11 -march=armv7-a -marm -mfloat-abi=soft -O2 -Wall -Werror -nostdlib -static -ffreestanding -fno-builtin -fno-pic \
   -fno-stack-protector -Wl,-Ttext-segment=0x10000 -Wl,-e,_start -s -o "$OUTLIB/librevamod.so" revamod/revamod.c
+# NEON check. On the A6000 an Advanced SIMD instruction in user space raises an illegal-instruction fault and Sony's
+# exception monitor then halts the camera (measured by Kagander/a6000-Mods, MIT, whose build refuses NEON the same way).
+# Refuse any NEON instruction or NEON build attribute in what we ship (plain VFP is fine on this Cortex-A9).
+OBJDUMP="$TC/arm-linux-androideabi-objdump"; READELF="$TC/arm-linux-androideabi-readelf"
+NEON_RE='\b(vld[1-4]|vst[1-4]|vmov\.i[0-9]|vdup|vmovl|vmovn|vbsl|vtst|vceq|vcge|vcgt|vqadd|vqsub|vpadd|vmlal|vmull)\.|\bq[0-9]{1,2}\b'
+neon_check() {  # <file> <objdump -M option or empty>
+  if "$READELF" -A "$1" | grep -E -i 'Tag_(Advanced_SIMD_arch|NEON_arch)' >&2; then
+    echo "native: NEON build attribute in $(basename "$1")" >&2; exit 1; fi
+  if "$OBJDUMP" -d ${2:+-M "$2"} "$1" | grep -E "$NEON_RE" >&2; then
+    echo "native: NEON instruction in $(basename "$1")" >&2; exit 1; fi
+}
+neon_check "$OUTLIB/librevamod.so" ""
+neon_check "$OUTLIB/librevamp.so" force-thumb
+echo "native: NEON check ok"
 echo "native: $(ls "$OUTLIB")"

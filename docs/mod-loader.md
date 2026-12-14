@@ -17,6 +17,10 @@ is built as before, with no mod loader.
   means: the already-installed app reads the card at each start-up and patches **RAM only**.
 - **Reversible by design.** Every change lives in DDR or ISP MMIO. Taking the battery out (or the
   card out, see *Bypass*) gives the stock camera back. Rules 1 and 2 of the safety protocol hold.
+  **The power switch is not a reset**: switching off only suspends to RAM, so the writes (and the
+  journal) survive it; after a battery pull the camera resumes from Sony's factory snapshot (WBI)
+  and the writes are gone (vasilylun/SonyA6000-MinSS-mod and nathan-real/sony-a6000-open-gate, both
+  measured on their A6000 3.21). One exception guarded below: the *warm shutdown* setting.
 - Same idea as Magic Lantern / AlphaPrism, with the RevA6000mp app as the single entry point.
 
 ## What we reuse (and credit)
@@ -93,8 +97,9 @@ writes. A mod cannot ask for a shell command; this keeps "what a card can do" sm
 4. **Size caps**: ≤ 64 writes per mod, ≤ 64 KiB per blob, ≤ 16 mods.
 5. **Journal**: before each `ddr` write, the helper saves the original 32 bytes to
    `/android/revamod/undo.bin`, so `off` can restore without a reboot (only where our bytes are
-   still there). That path is on the chroot's root, a **tmpfs**: the journal disappears at
-   power-off together with the RAM writes. Not on the card (it can be swapped), and **not in the
+   still there). That path is on the chroot's root, a **tmpfs**: the journal disappears with the
+   RAM writes at a battery pull, and survives with them across the power switch (suspend to RAM),
+   where the next start-up's `apply` reports `ALREADY`. Not on the card (it can be swapped), and **not in the
    app's data dir nor in `/tmp`: on the A6000 both are vfat on flash** (`/android/data` =
    `nflasha17`, `/tmp` = `nflasha10`, seen in the emulator's `/proc/mounts`). `mmio` writes are
    not journalled: the camera writes its own tables back at its next event.
@@ -102,6 +107,17 @@ writes. A mod cannot ask for a shell command; this keeps "what a card can do" sm
    active), any mod touching the ISP tables or overlapping recipe-lab's two setters is refused by
    the app; the helper refuses `mmio` writes on its own when a setter is patched by someone else
    (not by a write in our journal). Two patchers fighting over the same setters is a known trap.
+7. **Warm shutdown off** (added 2026-12-14): before any write, `apply` reads property `0x510023`
+   of `/setting/Backup.bin` (read only; format and checksum as Sony-PMCA-RE's parser) and refuses
+   everything (`RESULT REFUSE warm shutdown set`) when it is 1, or when the file cannot be read
+   cleanly (`REFUSE backup unreadable`). Source: open-gate's `SAFETY.md` rule 4 (static analysis
+   there: 1 selects a "warm" shutdown that writes a RAM image to flash, which could make a RAM mod
+   outlive a battery pull). `probe` and `revamod warm <dir>` print `WARM <value>`.
+8. **No NEON in what we ship** (added 2026-12-14): an Advanced SIMD instruction in user space
+   raises an illegal-instruction fault and Sony's exception monitor then halts the camera
+   (Kagander/a6000-Mods, measured). `jni/build-native.sh` builds the helper with
+   `-mfloat-abi=soft` and refuses any NEON instruction or NEON build attribute in both native
+   libraries (`objdump` + `readelf -A`); a NEON test object is caught by the same check.
 
 ## Bypass (start without mods)
 
@@ -114,7 +130,7 @@ In order of reliability:
 4. *Key held at start-up* (e.g. AEL, scan code 532): **to verify**. The receiver runs without an
    activity; reading a held key from there is not proven. Not relied on for safety.
 
-And always: battery out = stock camera.
+And always: battery out = stock camera (not the power switch, see *Why this shape*).
 
 ## Start-up sequence
 
@@ -169,11 +185,34 @@ region is a register file that reads back what is written, there is no ISP behin
 - Emulator time runs slower than the wall clock (about 1 guest second for 3 to 4 real ones):
   wait on `/proc/uptime`, not on `sleep`.
 
+## Lessons from other A6000 RAM-mod projects (read on 2026-12-14)
+
+All on firmware 3.21; details and licences in [`references.md`](references.md).
+
+| Project | What it proves on a real A6000 | What we take |
+|---|---|---|
+| `Kagander/a6000-Mods` (MIT) | An app installs mods in RAM from the camera itself: rows in Sony's own Setup menu (page 6), ISP looks (LogC3, S-Log2, B&W, Classic Chrome). Writes `im.elf` through `/proc/<pid>/mem`, checks every region's original bytes, reads each write back, rolls everything back on any failure; payloads relocated per boot. | Guard 8 (NEON). Their failure-path tests (forced short write → full rollback; second install refused) as the model for ours. Native Setup-menu rows as an **option** for the "Mods" menu. |
+| `nathan-real/sony-a6000-open-gate` (MIT) | `av-cam` bytes changed in RAM through `/dev/mem` take effect (3:2 video recorded); a slightly wrong sensor window **froze live view** twice (battery pull recovered it). | Guard 7 (warm shutdown). For any video-path mod: a **liveness check** after writing (their first tool printed "finished" on a frozen image) and **timed restore guards** while testing. Some parameters are keyed by mode number: change one table, check the others. Their `av-cam` addresses and analysis tools (Ghidra scripts, unicorn emulation of Sony functions) for the bitrate search. |
+| `vasilylun/SonyA6000-MinSS-mod` (**no licence: ideas only, no code**) | A **code** hook in `av-cam` (Min.SS) through a kernel module (`insmod`, exact `vermagic` `3.0.27_nl-rt106 SMP preempt mod_unload ARMv7 `): `stop_machine()` + ARMv7 cache maintenance while patching. Re-applied after a battery pull by the app's boot receiver. | When a `ddr` **code** patch on a hot path does not take (stale instruction cache) or must be atomic, add a kernel-module path (`stop_machine` + cache flush) behind the same guards. Not needed for data tables (open-gate) or a cold setter (`bx lr`, recipe-lab). |
+
 ## Plan
 
 1. ✅ Study and design.
 2. ✅ Loader + helper (`ping`, `probe`, `apply`, `off`) + receiver + Java parser with tests,
    validated in `a6000-qemu` (above).
-3. ⬜ First harmless RAM mod, emulator first, then the real camera **with Gabriel's go-ahead**.
-4. ⬜ Picture-profile and video-bitrate mods (bitrate only if a RAM rate-control table exists,
-   see roadmap 3.1).
+2b. ✅ Safety additions of 2026-12-14: guard 7 (warm shutdown), guard 8 (no NEON), `llseek`
+   result buffer fixed (the kernel writes a 64-bit offset; the helper gave it 32 bits).
+3. ⬜ First harmless RAM mod (`ping`, then `gammahold`), emulator first, then the real camera
+   **with Gabriel's go-ahead**. Check on the camera: `WARM 0`, `RESULT OK`, live view still live,
+   then a battery pull gives stock back.
+4. ⬜ Video bitrate (priority no. 1): read-only search in `av-cam` for the encoder configuration
+   (which of the three AVC encoder programs in `/usr/sabin` is used, where the rate is set), from
+   open-gate's addresses and tools and RafalB82's notes. Then one small RAM change, measured on the
+   camera on a short clip (`ffprobe` bitrate against a stock clip; open-gate measured ~48 Mb/s for
+   1080/30p), with a liveness check and a timed restore. A firmware package only if no RAM path.
+5. ⬜ Code-patch path with cache maintenance (kernel module), only if step 4 needs a code hook that a
+   plain `/dev/mem` write does not make effective.
+6. ⬜ "Mods" menu: in the app (chosen path for menus), or later as native Setup rows like
+   a6000-Mods (user's choice).
+7. ⬜ Looks as declarative mods (LogC3, S-Log2…): after a licence check of their source (voxivoid's
+   look kit, licence "see upstream").

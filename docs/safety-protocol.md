@@ -47,7 +47,17 @@ stabilisation, **touch** support.
 - **Memory access locked by default.** `gammamod` restricts writes to
   `0xF3215300..0xF321547F` unless `-F`: only lift the lock with a verified address.
 - **Worst case = battery removal.** A RAM glitch at worst freezes capture; the next boot
-  is 100 % stock. No state is persistent.
+  is 100 % stock. No state is persistent. Two precisions (2026-12-14, from other A6000 RAM-mod
+  projects, see [`mod-loader.md`](mod-loader.md)):
+  - the **power switch is not a reset**: it suspends to RAM and RAM changes survive it. After a
+    freeze, wait for the card lamp to go out and **pull the battery** (not the switch: a normal
+    shutdown may save settings from RAM you no longer trust);
+  - property `0x510023` of `Backup.bin` must not be 1 (it would select a warm shutdown that
+    writes a RAM image to flash); the mod loader checks it before every write.
+- **No NEON in native code.** An Advanced SIMD instruction in user space halts the camera
+  (Sony's exception monitor); the native build refuses it.
+- **Video-path RAM changes**: check live view is still alive after writing, and keep a timed
+  restore guard while testing (a slightly wrong sensor window froze live view on another A6000).
 
 ## What the emulator does NOT guarantee
 `a6000-qemu` validates boot, UI, USB/PMCA, buttons, the shell and memory search —
