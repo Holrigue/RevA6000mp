@@ -4,7 +4,7 @@
 > **what is measured** (with its source), **what is assumed**, the next action. Do not copy here the technical
 > details that live in the reference docs: point to them.
 
-Last update: 2026-12-08.
+Last update: 2026-12-14.
 
 ## Current goal
 First custom firmware, through the gated policy ([`firmware-policy.md`](firmware-policy.md)).
@@ -213,6 +213,11 @@ OpenMemories-Tweak: a separate decision, later.
   2. redesigning the native menu in `/usr` (class c). A lot of reverse engineering; at best a reskin, the structure
      is hard to change.
 - G2: to be planned (user, 2026-12-07); no flash go-ahead so far.
+- G2 (2026-12-08): the user said they would accept G2 **without a safety net** (no SWD kit, no donor body).
+  [`firmware-policy.md`](firmware-policy.md) was **not** amended, so the written rule still applies. Pending user
+  choice: (a) amend the policy in writing, or (b) keep the rule and wait for an SWD kit or a donor body. The canary
+  3.30 and return 3.31 packages (identical to the ones audited and passed in G1) are staged on the user's PC;
+  **nothing flashed**.
 
 - **Menus: choice made (2026-12-07).** Path 1, a menu in the PMCA app, is the main path. The mockup is validated:
   vertical rail, 7 categories, 6×2 quick Fn, graphite / brick orange / concrete / taupe palette.
@@ -326,9 +331,22 @@ OpenMemories-Tweak: a separate decision, later.
   installation that time, so fix 04's wait was not needed (0 s); it is still unmeasured on the failing case.
   Nothing flashed.
 
-**Next action:** plan G2 (canary 3.30 then return 3.31, checklist in
-[`g0-swd-kit.md`](g0-swd-kit.md) §6) and start G3 package A (3.32 + its return) through build → G1 simulator with
-control → static audit.
+## Mod loader from the SD card (RAM only, no flash)
+Decided by the user on 2026-12-08, ahead of G2. Design and details: [`mod-loader.md`](mod-loader.md).
+- **Step 1, design: done** (7ee51d5). Declarative mods only (`MOD.TXT` + `PATCH.TXT` in `REVA/MODS/<mod>/`, no
+  scripts), our own helper `librevamod.so` (ping / probe / apply / off), whitelist of regions, 32 expected bytes per
+  patch, undo journal in RAM, refusal while recipe-lab is active. Bypass: remove the card, or `REVA/MODS/DISABLE`.
+- **Step 2, loader + `ping` mod: done, measured in a6000-qemu only** (63d9218, merged in #19). Notes from the
+  emulator: `BootCompleted` arrives; `/android/data` and `/tmp` are on flash, so work files go to the card
+  (`REVA/MODS/_WORK`, 8.3 names) and the journal to tmpfs; one `im.elf` SIGABRT seen once right after a reinstall,
+  not reproduced cold.
+- CI: the GitHub runner's NDK (r27) has no gcc, so `build.sh` skips the native part there (#20); the native
+  libraries are built locally with NDK r16b.
+- **Step 3 (next): first harmless mod on the real camera**, after the emulator, on the user's go-ahead. The
+  "Mods" menu in the app is not wired yet.
+
+**Next action:** mod loader step 3 on the real camera (user's go-ahead), then wire the "Mods" menu. G2 waits for
+the user's choice (a)/(b) above. G3 package A (3.32 + its return) after G2.
 
 ## Method (lessons kept)
 1. **Control first.** The simulator is only judged faithful on a path if official Sony content passes through it
@@ -360,3 +378,6 @@ control → static audit.
 - 2026-12-06: fix 03 (timer without drift); G1 complete (control, canary, return, 2 passes); static audit OK.
 - 2026-12-07: feature inventory; menus through the PMCA app; diagnostic page; repository made English-first
   (French kept as an option in the app); repository public, `main` protected; order G3 A then B, G2 to be planned.
+- 2026-12-08: the SD-card mod loader goes first (RAM only); G2 without a safety net mentioned by the user, policy
+  not amended (choice (a)/(b) pending).
+- 2026-12-10: mod loader steps 1 and 2 (design, loader + `ping` in the emulator), merged in #19.
