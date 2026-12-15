@@ -88,6 +88,7 @@ Statuses: ⬜ to do · 🟡 in progress · ✅ done · ⛔ blocked/not feasible.
      (cache maintenance, as MinSS does);
   3. a G3 firmware package only if no RAM path exists.
   Nobody has published a bitrate change on a Sony body yet (Panasonic: PTool).
+- Step 1 findings and a read-only scanner: [`bitrate-notes.md`](bitrate-notes.md) (2026-12-15).
 
 ### 3.2 Silent electronic shutter ⛔ (not feasible within the safe scope)
 - 🔎 **RE finding**: it is **not** a BIONZ RAM patch — it is **2 bytes of the Darwin MCU

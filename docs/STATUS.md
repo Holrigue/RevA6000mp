@@ -350,6 +350,9 @@ Decided by the user on 2026-12-08, ahead of G2. Design and details: [`mod-loader
   "Mods" menu in the app is not wired yet.
 - **Step 4: video bitrate** (priority no. 1), method in [`roadmap.md`](roadmap.md) 3.1: read-only search in
   `av-cam` first (encoder program used, where the rate is set), then one RAM change at a time measured on a clip.
+  **Read-only part started (2026-12-15, cloud session):** [`bitrate-notes.md`](bitrate-notes.md) + scanner
+  `scripts/bitrate-scan/avcam_bitrate_scan.py`. Waiting for a scan run on the local `av-cam.bin` (fw321); no
+  candidate RAM change yet. open-gate measured 48.5 Mb/s XAVC S on a stock 3.21 body.
 
 **Next action:** mod loader step 3 on the real camera (user's go-ahead); in parallel, the read-only bitrate
 search in `av-cam` (step 4). G2 waits for
