@@ -340,8 +340,9 @@ Decided by the user on 2026-12-08, ahead of G2. Design and details: [`mod-loader
   emulator: `BootCompleted` arrives; `/android/data` and `/tmp` are on flash, so work files go to the card
   (`REVA/MODS/_WORK`, 8.3 names) and the journal to tmpfs; one `im.elf` SIGABRT seen once right after a reinstall,
   not reproduced cold.
-- CI: the GitHub runner's NDK (r27) has no gcc, so `build.sh` skips the native part there (#20); the native
-  libraries are built locally with NDK r16b.
+- CI: the GitHub runner's NDK (r27) has no gcc, so `build.sh` skips the native part there (#20). Since 2026-12-15
+  both workflows install NDK r16b (`scripts/ci/setup-ndk-r16b.sh`, Google's archive, SHA-1 checked, cached) and
+  fail if the APK lacks `librevamp.so` / `librevamod.so`, so CI and release APKs carry the mod loader.
 - **Safety additions (2026-12-14)**, after reading five other A6000 projects (see
   [`mod-loader.md`](mod-loader.md), "Lessons"): guard 7, `apply` refuses when `Backup.bin` property `0x510023`
   (warm shutdown) is 1 or unreadable; guard 8, the native build refuses NEON; the power switch only suspends to
